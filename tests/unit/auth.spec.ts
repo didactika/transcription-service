@@ -11,6 +11,14 @@ import { writeKeys } from "../support/test-application";
 
 const directory = mkdtempSync(path.join(tmpdir(), "transcription-service-auth-"));
 
+/**
+ * A key with its last character replaced by a different one.
+ *
+ * @param token - The key.
+ * @returns The changed key.
+ */
+const changed = (token: string): string => `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
+
 describe("service keys", () => {
     const store = (): ServiceKeyStore => new ServiceKeyStore(new ConfigService({ AUTH_KEYS_FILE: process.env.AUTH_KEYS_FILE, AUTH_KEYS_RELOAD_SECONDS: 1 }));
 
@@ -21,12 +29,12 @@ describe("service keys", () => {
     });
 
     it("accepts a valid key with its scopes, and refuses a changed one", async () => {
-        const keys = await writeKeys([{ id: "ingest", scopes: ["items:read"] }]);
+        const keys = await writeKeys([{ id: "ingest", scopes: ["transcriptions:read"] }]);
         const identity = await store().identify(keys.ingest!.token);
 
         expect(identity).toMatchObject({ subject: "key:ingest", method: "key" });
-        expect([...identity!.scopes]).toEqual(["items:read"]);
-        expect(await store().identify(`${keys.ingest!.token.slice(0, -1)}A`)).toBeNull();
+        expect([...identity!.scopes]).toEqual(["transcriptions:read"]);
+        expect(await store().identify(changed(keys.ingest!.token))).toBeNull();
     });
 
     it("refuses an expired or disabled key", async () => {
@@ -59,11 +67,11 @@ describe("tokens", () => {
         writeFileSync(file, JSON.stringify({ keys: [{ ...(await exportJWK(publicKey)), kid: "k1", alg: "ES256" }] }));
 
         const verifier = new TokenVerifier(new ConfigService({ AUTH_JWT_ISSUER: issuer, AUTH_JWT_AUDIENCE: audience, AUTH_JWT_PUBLIC_KEY_FILE: file, AUTH_JWT_ALGORITHMS: ["ES256"], AUTH_JWT_SCOPE_CLAIM: "scope" }));
-        const token = await new SignJWT({ scope: "items:read items:write" }).setProtectedHeader({ alg: "ES256", kid: "k1" }).setIssuer(issuer).setAudience(audience).setSubject("ingest-service").setExpirationTime("5m").sign(privateKey);
+        const token = await new SignJWT({ scope: "transcriptions:read transcriptions:write" }).setProtectedHeader({ alg: "ES256", kid: "k1" }).setIssuer(issuer).setAudience(audience).setSubject("ingest-service").setExpirationTime("5m").sign(privateKey);
         const identity = await verifier.identify(token);
 
         expect(identity).toMatchObject({ subject: "token:ingest-service", method: "token" });
-        expect([...identity!.scopes]).toEqual(["items:read", "items:write"]);
+        expect([...identity!.scopes]).toEqual(["transcriptions:read", "transcriptions:write"]);
     });
 
     it("refuses a token of another issuer, audience, an expired one and one signed with a shared secret", async () => {
@@ -73,12 +81,12 @@ describe("tokens", () => {
         writeFileSync(file, await exportSPKI(publicKey));
 
         const verifier = new TokenVerifier(new ConfigService({ AUTH_JWT_ISSUER: issuer, AUTH_JWT_AUDIENCE: audience, AUTH_JWT_PUBLIC_KEY_FILE: file, AUTH_JWT_ALGORITHMS: ["RS256"], AUTH_JWT_SCOPE_CLAIM: "scope" }));
-        const sign = async (claims: { iss?: string; aud?: string; exp?: string }) => await new SignJWT({ scope: "items:read" }).setProtectedHeader({ alg: "RS256" }).setIssuer(claims.iss ?? issuer).setAudience(claims.aud ?? audience).setSubject("x").setExpirationTime(claims.exp ?? "5m").sign(privateKey);
+        const sign = async (claims: { iss?: string; aud?: string; exp?: string }) => await new SignJWT({ scope: "transcriptions:read" }).setProtectedHeader({ alg: "RS256" }).setIssuer(claims.iss ?? issuer).setAudience(claims.aud ?? audience).setSubject("x").setExpirationTime(claims.exp ?? "5m").sign(privateKey);
 
         expect(await verifier.identify(await sign({}))).not.toBeNull();
         expect(await verifier.identify(await sign({ iss: "https://other.example.org" }))).toBeNull();
         expect(await verifier.identify(await sign({ aud: "someone-else" }))).toBeNull();
         expect(await verifier.identify(await sign({ exp: "-5m" }))).toBeNull();
-        expect(await verifier.identify(await new SignJWT({ scope: "items:read" }).setProtectedHeader({ alg: "HS256" }).setIssuer(issuer).setAudience(audience).setSubject("x").setExpirationTime("5m").sign(new TextEncoder().encode("a shared secret of enough length"))) ).toBeNull();
+        expect(await verifier.identify(await new SignJWT({ scope: "transcriptions:read" }).setProtectedHeader({ alg: "HS256" }).setIssuer(issuer).setAudience(audience).setSubject("x").setExpirationTime("5m").sign(new TextEncoder().encode("a shared secret of enough length"))) ).toBeNull();
     });
 });
