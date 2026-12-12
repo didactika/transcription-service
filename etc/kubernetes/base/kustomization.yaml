@@ -1,0 +1,47 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: transcription-service
+      app.kubernetes.io/part-of: transcription-service
+    includeSelectors: false
+resources:
+  - service-account.yaml
+  - migrate-job.yaml
+  - api-deployment.yaml
+  - api-service.yaml
+  - worker-deployment.yaml
+  - engine-deployment.yaml
+  - engine-service.yaml
+  - models-claim.yaml
+  - subscriber-deployment.yaml
+  - publisher-deployment.yaml
+  - pod-disruption-budget.yaml
+  - network-policy.yaml
+configMapGenerator:
+  - name: transcription-service-config
+    literals:
+      - SERVICE_ENVIRONMENT=production
+      - APP_PORT=3000
+      - AUTH_KEYS_FILE=/run/secrets/transcription-service/keys.json
+      - ENGINE_URL=http://transcription-service-engine:8090
+      - ENGINE_TOKEN_FILE=/run/secrets/transcription-service-engine/token
+      - EVENT_NAMESPACE=transcription
+      - EVENT_EXCHANGE=events
+      - ORDER_QUEUE=transcription.orders
+  - name: transcription-service-engine-config
+    literals:
+      - ENGINE_MODEL=cohere-transcribe-2.0-nano
+      - ENGINE_MEMORY_SHARE=0.8
+      - MODEL_DIR=/models
+      - ENGINE_CACHE_DIR=/tmp/speech-engine
+images:
+  - name: transcription-service
+    newName: ghcr.io/didactika/transcription-service
+    newTag: 1.0.0
+  - name: transcription-service-migrate
+    newName: ghcr.io/didactika/transcription-service
+    newTag: 1.0.0-migrate
+  - name: transcription-service-engine
+    newName: ghcr.io/didactika/transcription-service-engine
+    newTag: 1.0.0
