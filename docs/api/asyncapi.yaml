@@ -1,0 +1,524 @@
+asyncapi: 3.0.0
+info:
+  title: Transcription service messages
+  version: 1.0.0
+  description: |
+    Message contract of the transcription service: the orders it takes and the events it
+    publishes. Everything that can be asked with an order can be asked through its API with the
+    same body.
+
+    **Two kinds of message.** An *order* asks the service to do something: the service defines
+    its shape, under its own namespace, whoever sends it. A *domain event* is a fact that has
+    already happened in the service, and only the service publishes it. Every message here is
+    tagged `command` or `event`.
+
+    **Naming.** The type of a message is its routing key on a topic exchange:
+    `<EVENT_NAMESPACE>.<name>`. `EVENT_NAMESPACE` is a setting; this document uses the default
+    `transcription`. The exchange is the `EVENT_EXCHANGE` setting (`events` here). Orders are
+    read from the queue `ORDER_QUEUE` (`transcription.orders` by default), bound with one exact
+    routing key per order; whoever sends an order sets the AMQP `type` property to its routing
+    key.
+
+    **Envelope.** `uuid` and `fired_at` at the root, then domain objects in snake_case. No
+    internal database identifier ever travels, and every identifier that is a uuid is called
+    `uuid`.
+
+    **The `request` object.** An order carries `uuid`, `reference` and `priority`: `uuid` is
+    chosen by the requester, recognises the answer and makes a repeated order create no new
+    work; `reference` is an opaque text of the requester (at most 200 characters, no secrets, no
+    personal data) that the service keeps and gives back unchanged; `priority` orders the queue.
+    Every event carries `request` with `uuid` and, when there was one, `reference`, and nothing
+    else of the request.
+
+    **Light events.** An event carries the identity and what happened, not copies. The result
+    travels whole in `transcription_completed`, so whoever consumes the events never needs the
+    API; the timed words never travel and are read through the API.
+
+    **Size.** No message is larger than `EVENT_MAX_BYTES` (a setting, 1048576 by default),
+    measured as JSON in UTF-8. A result that does not fit is published as several
+    `transcription_completed` events, its ordered parts: each carries `part: {index, count}`,
+    the whole description, the fingerprint of the whole list of segments and its own run of
+    segments. Joined by `part.index`, the parts give the list back exactly; its fingerprint is
+    checked against `sha256`.
+
+    **Order.** No order between messages is agreed. A cancellation that arrives before its
+    request leaves the request canceled, and the request creates no work when it arrives.
+    Consumers compare `fired_at` and reach the same state with any permutation.
+
+    **Bus.** The service has its own user on the broker: it may publish only in its namespace,
+    and read only its own queues. Use `amqps`.
+
+    Every example uses invented data.
+defaultContentType: application/json
+servers: { broker: {host: 'rabbitmq.example.org:5671', protocol: amqps, description: Example RabbitMQ broker} }
+channels:
+  transcribeMedia:
+    address: transcription.transcribe_media
+    description: Order to transcribe a medium, sent by whoever needs it.
+    messages: { TranscribeMedia: {$ref: '#/components/messages/TranscribeMedia'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  cancelTranscription:
+    address: transcription.cancel_transcription
+    description: Order to cancel a transcription.
+    messages: { CancelTranscription: {$ref: '#/components/messages/CancelTranscription'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  languageDetected:
+    address: transcription.language_detected
+    messages: { LanguageDetected: {$ref: '#/components/messages/LanguageDetected'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  transcriptionStarted:
+    address: transcription.transcription_started
+    messages: { TranscriptionStarted: {$ref: '#/components/messages/TranscriptionStarted'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  transcriptionCompleted:
+    address: transcription.transcription_completed
+    messages: { TranscriptionCompleted: {$ref: '#/components/messages/TranscriptionCompleted'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  transcriptionFailed:
+    address: transcription.transcription_failed
+    messages: { TranscriptionFailed: {$ref: '#/components/messages/TranscriptionFailed'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  transcriptionCanceled:
+    address: transcription.transcription_canceled
+    messages: { TranscriptionCanceled: {$ref: '#/components/messages/TranscriptionCanceled'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  notificationGenerated:
+    address: transcription.notification_generated
+    messages: { NotificationGenerated: {$ref: '#/components/messages/NotificationGenerated'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+operations:
+  receiveTranscribeMedia:
+    action: receive
+    channel: { $ref: '#/channels/transcribeMedia' }
+    summary: Store the request and queue its plan.
+    description: >-
+      A repeated `request.uuid` creates no new work. An address that may not be read fails the
+      request at once with `transcription_failed`. An order that does not follow its schema is
+      acknowledged and logged, never retried.
+    messages: [{$ref: '#/channels/transcribeMedia/messages/TranscribeMedia'}]
+  receiveCancelTranscription:
+    action: receive
+    channel: { $ref: '#/channels/cancelTranscription' }
+    summary: Cancel the request and erase what is left of it.
+    messages: [{$ref: '#/channels/cancelTranscription/messages/CancelTranscription'}]
+  sendLanguageDetected:
+    action: send
+    channel: { $ref: '#/channels/languageDetected' }
+    summary: 'Published once, when the plan has found the languages of the speech.'
+    messages: [{$ref: '#/channels/languageDetected/messages/LanguageDetected'}]
+  sendTranscriptionStarted:
+    action: send
+    channel: { $ref: '#/channels/transcriptionStarted' }
+    summary: Published when a worker starts the first window.
+    messages: [{$ref: '#/channels/transcriptionStarted/messages/TranscriptionStarted'}]
+  sendTranscriptionCompleted:
+    action: send
+    channel: { $ref: '#/channels/transcriptionCompleted' }
+    summary: 'Published by the assembly, with the segments, in ordered parts when they do not fit in one event.'
+    messages: [{$ref: '#/channels/transcriptionCompleted/messages/TranscriptionCompleted'}]
+  sendTranscriptionFailed:
+    action: send
+    channel: { $ref: '#/channels/transcriptionFailed' }
+    summary: Published on a failure that cannot be fixed or when the attempts run out.
+    messages: [{$ref: '#/channels/transcriptionFailed/messages/TranscriptionFailed'}]
+  sendTranscriptionCanceled:
+    action: send
+    channel: { $ref: '#/channels/transcriptionCanceled' }
+    summary: Published once a cancellation has been applied.
+    messages: [{$ref: '#/channels/transcriptionCanceled/messages/TranscriptionCanceled'}]
+  sendNotificationGenerated:
+    action: send
+    channel: { $ref: '#/channels/notificationGenerated' }
+    summary: Operational alert when a queued job ends in FAILED.
+    messages: [{$ref: '#/channels/notificationGenerated/messages/NotificationGenerated'}]
+components:
+  channelBindings:
+    Topic: { amqp: {is: routingKey, exchange: {name: events, type: topic, durable: true}, bindingVersion: 0.3.0} }
+  tags:
+    command:
+      name: command
+      description: 'An order: the service is asked to do something. The service defines its shape, in its own namespace.'
+    event:
+      name: event
+      description: 'A domain event: a fact that has already happened in the service, published only by it.'
+  messages:
+    TranscribeMedia:
+      name: transcribe_media
+      title: Transcribe media
+      summary: Order - transcribe the medium at an address.
+      tags: [{$ref: '#/components/tags/command'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request, media]
+            properties:
+              request: { $ref: '#/components/schemas/Request' }
+              media: { $ref: '#/components/schemas/Media' }
+              options: { $ref: '#/components/schemas/Options' }
+      examples:
+        - name: detectLanguages
+          summary: Languages detected by the service among all
+          payload:
+            uuid: 834247f9-d5d8-483b-91c1-190e8b100840
+            fired_at: '2026-12-11T09:00:01.000Z'
+            request: { uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11, reference: batch-2026-12/item-0042, priority: normal }
+            media: { url: 'https://media.example.org/audio/lesson-01.m4a', content_type: audio/mp4, duration_seconds: 3605.2 }
+            options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
+        - name: expectedLanguages
+          summary: Two languages expected; detection chooses only between them
+          payload:
+            uuid: 29a09220-05f3-44a7-97a3-742f71698fd9
+            fired_at: '2026-12-11T10:00:01.000Z'
+            request: { uuid: 17938d41-e758-4182-820d-b869657cb73d, reference: batch-2026-12/item-0043, priority: high }
+            media: { url: 'https://media.example.org/audio/lesson-02.m4a' }
+            options: { languages: [es, en], word_timestamps: true }
+    CancelTranscription:
+      name: cancel_transcription
+      title: Cancel transcription
+      summary: 'Order - the requester no longer wants the transcription, or wants what is left of it erased.'
+      description: >-
+        Windows that have not started are skipped; the cached audio and whatever result was
+        stored are deleted at once. A cancellation that arrives before its request leaves the
+        request canceled.
+      tags: [{$ref: '#/components/tags/command'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request]
+            properties:
+              request:
+                type: object
+                required: [uuid]
+                properties:
+                  uuid: { type: string, format: uuid, description: The `request.uuid` of the order to cancel. }
+      examples:
+        - name: cancel
+          payload:
+            uuid: b56cd760-d3f9-4280-a0d8-e7d1f7f5b4f7
+            fired_at: '2026-12-11T09:03:09.500Z'
+            request: { uuid: ec786b8e-9100-44af-aea7-63057c93d17b }
+    LanguageDetected:
+      name: language_detected
+      title: Language detected
+      summary: The plan has found the languages of the speech.
+      description: >-
+        Published once for a request, when the plan has gone through the regions of speech. The
+        language is found region by region, not once for the whole medium. It is not published
+        for a medium without speech.
+      tags: [{$ref: '#/components/tags/event'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request, language, languages]
+            properties:
+              request: { $ref: '#/components/schemas/RequestReference' }
+              language: { $ref: '#/components/schemas/LanguageCode' }
+              languages:
+                type: array
+                minItems: 1
+                description: >-
+                  Languages found, ordered by `speech_seconds`; the first is the main language,
+                  the same as `language`. More than one means the medium is multilingual.
+                items: { $ref: '#/components/schemas/DetectedLanguage' }
+      examples:
+        - name: oneLanguage
+          payload:
+            uuid: e2e7c064-c934-4ee5-b6b1-ab8a54eb4d5b
+            fired_at: '2026-12-11T09:00:39.800Z'
+            request: { uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11, reference: batch-2026-12/item-0042 }
+            language: es
+            languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97}]
+        - name: multilingual
+          summary: Spanish is the main language and part of the speech is in English
+          payload:
+            uuid: 1db273dc-18a2-426f-bccf-4d4b9a321c78
+            fired_at: '2026-12-11T10:00:38.200Z'
+            request: { uuid: 17938d41-e758-4182-820d-b869657cb73d, reference: batch-2026-12/item-0043 }
+            language: es
+            languages:
+              - { language: es, speech_seconds: 2496.3, share: 0.8, confidence: 0.96 }
+              - { language: en, speech_seconds: 624.1, share: 0.2, confidence: 0.93 }
+    TranscriptionStarted:
+      name: transcription_started
+      title: Transcription started
+      summary: A worker has started the first window.
+      tags: [{$ref: '#/components/tags/event'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request, transcription]
+            properties:
+              request: { $ref: '#/components/schemas/RequestReference' }
+              transcription:
+                type: object
+                required: [duration_seconds, speech_seconds, windows_total]
+                properties:
+                  duration_seconds: { type: number }
+                  speech_seconds: { type: number }
+                  windows_total: { type: integer, minimum: 1 }
+      examples:
+        - name: started
+          payload:
+            uuid: 6523de1d-ec46-4049-9547-3da874e4b5b6
+            fired_at: '2026-12-11T09:00:41.120Z'
+            request: { uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11, reference: batch-2026-12/item-0042 }
+            transcription: { duration_seconds: 3605.2, speech_seconds: 3120.4, windows_total: 6 }
+    TranscriptionCompleted:
+      name: transcription_completed
+      title: Transcription completed
+      summary: 'The transcription is done: the segments, in one event or in ordered parts.'
+      description: >-
+        A medium without speech completes with no segments, a null `language` and an empty
+        `languages` list; it is not a failure. A secondary language without a model does not
+        fail the request: its speech is left out and it is listed with `transcribed: false`.
+      tags: [{$ref: '#/components/tags/event'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request, transcript, metrics]
+            properties:
+              request: { $ref: '#/components/schemas/RequestReference' }
+              transcript: { $ref: '#/components/schemas/TranscriptPart' }
+              metrics: { $ref: '#/components/schemas/TranscriptionMetrics' }
+      examples:
+        - name: oneLanguage
+          summary: The whole result in one event
+          payload:
+            uuid: f56d97bc-0591-4537-9900-492e0a90eb85
+            fired_at: '2026-12-11T09:02:17.520Z'
+            request: { uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11, reference: batch-2026-12/item-0042 }
+            transcript:
+              language: es
+              languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97, transcribed: true}]
+              duration_seconds: 3605.2
+              segment_count: 2
+              sha256: 812a1ae9a82f314f31a0a65ff30d265ae94acc2ba73964b1b976e6d6cd0a4acb
+              bytes: 170
+              part: { index: 0, count: 1 }
+              segments:
+                - { start_ms: 1200, end_ms: 4380, text: Bienvenidos a la primera sesión del curso. }
+                - { start_ms: 4600, end_ms: 8120, text: Hoy veremos cómo se organiza el material. }
+            metrics: { duration_ms: 96400, model: primary }
+        - name: secondPart
+          summary: The second of three parts of a long multilingual result
+          payload:
+            uuid: c1e2f6f3-dd7d-4f0f-b0aa-25172d323c81
+            fired_at: '2026-12-11T13:41:10.000Z'
+            request: { uuid: 7e9da412-2210-4f4f-a9aa-9cb56ba79f0c, reference: batch-2026-12/item-0107 }
+            transcript:
+              language: es
+              languages:
+                - { language: es, speech_seconds: 31896.4, share: 0.8, confidence: 0.96, transcribed: true }
+                - { language: en, speech_seconds: 7974.1, share: 0.2, confidence: 0.93, transcribed: true }
+              duration_seconds: 43200
+              segment_count: 18240
+              sha256: 4c15577f5ef2946bc81eed0e0cab522a0a25d6d83a8d693b53cb39a221c7904e
+              bytes: 2411530
+              part: { index: 1, count: 3 }
+              segments:
+                - { start_ms: 14402100, end_ms: 14405800, text: Seguimos con la segunda parte de la sesión. }
+                - { start_ms: 14406000, end_ms: 14409300, text: Let us look at the second example., language: en }
+            metrics: { duration_ms: 1052000, model: primary }
+        - name: noSpeech
+          summary: A medium without speech
+          payload:
+            uuid: 9cdf740d-cfa6-42d6-a83d-f07e938b60c6
+            fired_at: '2026-12-11T09:05:02.000Z'
+            request: { uuid: 3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b }
+            transcript:
+              language: null
+              languages: []
+              duration_seconds: 184
+              segment_count: 0
+              sha256: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+              bytes: 2
+              part: { index: 0, count: 1 }
+              segments: []
+            metrics: { duration_ms: 3900, model: null }
+    TranscriptionFailed:
+      name: transcription_failed
+      title: Transcription failed
+      summary: The request cannot be completed.
+      description: >-
+        `media_access_denied` means the address no longer gives access: the requester asks again
+        with a new address and a new `request.uuid`. `language_unsupported` is used only when no
+        language found in the speech has a model.
+      tags: [{$ref: '#/components/tags/event'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request, failure]
+            properties:
+              request: { $ref: '#/components/schemas/RequestReference' }
+              failure: { $ref: '#/components/schemas/TranscriptionFailure' }
+      examples:
+        - name: accessDenied
+          payload:
+            uuid: f9ed19a0-bdc1-4eb9-8ce7-6583539182ca
+            fired_at: '2026-12-11T09:00:07.300Z'
+            request: { uuid: 7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d, reference: order-100001 }
+            failure: { reason_code: media_access_denied, message: The address no longer gives access, retryable: true, attempts: 1 }
+        - name: hostNotAllowed
+          payload:
+            uuid: 6264e35b-e764-4dbc-bd1b-386de3e8705a
+            fired_at: '2026-12-11T09:20:00.150Z'
+            request: { uuid: 1c6f4776-ed01-478a-a626-1cf7ecc1cb8c, reference: order-100003 }
+            failure: { reason_code: media_host_not_allowed, message: The host media.example.net is not in the list of allowed hosts., retryable: false, attempts: 0 }
+    TranscriptionCanceled:
+      name: transcription_canceled
+      title: Transcription canceled
+      summary: The cancellation has been applied.
+      tags: [{$ref: '#/components/tags/event'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request]
+            properties: { request: {$ref: '#/components/schemas/RequestReference'} }
+      examples:
+        - name: canceled
+          payload:
+            uuid: 7638f595-8d85-483f-a109-8b2f33fc3652
+            fired_at: '2026-12-11T09:03:10.000Z'
+            request: { uuid: ec786b8e-9100-44af-aea7-63057c93d17b, reference: order-100002 }
+    NotificationGenerated:
+      name: notification_generated
+      title: Notification generated
+      summary: A queued job of the service ended in FAILED.
+      tags: [{$ref: '#/components/tags/event'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [notification]
+            properties: { notification: {$ref: '#/components/schemas/Notification'} }
+      examples:
+        - name: jobFailed
+          payload:
+            uuid: 9a76b421-bd29-4f66-bc8a-821005a36844
+            fired_at: '2026-12-11T09:12:44.010Z'
+            notification:
+              kind: transcription_job_failed
+              severity: error
+              details_version: 1
+              details: { job_type: TRANSCRIPTION_WINDOW, request_uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11, window: 3, reason_code: engine_unavailable, attempts: 6 }
+  schemas:
+    Envelope:
+      type: object
+      required: [uuid, fired_at]
+      properties:
+        uuid: { type: string, format: uuid, description: Identifier of this message. }
+        fired_at: { type: string, format: date-time, description: 'When it happened. ISO-8601 UTC with milliseconds.' }
+    LanguageCode:
+      type: string
+      description: Language code as the catalogue writes it (ISO 639-1 where it exists), in lower case.
+    Request:
+      type: object
+      required: [uuid]
+      properties:
+        uuid: { type: string, format: uuid, description: 'Chosen by the requester. It recognises the answer and makes a repeated order create no new work.' }
+        reference: { type: string, maxLength: 200, description: 'Opaque text of the requester, given back unchanged. No secrets or personal data.' }
+        priority: { type: string, enum: [high, normal, low], default: normal, description: Orders the queue. }
+    RequestReference:
+      type: object
+      required: [uuid]
+      description: What an event says of the request it belongs to. Nothing else of the request travels.
+      properties:
+        uuid: { type: string, format: uuid }
+        reference: { type: string, maxLength: 200 }
+    Media:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri, pattern: '^https://', description: 'An HTTPS address readable for a while. Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
+        content_type: { type: string, description: 'Media type, when the requester knows it.' }
+        duration_seconds: { type: number, description: 'Hint; the service measures the medium itself.' }
+    Options:
+      type: object
+      properties:
+        languages:
+          type: array
+          description: >-
+            Languages expected in the speech. Empty or left out: detect among all. One: that
+            language is taken as given and nothing is detected. Several: detection chooses only
+            among them.
+          items: { $ref: '#/components/schemas/LanguageCode' }
+        word_timestamps: { type: boolean, default: false, description: 'Keep the timing of every word. Words never travel in an event.' }
+        segmentation:
+          type: object
+          properties: { max_chars: {type: integer, minimum: 10}, max_seconds: {type: number, exclusiveMinimum: 0} }
+    DetectedLanguage:
+      type: object
+      required: [language, speech_seconds, share, confidence]
+      properties:
+        language: { $ref: '#/components/schemas/LanguageCode' }
+        speech_seconds: { type: number }
+        share: { type: number, minimum: 0, maximum: 1 }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+    TranscriptLanguage:
+      allOf:
+        - { $ref: '#/components/schemas/DetectedLanguage' }
+        - type: object
+          required: [transcribed]
+          properties:
+            transcribed: { type: boolean, description: 'False when no model covers the language: its speech is left out of the segments.' }
+    Segment:
+      type: object
+      required: [start_ms, end_ms, text]
+      description: 'One span of text in one language, timed in milliseconds. Its place in the list is its order.'
+      properties:
+        start_ms: { type: integer, minimum: 0 }
+        end_ms: { type: integer, minimum: 0 }
+        text: { type: string }
+        language: { type: string, description: Present only when it is not the main language. }
+    TranscriptPart:
+      type: object
+      required: [language, languages, duration_seconds, segment_count, sha256, bytes, part, segments]
+      properties:
+        language: { type: [string, 'null'], description: 'Main language: the one with most seconds of speech. Null when the medium holds no speech.' }
+        languages: { type: array, items: {$ref: '#/components/schemas/TranscriptLanguage'} }
+        duration_seconds: { type: number }
+        segment_count: { type: integer, minimum: 0, description: Segments of the whole result. }
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: >-
+            SHA-256, in hexadecimal, of the canonical JSON of the whole list of segments: an
+            array of objects with the keys in the order `start_ms`, `end_ms`, `text`, `language`
+            (only when present), with no spaces, in UTF-8.
+        bytes: { type: integer, minimum: 0, description: Size of that canonical JSON. }
+        part:
+          type: object
+          required: [index, count]
+          description: 'Position of this part; a result that fits in one event has `{index: 0, count: 1}`.'
+          properties: { index: {type: integer, minimum: 0}, count: {type: integer, minimum: 1} }
+        segments: { type: array, items: {$ref: '#/components/schemas/Segment'}, description: The segments of this part, in order. }
+    TranscriptionMetrics:
+      type: object
+      required: [duration_ms, model]
+      properties:
+        duration_ms: { type: integer, description: 'Time the work took, from the first window to the assembly.' }
+        model: { type: [string, 'null'], description: The model of the main language. }
+    TranscriptionFailure:
+      type: object
+      required: [reason_code, message, retryable, attempts]
+      properties:
+        reason_code: { type: string, enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, retries_exhausted] }
+        message: { type: string }
+        retryable: { type: boolean, description: 'Whether asking again, with a new address and a new `request.uuid`, can work.' }
+        attempts: { type: integer, minimum: 0 }
+    Notification:
+      type: object
+      required: [kind, severity, details_version, details]
+      description: Standard operational alert.
+      properties:
+        kind: { type: string }
+        severity: { type: string, enum: [warning, error] }
+        details_version: { type: integer }
+        details: { type: object, additionalProperties: true }
