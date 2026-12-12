@@ -328,8 +328,9 @@ paths:
                 languages:
                   value:
                     items:
-                      - { language: en, model: primary }
-                      - { language: es, model: primary }
+                      - { language: en, model: cohere-transcribe-2.0-nano }
+                      - { language: es, model: cohere-transcribe-2.0-nano }
+                      - { language: ru, model: whisper-large-v3-turbo }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -357,7 +358,12 @@ paths:
                     batch_size: 8
                     memory_budget_bytes: 25769803776
                     media_prepared: 2
-                    models: [{name: primary, languages: [en, es, fr, it, pt]}]
+                    model: cohere-transcribe-2.0-nano
+                    language_model: cohere-transcribe-2.0-nano
+                    language_routes: {ru: whisper-large-v3-turbo}
+                    models:
+                      - {name: cohere-transcribe-2.0-nano, languages: [ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh]}
+                      - {name: whisper-large-v3-turbo, languages: [ru]}
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -842,8 +848,12 @@ components:
         batch_size: { type: integer }
         memory_budget_bytes: { type: integer }
         media_prepared: { type: integer, description: Media whose audio the engine keeps in its cache. }
+        model: { type: string, description: 'The main model (`ENGINE_MODEL`): it transcribes every language not sent to another model.' }
+        language_model: { type: string, description: 'The model that tells the language of each stretch of speech (`ENGINE_LANGUAGE_MODEL`).' }
+        language_routes: { type: object, additionalProperties: {type: string}, description: 'Languages sent to a model other than the main one (`ENGINE_LANGUAGE_ROUTES`).' }
         models:
           type: array
+          description: Every loaded model with the languages it transcribes in this engine.
           items:
             type: object
             required: [name, languages]

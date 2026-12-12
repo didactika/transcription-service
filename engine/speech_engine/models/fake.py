@@ -13,6 +13,9 @@ from ..protocols import Word
 class FakeModel:
     """See the module."""
 
+    identifies = True
+    packs = False
+
     def __init__(self, name: str = "fake", languages: tuple[str, ...] = ("en", "es", "fr", "pt", "it")) -> None:
         """
         :param name: Name in the catalogue.

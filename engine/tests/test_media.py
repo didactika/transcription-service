@@ -2,7 +2,7 @@ import pytest
 
 from speech_engine.errors import EngineError
 from speech_engine.media import AddressGuard, extract_pcm, is_private, read_pcm
-from tests.conftest import tone, wav
+from tests.conftest import silence, tone, wav
 
 
 def test_private_and_reserved_addresses_are_told_apart_from_public_ones():
@@ -65,3 +65,11 @@ def test_a_file_that_is_not_media_is_unsupported(media_server, tmp_path):
     with pytest.raises(EngineError) as error:
         extract_pcm(f"{media_server.base}/text.wav", tmp_path / "c.pcm", 3600, 60)
     assert error.value.code == "media_unsupported"
+
+
+def test_a_medium_with_no_audio_at_all_is_unsupported(media_server, tmp_path):
+    media_server.files["/empty.wav"] = wav(silence(0))
+    with pytest.raises(EngineError) as error:
+        extract_pcm(f"{media_server.base}/empty.wav", tmp_path / "d.pcm", 3600, 60)
+    assert error.value.code == "media_unsupported"
+    assert not (tmp_path / "d.pcm").exists()

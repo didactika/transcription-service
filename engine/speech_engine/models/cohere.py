@@ -7,17 +7,21 @@ tokens at that position say which one the piece is in.
 """
 
 import os
-import re
 import threading
 from pathlib import Path
 
 import numpy as np
 
 from ..protocols import Word
+from .weights import fetch
+from .words import clean, spread
 
 
 class CohereModel:
     """See the module."""
+
+    identifies = True
+    packs = False
 
     def __init__(self, name: str, repository: str, revision: str, languages: tuple[str, ...], model_dir: Path, threads: int) -> None:
         """
@@ -45,21 +49,17 @@ class CohereModel:
                 return
             os.environ.setdefault("ONEDNN_PRIMITIVE_CACHE_CAPACITY", "16")
             import torch
-            from huggingface_hub import snapshot_download
             from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
             torch.set_num_threads(self.threads)
-            folder = self.model_dir / self.name
-            if not (folder / ".revision").exists() or (folder / ".revision").read_text().strip() != self.revision:
-                snapshot_download(self.repository, revision=self.revision, local_dir=folder)
-                (folder / ".revision").write_text(self.revision)
-            processor = AutoProcessor.from_pretrained(folder, trust_remote_code=True)
-            model = AutoModelForSpeechSeq2Seq.from_pretrained(folder, trust_remote_code=True).eval()
+            folder = fetch(self.repository, self.revision, self.model_dir / self.name)
+            processor = AutoProcessor.from_pretrained(folder)
+            model = AutoModelForSpeechSeq2Seq.from_pretrained(folder, dtype=torch.float32).eval()
             tokens = [(code, processor.tokenizer.convert_tokens_to_ids(f"<|{code}|>")) for code in self.languages]
             self._bundle = (torch, processor, model, dict(tokens))
 
     def identify(self, pieces: list[np.ndarray], candidates: tuple[str, ...]) -> list[tuple[str, float]]:
-        """See :class:`SpeechModel`."""
+        """See :class:`..protocols.SpeechModel`."""
         self.load()
         torch, processor, model, tokens = self._bundle
         codes = [code for code in candidates if code in tokens] or list(tokens)
@@ -72,7 +72,7 @@ class CohereModel:
         return [(codes[int(row.argmax())], float(row.max())) for row in probabilities]
 
     def transcribe(self, pieces: list[np.ndarray], language: str) -> list[list[Word]]:
-        """See :class:`SpeechModel`."""
+        """See :class:`..protocols.SpeechModel`."""
         self.load()
         torch, processor, model, _tokens = self._bundle
         with torch.inference_mode():
@@ -87,38 +87,3 @@ class CohereModel:
                      for chunk in item.get("chunks", []) if chunk["text"].strip() and chunk["timestamp"][0] is not None]
             results.append(clean(words or spread(text, len(piece) / 16000)))
         return results
-
-
-def spread(text: str, seconds: float) -> list[Word]:
-    """Words without timings, spread over the piece by their length.
-
-    :param text: The text of the piece.
-    :param seconds: Its length.
-    :returns: The words.
-    """
-    tokens = (text or "").split()
-    total = sum(len(token) + 1 for token in tokens) or 1
-    words, position = [], 0
-    for token in tokens:
-        start = seconds * position / total
-        position += len(token) + 1
-        words.append((start, seconds * position / total, token))
-    return words
-
-
-def clean(words: list[Word]) -> list[Word]:
-    """Collapses runs of dots and drops the full stop the model adds where a piece ends in
-    the middle of a sentence.
-
-    :param words: The words of a piece.
-    :returns: The cleaned words.
-    """
-    cleaned = [(start, end, re.sub(r"\.{3,}", "...", text)) for start, end, text in words if text]
-    result = []
-    for index, (start, end, text) in enumerate(cleaned):
-        following = cleaned[index + 1] if index + 1 < len(cleaned) else None
-        if following and text.endswith(".") and following[2][:1].islower() and following[0] - end < 1.5:
-            text = text.rstrip(".")
-        if text:
-            result.append((start, end, text))
-    return result

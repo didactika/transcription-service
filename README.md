@@ -192,14 +192,76 @@ while it works: the weights are fetched at start-up at an exact revision.
 |---|---|---|
 | `ENGINE_PORT` | `8090` | Port of `engine/v1` |
 | `ENGINE_TOKEN_FILE` or `ENGINE_TOKEN` | | The shared token |
-| `ENGINE_MODEL` | `cohere-transcribe-2.0-nano` | Model of the default catalogue; `fake` answers without weights, for tests |
-| `MODELS_FILE`, `MODEL_DIR` | built-in, `/models` | Catalogue of models and where their weights live |
+| `ENGINE_MODEL` | `cohere-transcribe-2.0-nano` | The main model, by its name in the table below; `fake` answers without weights, for tests |
+| `ENGINE_LANGUAGE_MODEL` | see below | The model that tells the language of each stretch of speech |
+| `ENGINE_LANGUAGE_ROUTES` | | Languages sent to another model: `ru=whisper-large-v3-turbo,uk=whisper-large-v3-turbo` |
+| `MODELS_FILE`, `MODEL_DIR` | built-in, `/models` | A catalogue of your own models, and where the weights live |
 | `MEDIA_ALLOWED_HOSTS`, `ALLOW_PRIVATE_NETWORKS` | any public host, `false` | The same checks, again, when the audio is read |
 | `MEDIA_MAX_BYTES`, `MAX_MEDIA_SECONDS`, `MEDIA_TIMEOUT_SECONDS` | 20 GiB, 12 h, 1 h | Limits of one medium |
 | `ENGINE_MEMORY_SHARE` | `0.8` | Part of the memory of the container used as budget |
-| `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE` | measured | Set by hand what the engine otherwise plans from its cores and memory |
+| `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE` | measured | Set by hand what the engine otherwise plans from its cores, its memory and the models it loads |
+| `LANGUAGE_SAMPLE_SECONDS` | `10` | Seconds of each stretch of speech heard to tell its language |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | A shorter stretch takes the language around it |
+| `REGION_MAX_SECONDS` | `28` | Longest piece of speech given to a model in one go |
 | `ENGINE_CACHE_DIR`, `ENGINE_CACHE_TTL_SECONDS` | `/tmp/speech-engine`, 6 h | Audio cache; anything older is deleted even if never released |
+
+### Models
+
+`ENGINE_MODEL` picks the model that transcribes. Only the models picked are downloaded
+and loaded, and the engine plans how much work it takes at once from the memory they need.
+
+| `ENGINE_MODEL` | Model | Languages | Word error rate | Speed | Memory of the weights |
+|---|---|---|---|---|---|
+| `cohere-transcribe-2.0-nano` (default) | Cohere Transcribe 2.0 nano | 14 | 3.4 % | 32× | 2.0 GiB |
+| `rumble-2-flash` | Rumble 2 Flash | 45 | 4.1 % | 11× | 2.5 GiB |
+| `whisper-large-v3-turbo` | Whisper large-v3 turbo | 99 | 4.4 % | 10× | 1.8 GiB |
+| `whisper-large-v3` | Whisper large-v3 | 99 | 4.5 % | 6× | 4.3 GiB |
+| `whisper-medium` | Whisper medium | 99 | 5.0 % | 10× | 1.8 GiB |
+| `whisper-small` | Whisper small | 99 | 9.1 % | 14× | 0.9 GiB |
+| `whisper-base`, `whisper-tiny` | Whisper base and tiny | 99 | not measured | faster still | 0.4 and 0.2 GiB |
+| `parakeet-tdt-0.6b-v3` | NVIDIA Parakeet TDT 0.6B v3 | 25 European | 4.7 % | 20× | 2.8 GiB |
+| `parakeet-tdt-0.6b-v3-int8` | The same with 8-bit weights | 25 European | 5.7 % | 28× | 2.0 GiB |
+| `canary-1b-v2-int8` | NVIDIA Canary 1B v2, 8-bit weights | 25 European | 5.1 % | 8× | 2.3 GiB |
+
+The word error rate is the share of words written wrong on recordings of read speech
+with a transcript written by a person, five minutes in each of English, Spanish, French,
+Italian and Portuguese; the speed is hours of audio per hour of work, one transcription
+with 8 threads and no graphics card. Both come from
+the study in [docs](docs/en/studies/speech-models.md), which also explains why other
+models were left out. The 14 languages of Cohere Transcribe are Arabic, Chinese, Dutch,
+English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish
+and Vietnamese.
+
+Every model of the table was also run inside this engine with real weights, from the
+audio to the timed words, on 8 cores with one transcription at a time: Cohere Transcribe
+went through 36 minutes of audio at 23× including language identification, Whisper
+large-v3 turbo at 12×, Parakeet at 18× to 22×, Rumble 2 Flash at 16×. The figures of
+every model are in [Check inside the engine](docs/en/studies/engine-validation.md).
+
+Rumble 2 Flash writes the text without the time of each word, so the engine spreads the
+words of each stretch of speech over it by their length; every other model times its
+words.
+
+A medium may hold several languages, so before transcribing the engine tells the
+language of each stretch of speech. Cohere Transcribe does that itself. Next to any
+other main model the engine also loads Whisper tiny for it (about 0.5 GiB more), which
+tells languages apart as well as the larger Whisper models in a fraction of their
+time; `ENGINE_LANGUAGE_MODEL` names another model for the job.
+
+`ENGINE_LANGUAGE_ROUTES` sends some languages to a second model, for example a fast
+main model and Whisper for the languages it does not know:
+
+```bash
+ENGINE_MODEL=parakeet-tdt-0.6b-v3-int8
+ENGINE_LANGUAGE_ROUTES=ja=whisper-large-v3-turbo,zh=whisper-large-v3-turbo
+```
+
+`GET /v1/languages` lists the languages the service transcribes with the model of each,
+and `GET /v1/operations/engine` the models loaded. A model that is not in the table
+goes in a catalogue file (`MODELS_FILE`) with the same fields as
+`engine/speech_engine/library.py`: its adapter (`cohere`, `whisper` for any model in
+the CTranslate2 format of faster-whisper, `onnx-asr` for the ONNX models that library
+runs, `prompted` for models asked in words such as Rumble), its repository and exact revision on Hugging Face, its languages and its memory.
 
 ## Development
 
@@ -208,6 +270,7 @@ npm ci
 docker compose -f tests/compose.yaml up -d   # PostgreSQL and RabbitMQ
 npm run lint && npm run typecheck
 node tools/validate-contracts.mjs
+node tools/build-postman.mjs --check         # the Postman collection matches the OpenAPI document
 npx vitest run                               # unit, integration and contract tests
 docker build --target test -t speech-engine:test engine && docker run --rm speech-engine:test
 ```
@@ -217,15 +280,30 @@ The tests of the control plane talk to a stand-in for the engine with the same i
 with a model without weights. On Windows run vitest from PowerShell: from Git Bash it
 can load itself twice because of how the drive letter is written.
 
+`node tools/build-postman.mjs` writes the Postman collection
+(`docs/_assets/postman/`) again from `docs/api/openapi.yaml`; run it after any change
+to the contract.
+
 The code follows one folder per feature under `src/modules`, one class per file, TSDoc on
 every class and public member, and Zod at every edge. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
-- [User manual](docs/manual/README.md): asking, following, reading results, canceling,
-  orders and operation, step by step.
+The full documentation is published on the Didactika documentation site, in English
+and Spanish, from `docs/en` and `docs/es`:
+
+- [Getting started](docs/en/getting-started/overview.md): what the service does,
+  installation and a first request.
+- [Concepts](docs/en/concepts/how-it-works.md) and [guides](docs/en/guides/transcribe-a-medium.md):
+  asking, following, reading results, canceling, orders, models, deployment and operation.
+- [Postman](docs/en/guides/postman.md): the collection in
+  `docs/_assets/postman/`, built from the OpenAPI document.
+- [Reference](docs/en/reference/api.md): API, events, errors, models and every
+  environment variable.
+- [Studies](docs/en/studies/overview.md): every speech model, batching and language
+  identification measurement behind the defaults.
+- [Technical documentation](docs/en/technical/README.md): requirements, architecture,
+  data, decisions and traceability.
 - [OpenAPI](docs/api/openapi.yaml) and [AsyncAPI](docs/api/asyncapi.yaml): the contracts,
   with examples; the tests check the service against both.
-- [Architecture and decisions](docs/rup/README.md).
-- [Performance](docs/performance.md): measured figures and how to repeat them.
 - [Changelog](CHANGELOG.md).

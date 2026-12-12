@@ -62,11 +62,14 @@ class EngineConfig:
     catalogue_file: str = ""
     model_dir: Path = Path("./models")
     model: str = "fake"
+    language_model: str = ""
+    language_routes: str = ""
     slots: int = 0
     threads_per_slot: int = 0
     batch_size: int = 0
     memory_share: float = 0.8
     language_min_span_seconds: float = 4.0
+    language_sample_seconds: float = 10.0
     region_max_seconds: float = 28.0
     extra: dict = field(default_factory=dict)
 
@@ -95,11 +98,14 @@ class EngineConfig:
             cache_ttl_seconds=_integer("ENGINE_CACHE_TTL_SECONDS", 6 * 3600, 60),
             catalogue_file=os.environ.get("MODELS_FILE", ""),
             model_dir=Path(os.environ.get("MODEL_DIR", "./models")),
-            model=os.environ.get("ENGINE_MODEL", "cohere-transcribe-2.0-nano"),
+            model=os.environ.get("ENGINE_MODEL", "").strip(),
+            language_model=os.environ.get("ENGINE_LANGUAGE_MODEL", "").strip(),
+            language_routes=os.environ.get("ENGINE_LANGUAGE_ROUTES", "").strip(),
             slots=_integer("ENGINE_SLOTS", 0),
             threads_per_slot=_integer("ENGINE_THREADS_PER_SLOT", 0),
             batch_size=_integer("ENGINE_BATCH_SIZE", 0),
             memory_share=_decimal("ENGINE_MEMORY_SHARE", 0.8, 0.1),
             language_min_span_seconds=_decimal("LANGUAGE_MIN_SPAN_SECONDS", 4.0),
+            language_sample_seconds=_decimal("LANGUAGE_SAMPLE_SECONDS", 10.0, 1.0),
             region_max_seconds=_decimal("REGION_MAX_SECONDS", 28.0, 1.0),
         )

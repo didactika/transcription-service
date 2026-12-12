@@ -22,6 +22,13 @@ export interface EngineCapacity {
     readonly batch_size: number;
     readonly memory_budget_bytes: number;
     readonly media_prepared: number;
+    /** The main model, which transcribes every language not sent to another one. */
+    readonly model?: string;
+    /** The model that tells the language of each stretch of speech. */
+    readonly language_model?: string;
+    /** Languages sent to a model other than the main one. */
+    readonly language_routes?: Record<string, string>;
+    /** Every loaded model with the languages it transcribes here. */
     readonly models: { name: string; languages: string[] }[];
 }
 

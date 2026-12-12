@@ -75,7 +75,8 @@ def memory_limit(cgroup: Path = CGROUP, meminfo: Path = MEMINFO) -> Optional[int
     return None
 
 
-def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, threads: int = 0, batch: int = 0) -> Plan:
+def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, threads: int = 0, batch: int = 0,
+             model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES) -> Plan:
     """The plan for a machine. Fixed values win; the rest is worked out.
 
     About four threads per slot keep a CPU model busy without the slots fighting for
@@ -87,24 +88,28 @@ def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, th
     :param slots: Fixed number of slots, or 0.
     :param threads: Fixed threads per slot, or 0.
     :param batch: Fixed batch size, or 0.
+    :param model_bytes: Memory the weights of the models take, loaded once.
+    :param slot_bytes: Memory one transcription takes while it runs.
     :returns: The plan.
     """
     budget = int(memory * share) if memory else None
     threads = threads or max(1, min(4, cores))
     by_cores = max(1, cores // threads)
-    by_memory = max(1, (budget - MODEL_MEMORY_BYTES) // SLOT_MEMORY_BYTES) if budget else by_cores
+    by_memory = max(1, (budget - model_bytes) // max(1, slot_bytes)) if budget else by_cores
     slots = slots or max(1, min(by_cores, by_memory))
     batch = batch or max(1, min(16, threads * 2))
     return Plan(cores, memory, slots, threads, batch, budget)
 
 
-def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0) -> Plan:
+def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES) -> Plan:
     """The plan for this machine.
 
     :param share: Part of the memory the engine may plan for.
     :param slots: Fixed number of slots, or 0.
     :param threads: Fixed threads per slot, or 0.
     :param batch: Fixed batch size, or 0.
+    :param model_bytes: Memory the weights of the models take, loaded once.
+    :param slot_bytes: Memory one transcription takes while it runs.
     :returns: The plan.
     """
-    return work_out(available_cores(), memory_limit(), share, slots, threads, batch)
+    return work_out(available_cores(), memory_limit(), share, slots, threads, batch, model_bytes, slot_bytes)

@@ -158,6 +158,9 @@ def extract_pcm(url: str, target: Path, max_seconds: int, timeout: int) -> float
     if result.returncode != 0:
         partial.unlink(missing_ok=True)
         raise EngineError(422, "media_unsupported", "The audio could not be decoded")
+    if partial.stat().st_size < 2:
+        partial.unlink(missing_ok=True)
+        raise EngineError(422, "media_unsupported", "No audio could be read from the media")
     partial.replace(target)
     return target.stat().st_size / 2 / SAMPLE_RATE
 

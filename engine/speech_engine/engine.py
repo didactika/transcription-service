@@ -10,7 +10,7 @@ from .capacity import Plan
 from .catalogue import Catalogue
 from .config import EngineConfig
 from .errors import EngineError
-from .media import AddressGuard, extract_pcm
+from .media import SAMPLE_RATE, AddressGuard, extract_pcm
 from .protocols import SpeechDetector
 from .regions import Region, smooth, summary
 
@@ -93,8 +93,9 @@ class SpeechEngine:
         }
 
     def transcribe(self, media_id: str, regions: list[dict]) -> dict:
-        """Transcribes regions of a prepared medium, each with the model of its language,
-        in batches of regions of similar length.
+        """Transcribes regions of a prepared medium, each with the model of its language:
+        in batches of regions of similar length, or all at once in the order of the medium
+        for a model that groups them itself.
 
         :param media_id: The medium.
         :param regions: Regions with `start_ms`, `end_ms` and `language`.
@@ -117,9 +118,10 @@ class SpeechEngine:
                 words: list[dict] = []
                 for language, group in groups.items():
                     model = self.catalogue.model_for(language)
-                    ordered = sorted(group, key=lambda one: one["end_ms"] - one["start_ms"])
-                    for index in range(0, len(ordered), self.plan.batch_size):
-                        batch = ordered[index:index + self.plan.batch_size]
+                    ordered = sorted(group, key=lambda one: (one["start_ms"], one["end_ms"]) if model.packs else (one["end_ms"] - one["start_ms"], 0))
+                    size = len(ordered) if model.packs else self.plan.batch_size
+                    for index in range(0, len(ordered), size):
+                        batch = ordered[index:index + size]
                         pieces = [media.samples(MediaCache.seconds_to_samples(one["start_ms"]), MediaCache.seconds_to_samples(one["end_ms"])) for one in batch]
                         for region, found in zip(batch, model.transcribe(pieces, language)):
                             for start, end, text in found:
@@ -143,7 +145,9 @@ class SpeechEngine:
 
     def _identify(self, media: CachedMedia, regions: list[Region], expected: tuple[str, ...]) -> None:
         """Gives every region its language: the expected one when there is only one,
-        otherwise the one the default model finds among the candidates, smoothed.
+        otherwise the one the identifying model finds among the candidates, smoothed. The
+        model hears the first seconds of each region, which tell the language as well as
+        the whole of it at a fraction of the work.
 
         :param media: The medium.
         :param regions: Its regions.
@@ -155,11 +159,12 @@ class SpeechEngine:
             for region in regions:
                 region.language, region.confidence = expected[0], 1.0
             return
-        model = self.catalogue.default
-        candidates = expected or model.languages
+        model = self.catalogue.identifier
+        candidates = expected or self.catalogue.identifiable()
+        sample = int(self.config.language_sample_seconds * SAMPLE_RATE)
         for index in range(0, len(regions), self.plan.batch_size):
             batch = regions[index:index + self.plan.batch_size]
-            votes = model.identify([media.samples(region.start, region.end) for region in batch], candidates)
+            votes = model.identify([media.samples(region.start, min(region.end, region.start + sample)) for region in batch], candidates)
             for region, (language, confidence) in zip(batch, votes):
                 region.language, region.confidence = language, confidence
         smooth(regions, self.config.language_min_span_seconds)

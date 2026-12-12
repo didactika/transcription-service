@@ -127,6 +127,7 @@ export class FakeEngine {
         if (request.method === "GET" && route === "/engine/v1/capacity") {
             return send(200, {
                 device: "cpu", cores: 8, slots: 2, slots_free: 2, threads_per_slot: 4, batch_size: 8, memory_budget_bytes: 8 * 1024 ** 3, media_prepared: this.media.size,
+                model: "primary", language_model: "primary", language_routes: {},
                 models: [{ name: "primary", languages: [...this.supported].sort() }],
             });
         }

@@ -52,7 +52,10 @@ def test_health_is_open_and_everything_else_needs_the_token(engine_url):
     assert call("GET", f"{base}/engine/v1/health", token=None)[0] == 200
     assert call("GET", f"{base}/engine/v1/capacity", token=None)[0] == 401
     assert call("GET", f"{base}/engine/v1/capacity", token="wrong" * 10)[0] == 401
-    assert call("GET", f"{base}/engine/v1/capacity")[1]["slots"] == 1
+    capacity = call("GET", f"{base}/engine/v1/capacity")[1]
+    assert capacity["slots"] == 1
+    assert (capacity["model"], capacity["language_model"], capacity["language_routes"]) == ("fake", "fake", {})
+    assert capacity["models"] == [{"name": "fake", "languages": ["en", "es", "fr", "it", "pt"]}]
 
 
 def test_a_medium_with_two_languages_is_mapped_region_by_region(engine_url, media_server):
@@ -127,3 +130,47 @@ def test_an_unreadable_address_answers_its_code(engine_url, media_server):
     media_server.status["/denied.wav"] = 403
     status, body = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/denied.wav"})
     assert status == 422 and body["code"] == "media_access_denied"
+
+
+def test_the_language_of_a_region_is_told_from_its_first_seconds(engine_url, media_server, monkeypatch):
+    base, engine = engine_url
+    heard: list[int] = []
+    identify = engine.catalogue.identifier.identify
+
+    def listen(pieces, candidates):
+        heard.extend(len(piece) for piece in pieces)
+        return identify(pieces, candidates)
+
+    monkeypatch.setattr(engine.catalogue.identifier, "identify", listen)
+    monkeypatch.setattr(engine, "config", EngineConfig(**{**engine.config.__dict__, "language_sample_seconds": 2.0}))
+    media_server.files["/long.wav"] = wav(np.concatenate([silence(0.5), tone(9, 0.5), silence(0.5)]))
+    status, body = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/long.wav", "languages": ["es", "en"]})
+    assert status == 200 and body["regions"] and all(region["language"] == "es" for region in body["regions"])
+    assert heard and max(heard) <= 2 * 16000
+
+
+def test_a_model_that_groups_pieces_itself_gets_them_all_at_once_in_the_order_of_the_medium(engine_url, media_server, monkeypatch):
+    base, engine = engine_url
+    calls: list[list[int]] = []
+    model = engine.catalogue.default
+    transcribe = model.transcribe
+
+    def listen(pieces, language):
+        calls.append([len(piece) for piece in pieces])
+        return transcribe(pieces, language)
+
+    monkeypatch.setattr(model, "transcribe", listen)
+    monkeypatch.setattr(engine, "plan", work_out(cores=2, memory=8 * 1024**3, share=0.8, slots=1, threads=1, batch=2))
+    media_server.files["/talk.wav"] = wav(np.concatenate([silence(0.5), tone(4, 0.5), silence(1), tone(1, 0.5), silence(1), tone(3, 0.5), silence(0.5)]))
+    _status, prepared = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/talk.wav", "languages": ["es"]})
+    regions = prepared["regions"]
+    assert len(regions) == 3
+    lengths = [round((region["end_ms"] - region["start_ms"]) * 16) for region in regions]
+    call("POST", f"{base}/engine/v1/media/{prepared['media_id']}/windows", {"regions": regions})
+    assert [len(batch) for batch in calls] == [2, 1] and calls[0] == sorted(calls[0])
+    calls.clear()
+    monkeypatch.setattr(model, "packs", True, raising=False)
+    status, result = call("POST", f"{base}/engine/v1/media/{prepared['media_id']}/windows", {"regions": list(reversed(regions))})
+    assert status == 200 and len(calls) == 1
+    assert [abs(heard - expected) <= 16 for heard, expected in zip(calls[0], lengths)] == [True, True, True]
+    assert result["words"][0]["start_ms"] == regions[0]["start_ms"]

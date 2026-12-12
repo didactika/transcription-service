@@ -13,6 +13,11 @@ class SpeechModel(Protocol):
 
     name: str
     languages: tuple[str, ...]
+    identifies: bool
+    """Whether the model can say which language a piece is in."""
+    packs: bool
+    """Whether the model takes every piece of a language at once, in the order of the
+    medium, and groups them itself, instead of batches of pieces of similar length."""
 
     def load(self) -> None:
         """Loads the weights once; later calls do nothing."""

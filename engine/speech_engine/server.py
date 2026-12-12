@@ -17,6 +17,7 @@ import hmac
 import json
 import re
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .engine import SpeechEngine
@@ -75,6 +76,7 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
             except EngineError as error:
                 self._send_error(error)
             except Exception:
+                traceback.print_exc()
                 self._send(500, {"code": "engine_error", "message": "The engine failed", "retryable": True})
 
         def do_DELETE(self) -> None:
@@ -114,7 +116,10 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 "batch_size": plan.batch_size,
                 "memory_budget_bytes": plan.memory_budget_bytes,
                 "media_prepared": engine.cache.count(),
-                "models": [{"name": model.name, "languages": list(model.languages)} for model in engine.catalogue.models.values()],
+                "model": engine.catalogue.default.name,
+                "language_model": engine.catalogue.identifier.name,
+                "language_routes": dict(engine.catalogue.routing),
+                "models": [{"name": name, "languages": languages} for name, languages in engine.catalogue.shares().items()],
             }
 
         def _metrics(self) -> str:

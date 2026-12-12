@@ -23,6 +23,16 @@ First version.
   again, finds speech, identifies the language of every region, transcribes each region
   with the model of its language in batches of similar length, admits work by memory and
   slots and answers `429` when full.
+- A choice of speech models by configuration (`ENGINE_MODEL`): Cohere Transcribe 2.0 nano
+  by default, the Whisper family from tiny to large-v3 and large-v3 turbo, NVIDIA Parakeet
+  TDT 0.6B v3 and Canary 1B v2, and Rumble 2 Flash; a separate model to tell languages apart
+  (`ENGINE_LANGUAGE_MODEL`), some languages sent to a second model
+  (`ENGINE_LANGUAGE_ROUTES`) and a catalogue file for models of your own. Only the models
+  picked are loaded, and the engine plans its work from the memory they need.
+- Whisper models get every region of a language at once and join neighbouring regions
+  into clips of up to 30 seconds, decoded together with their time marks; the language of
+  each region is told from its first `LANGUAGE_SAMPLE_SECONDS` (10 by default), with all
+  the regions of a call heard together.
 - Media with several languages: languages found region by region, a main language and the
   list of all, segments that never mix two languages, and secondary languages without a
   model left out instead of failing the request.
