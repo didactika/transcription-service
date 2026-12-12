@@ -13,7 +13,7 @@ Todos los errores de la API son un cuerpo de tipo `application/problem+json`:
 ```json
 {
   "type": "https://transcription.example.org/problems/media-host-not-allowed",
-  "title": "Unprocessable content",
+  "title": "Unprocessable request",
   "status": 422,
   "detail": "The host media.example.net is not in the list of allowed hosts.",
   "code": "media_host_not_allowed"

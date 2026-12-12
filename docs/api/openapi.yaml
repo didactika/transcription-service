@@ -105,7 +105,7 @@ paths:
                 host:
                   value:
                     type: 'https://transcription.example.org/problems/media-host-not-allowed'
-                    title: Unprocessable content
+                    title: Unprocessable request
                     status: 422
                     detail: The host media.example.net is not in the list of allowed hosts.
                     code: media_host_not_allowed
@@ -645,7 +645,7 @@ components:
             unavailable:
               value:
                 type: 'https://transcription.example.org/problems/engine-unavailable'
-                title: Service unavailable
+                title: Unavailable
                 status: 503
                 detail: The speech engine does not answer now.
                 code: engine_unavailable

@@ -357,7 +357,7 @@
                   "value": "application/problem+json"
                 }
               ],
-              "body": "{\n  \"type\": \"https://transcription.example.org/problems/media-host-not-allowed\",\n  \"title\": \"Unprocessable content\",\n  \"status\": 422,\n  \"detail\": \"The host media.example.net is not in the list of allowed hosts.\",\n  \"code\": \"media_host_not_allowed\"\n}"
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/media-host-not-allowed\",\n  \"title\": \"Unprocessable request\",\n  \"status\": 422,\n  \"detail\": \"The host media.example.net is not in the list of allowed hosts.\",\n  \"code\": \"media_host_not_allowed\"\n}"
             },
             {
               "name": "429 limited",
@@ -2042,7 +2042,7 @@
                   "value": "application/problem+json"
                 }
               ],
-              "body": "{\n  \"type\": \"https://transcription.example.org/problems/engine-unavailable\",\n  \"title\": \"Service unavailable\",\n  \"status\": 503,\n  \"detail\": \"The speech engine does not answer now.\",\n  \"code\": \"engine_unavailable\"\n}"
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/engine-unavailable\",\n  \"title\": \"Unavailable\",\n  \"status\": 503,\n  \"detail\": \"The speech engine does not answer now.\",\n  \"code\": \"engine_unavailable\"\n}"
             }
           ]
         },
@@ -2208,7 +2208,7 @@
                   "value": "application/problem+json"
                 }
               ],
-              "body": "{\n  \"type\": \"https://transcription.example.org/problems/engine-unavailable\",\n  \"title\": \"Service unavailable\",\n  \"status\": 503,\n  \"detail\": \"The speech engine does not answer now.\",\n  \"code\": \"engine_unavailable\"\n}"
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/engine-unavailable\",\n  \"title\": \"Unavailable\",\n  \"status\": 503,\n  \"detail\": \"The speech engine does not answer now.\",\n  \"code\": \"engine_unavailable\"\n}"
             }
           ]
         }
