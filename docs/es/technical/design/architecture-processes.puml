@@ -1,0 +1,34 @@
+@startuml architecture-processes
+skinparam componentStyle rectangle
+actor "Solicitante" as requester
+cloud "Host de los medios" as media
+queue "RabbitMQ" as broker
+database "PostgreSQL\ntranscription, operations, resilientmq" as db
+
+node "api" as apiNode {
+  [API HTTP v1] as api
+}
+node "subscriber" as subscriberNode {
+  [Consumidor de órdenes] as subscriber
+}
+node "worker" as workerNode {
+  [Plan, ventanas, ensamblado] as worker
+}
+node "publisher" as publisherNode {
+  [Reenvío de la bandeja de salida] as publisher
+}
+node "engine (sin puerto público)" as engineNode {
+  [Motor de voz] as engine
+}
+
+requester --> api : HTTPS, clave o JWT
+broker --> subscriber : órdenes
+api --> db
+subscriber --> db : solicitudes, a través de la bandeja de entrada
+worker --> db
+worker --> engine : engine/v1, token
+api --> engine : capacidad, idiomas
+engine --> media : solo audio, dirección comprobada
+publisher --> db : toma filas de la bandeja de salida
+publisher --> broker : eventos
+@enduml

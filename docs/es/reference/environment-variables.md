@@ -1,0 +1,237 @@
+---
+title: Variables de entorno
+summary: Todas las variables de los cuatro procesos del plano de control, del motor y del archivo de Compose, con su valor predeterminado, quién la lee, los valores que acepta y cuándo cambiarla.
+order: 10
+---
+
+El servicio se configura únicamente mediante variables de entorno. Esta página las enumera todas.
+
+Cómo leer las tablas:
+
+- **La leen** nombra los procesos que usan la variable: `api`, `worker`, `subscriber`, `publisher` o el motor. Un proceso nunca exige una variable que no usa.
+- **Valor predeterminado** es el valor que se usa cuando la variable no está definida. Un valor vacío cuenta como no definido. «Ninguno» significa que no hay valor predeterminado; «Obligatoria» significa que el proceso no arranca sin ella.
+- Cada proceso comprueba sus variables al arrancar. Si falta un valor o es incorrecto, se detiene de inmediato y enumera todos los problemas.
+- Las variables del plano de control y las del motor están separadas: el motor tiene su propia imagen y su propio entorno. Tres nombres existen en ambos lados y deben coincidir: `ENGINE_TOKEN` o `ENGINE_TOKEN_FILE`, `MEDIA_ALLOWED_HOSTS` y `ALLOW_PRIVATE_NETWORKS`.
+
+En la instalación con Compose, el plano de control lee `transcription-service.env` y el motor lee `engine.env`. En Kubernetes proceden de los config maps `transcription-service-config` y `transcription-service-engine-config` y de los secretos.
+
+## Plano de control
+
+### Servicio
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `SERVICE_NAME` | `transcription-service` | Todos | Texto | El nombre del servicio. En esta versión no cambia ningún comportamiento |
+| `SERVICE_ENVIRONMENT` | `production` | Todos | `development`, `test`, `production` | El tipo de entorno. Determina el nivel de registro predeterminado y, fuera de `production`, los procesos leen además un archivo `.env`. Déjela en `production` en cualquier despliegue |
+| `SERVICE_LOG_LEVEL` | `INFO` en producción, `DEBUG` en otro caso | Todos | `ERROR`, `WARN`, `INFO`, `DEBUG`, `VERBOSE`, `NONE` | Cuánto escribe cada proceso en su registro. Súbala a `DEBUG` para investigar un problema |
+
+Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La imagen define `NODE_ENV=production`.
+
+### Base de datos
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `DATABASE_URL` | Se construye a partir de las variables `DB_*` | Todos | Una dirección que empieza por `postgres://` o `postgresql://` | La base de datos PostgreSQL del servicio. Defínala, o defina las variables `DB_*` siguientes |
+| `DB_HOST` | `localhost` | Todos | Nombre de host | Host de la base de datos; solo se usa cuando `DATABASE_URL` no está definida |
+| `DB_PORT` | `5432` | Todos | Puerto | Puerto de la base de datos; solo se usa cuando `DATABASE_URL` no está definida |
+| `DB_NAME` | `transcription` | Todos | Texto | Nombre de la base de datos; solo se usa cuando `DATABASE_URL` no está definida |
+| `DB_USERNAME` | `postgres` | Todos | Texto | Usuario; solo se usa cuando `DATABASE_URL` no está definida |
+| `DB_PASSWORD` | `postgres` | Todos | Texto | Contraseña; solo se usa cuando `DATABASE_URL` no está definida. Cámbiela siempre |
+| `DB_CONNECTION_LIMIT` | `10` | Todos | Número entero | Conexiones que puede abrir cada proceso; solo se usa cuando `DATABASE_URL` no está definida. Auméntela para un worker con un `WORKER_CONCURRENCY` alto |
+| `DB_POOL_TIMEOUT` | `20` | Todos | Segundos | Cuánto espera una consulta a que quede libre una conexión; solo se usa cuando `DATABASE_URL` no está definida |
+| `DB_PGBOUNCER` | Sin definir | Todos | `true` | Asígnele `true` cuando `DB_HOST` sea un PgBouncer en modo transacción; solo se usa cuando `DATABASE_URL` no está definida |
+| `DB_TRANSACTION_MAX_WAIT_MS` | `30000` | Todos | Número entero, como mínimo 1 | Espera máxima para iniciar una transacción de base de datos |
+| `DB_TRANSACTION_TIMEOUT_MS` | `300000` | Todos | Número entero, como mínimo 1 | Duración máxima de una transacción de base de datos |
+
+### API
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `PUBLIC_BASE_URL` | Obligatoria | `api` | Una dirección `http://` o `https://` | La dirección por la que los clientes llegan al servicio. Se usa para construir el `type` de cada error. Asígnele la dirección pública |
+| `APP_PORT` | `3000` | `api` | De 1 a 65535 | Puerto en el que escucha la API |
+| `RATE_LIMIT_PER_MINUTE` | `600` | `api` | Número entero, como mínimo 1 | Peticiones por minuto permitidas a una identidad, o a una dirección en el caso de quien llama sin credencial. Por encima, la API responde `429 rate_limited` |
+| `BODY_LIMIT_BYTES` | `16777216` | `api` | Número entero, como mínimo 1024 | Tamaño máximo del cuerpo de una petición, 16 MiB por defecto. Los cuerpos de las peticiones de este servicio son pequeños; rara vez hay motivo para cambiarla |
+| `TRUST_PROXY` | `false` | `api` | `true`, `false` | Lee la dirección del cliente de las cabeceras que añade un proxy inverso. Asígnele `true` solo cuando la API esté detrás de un proxy que usted controle; de lo contrario, quien llama podría falsear su dirección |
+| `CORS_ORIGINS` | Vacía | `api` | Orígenes separados por comas | Orígenes web cuyas páginas pueden llamar a la API desde un navegador. Vacía, ese acceso queda desactivado |
+| `EXTENSION_MODULES` | Vacía | `api` | Nombres separados por comas | Módulos de extensión que se cargan desde `src/modules/extensions/<name>/`. El servicio no incluye ninguno; déjela vacía salvo que haya construido los suyos |
+
+### Acceso
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `AUTH_KEYS_FILE` | Ninguno | `api` | Ruta de un archivo | El archivo JSON de claves de servicio. Debe definirse al menos esta o `AUTH_JWT_ISSUER` |
+| `AUTH_KEYS_RELOAD_SECONDS` | `30` | `api` | Número entero, como mínimo 1 | Cada cuánto, como mucho, se comprueba si el archivo de claves ha cambiado. Un valor más bajo hace que una clave revocada deje de funcionar antes |
+| `AUTH_JWT_ISSUER` | Ninguno | `api` | Texto | El emisor de los tokens aceptados, que se compara con la claim `iss`. Definirla activa los tokens |
+| `AUTH_JWT_AUDIENCE` | Ninguno | `api` | Texto | La audiencia que deben nombrar los tokens, que se compara con `aud`. Obligatoria junto con `AUTH_JWT_ISSUER` |
+| `AUTH_JWT_JWKS_URL` | Ninguno | `api` | Una dirección `http://` o `https://` | Dónde publica el emisor sus claves públicas. Con `AUTH_JWT_ISSUER` es obligatoria esta o `AUTH_JWT_PUBLIC_KEY_FILE` |
+| `AUTH_JWT_PUBLIC_KEY_FILE` | Ninguno | `api` | Ruta de un archivo | Un archivo con la clave pública del emisor, en JWKS o PEM. Úsela cuando el servicio no pueda llegar al emisor |
+| `AUTH_JWT_ALGORITHMS` | `RS256,PS256,ES256,EdDSA` | `api` | Nombres separados por comas | Algoritmos de firma aceptados. Redúzcala al que use su emisor |
+| `AUTH_JWT_SCOPE_CLAIM` | `scope` | `api` | Texto | Nombre de la claim que lleva los ámbitos. Cámbiela cuando su emisor use otro nombre |
+
+### Conexión con el motor
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `ENGINE_URL` | `http://engine:8090` | `api`, `worker` | Una dirección `http://` o `https://` | Dónde está el motor |
+| `ENGINE_TOKEN_FILE` | Ninguno | `api`, `worker` | Ruta de un archivo | Archivo con el token compartido con el motor, de al menos 32 caracteres. Tiene prioridad sobre `ENGINE_TOKEN`. Una de las dos es obligatoria |
+| `ENGINE_TOKEN` | Ninguno | `api`, `worker` | Texto, de al menos 32 caracteres | El propio token. Es preferible el archivo, que mantiene el secreto fuera del entorno |
+| `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Número entero, como mínimo 1000 | Espera máxima de una llamada al motor, 30 minutos por defecto. Auméntela solo para medios muy largos leídos de hosts lentos |
+| `ENGINE_BUSY_RETRY_MS` | `2000` | `api`, `worker` | Número entero, como mínimo 100 | Cuánto espera un trabajo cuando el motor está lleno y no indica cuánto esperar |
+
+### Medios y transcripción
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `MEDIA_ALLOWED_HOSTS` | Vacía | `api`, `worker`, `subscriber` | Hosts separados por comas | Hosts de los que puede proceder un medio. Vacía, permite cualquier host público. Asígnele los hosts de sus medios, con el mismo valor en el motor |
+| `ALLOW_PRIVATE_NETWORKS` | `false` | `api`, `worker`, `subscriber` | `true`, `false` | Acepta HTTP y direcciones privadas. Solo para pruebas y redes cerradas |
+| `WINDOW_SECONDS` | `600` | `api`, `worker`, `subscriber` | De 30 a 3600 | Duración de una ventana de trabajo. Redúzcala para que se repita menos tras una caída; auméntela para hacer menos llamadas al motor |
+| `SEGMENT_MAX_CHARS` | `84` | `api`, `worker`, `subscriber` | De 10 a 1000 | Longitud máxima de un segmento en caracteres, para las solicitudes que no la indican |
+| `SEGMENT_MAX_SECONDS` | `6` | `api`, `worker`, `subscriber` | De 1 a 60 | Duración máxima de un segmento en segundos, para las solicitudes que no la indican |
+| `RESULT_RETENTION_HOURS` | `168` | `api`, `worker`, `subscriber` | Número entero, como mínimo 1 | Horas que se conserva un resultado después de completarse la transcripción |
+
+### Worker
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `WORKER_CONCURRENCY` | `8` | `worker` | De 1 a 256 | Ventanas que un worker ejecuta a la vez. Lo mejor es asignarle las ranuras del motor divididas entre el número de workers |
+| `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | De 1 a 64 | Planes que un worker ejecuta a la vez. Cada plan lee el audio de un medio |
+| `WORKER_MAX_ATTEMPTS` | `6` | `worker` | De 1 a 50 | Intentos de un trabajo antes de que haga fallar su solicitud |
+| `WORKER_POLL_MIN_MS` | `500` | `worker` | Número entero, como mínimo 50 | Espera mínima entre dos consultas a la cola |
+| `WORKER_POLL_MAX_MS` | `5000` | `worker` | Número entero, como mínimo 100 | Espera máxima entre dos consultas a la cola cuando está vacía. La reserva de un trabajo dura diez veces este valor y como mínimo cinco minutos |
+
+### Retención
+
+Todas las lee `worker`. Cada una es un número entero, como mínimo 1, salvo `RETENTION_INTERVAL_MS`, como mínimo 1000.
+
+| Variable | Valor predeterminado | Qué hace |
+|---|---|---|
+| `RETENTION_INTERVAL_MS` | `3600000` | Cada cuánto se ponen en cola los trabajos de limpieza, una hora por defecto |
+| `RETENTION_REQUEST_DAYS` | `30` | Días que se conserva una solicitud terminada |
+| `RETENTION_FINISHED_JOB_DAYS` | `7` | Días que se conserva un trabajo terminado en la tabla de la cola |
+| `RETENTION_FAILED_JOB_DAYS` | `30` | Días que se conserva un trabajo fallido, para investigarlo |
+| `RETENTION_OUTBOUND_CALL_DAYS` | `30` | Días que se conserva el registro de llamadas al motor |
+| `RETENTION_AUDIT_DAYS` | `365` | Días que se conserva el registro de auditoría |
+| `RETENTION_MESSAGE_DAYS` | `7` | Días que se conserva un mensaje ya enviado o procesado |
+| `RETENTION_METRIC_DAYS` | `30` | Días que se conservan las métricas de mensajería |
+| `RETENTION_DELETED_RECORD_DAYS` | `30` | Días que se conservan los registros de datos eliminados |
+
+### Eventos y órdenes
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `EVENTS_ENABLED` | `true` | Todos | `true`, `false` | Escribe los eventos en la bandeja de salida. Asígnele `false` cuando nadie consuma eventos ni se ejecute ningún `publisher`, para que la bandeja de salida no crezca |
+| `EVENT_NAMESPACE` | `transcription` | Todos | Letras minúsculas, dígitos, puntos, guiones y guiones bajos | Prefijo de las claves de enrutamiento de las órdenes y los eventos |
+| `EVENT_MAX_BYTES` | `1048576` | Todos | Número entero, como mínimo 4096 | Tamaño máximo de un evento. Un resultado mayor se publica en partes ordenadas. Redúzcala si su broker de mensajes limita los mensajes por debajo de 1 MiB |
+| `RABBITMQ_URL` | Obligatoria | `publisher`, `subscriber` | Una dirección que empieza por `amqp://` o `amqps://` | El broker de mensajes |
+| `EVENT_EXCHANGE` | `events` | `publisher`, `subscriber` | Los mismos caracteres que `EVENT_NAMESPACE` | El topic exchange de las órdenes y los eventos |
+| `PUBLISH_INTERVAL_MS` | `2000` | `publisher` | Número entero, como mínimo 100 | Cada cuánto lee el `publisher` la bandeja de salida. Redúzcala para que los eventos lleguen antes |
+| `PUBLISH_BATCH_SIZE` | `100` | `publisher` | De 1 a 10000 | Eventos enviados en cada lectura de la bandeja de salida |
+| `RESILIENTMQ_METRICS_ENABLED` | `true` | `publisher`, `subscriber` | `true`, `false` | Conserva las cifras de la biblioteca de mensajería que muestra `GET /v1/operations/metrics` |
+| `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Los mismos caracteres que `EVENT_NAMESPACE` | Cola de la que se leen las órdenes. Para las dos colas auxiliares se añaden `.retry` y `.dead` a su nombre |
+| `ORDER_PREFETCH` | `16` | `subscriber` | De 1 a 1000 | Órdenes que se toman del broker de mensajes a la vez |
+| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | De 1 a 100 | Intentos de una orden antes de que pase a la cola `.dead` |
+| `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Número entero, como mínimo 100 | Espera antes de volver a intentar una orden |
+
+## Motor
+
+Todas las variables de esta parte las lee solo el motor.
+
+### Conexión y acceso
+
+| Variable | Valor predeterminado | Valores | Qué hace |
+|---|---|---|---|
+| `ENGINE_PORT` | `8090` | Número entero, como mínimo 1 | Puerto en el que escucha el motor |
+| `ENGINE_TOKEN_FILE` | Ninguno | Ruta de un archivo | Archivo con el token compartido con el plano de control, de al menos 32 caracteres. Tiene prioridad sobre `ENGINE_TOKEN`. Una de las dos es obligatoria |
+| `ENGINE_TOKEN` | Ninguno | Texto, de al menos 32 caracteres | El propio token |
+
+### Modelos
+
+| Variable | Valor predeterminado | Valores | Qué hace |
+|---|---|---|---|
+| `ENGINE_MODEL` | `cohere-transcribe-2.0-nano` | Un nombre del catálogo, o `fake` | El modelo principal. `fake` ejecuta un modelo sin pesos, para pruebas. Véase [Elegir un modelo](page:guides/choose-a-model) |
+| `ENGINE_LANGUAGE_MODEL` | El modelo principal cuando es Cohere Transcribe; `whisper-tiny` en otro caso | Un nombre del catálogo | El modelo que identifica el idioma de cada región. Debe ser un modelo Whisper o Cohere |
+| `ENGINE_LANGUAGE_ROUTES` | Vacía | Pares `language=model` separados por comas | Idiomas que se envían a un modelo distinto del principal, por ejemplo `ru=whisper-large-v3-turbo,uk=whisper-large-v3-turbo` |
+| `MODELS_FILE` | Vacía | Ruta de un archivo JSON | Un catálogo propio que sustituye al incorporado. Véase [Añadir un modelo propio](page:guides/add-your-own-model) |
+| `MODEL_DIR` | `/models` en la imagen y en la base de Kubernetes; `./models` cuando el motor se ejecuta fuera de ellas | Ruta de una carpeta | Dónde se guardan los pesos, una carpeta por modelo. Sitúela en un volumen persistente |
+
+### Capacidad
+
+| Variable | Valor predeterminado | Valores | Qué hace |
+|---|---|---|---|
+| `ENGINE_MEMORY_SHARE` | `0.8` | Número decimal, como mínimo 0.1 | Parte de la memoria del contenedor con la que planifica el motor. Redúzcala si el contenedor se queda sin memoria |
+| `ENGINE_SLOTS` | `0` | Número entero; `0` significa planificado | Tareas que el motor ejecuta a la vez. Defínala solo después de medir |
+| `ENGINE_THREADS_PER_SLOT` | `0` | Número entero; `0` significa planificado | Hilos de cada tarea. Se planifica en 4, o en el número de núcleos cuando hay menos |
+| `ENGINE_BATCH_SIZE` | `0` | Número entero; `0` significa planificado | Regiones que se entregan juntas a un modelo. Se planifica en el doble de los hilos por ranura, como máximo 16 |
+
+El estudio eligió 3 ranuras, 6 hilos por ranura y lotes de 4 para el modelo predeterminado en un contenedor de 20 núcleos y 8 GB. Véase [Despliegue y dimensionamiento](page:guides/deployment-and-sizing#reproducir-el-punto-de-trabajo-del-estudio).
+
+### Habla e idiomas
+
+| Variable | Valor predeterminado | Valores | Qué hace |
+|---|---|---|---|
+| `REGION_MAX_SECONDS` | `28` | Número decimal, como mínimo 1 | Tramo de habla más largo que se entrega a un modelo de una vez. Redúzcala solo para un modelo propio que admita tramos más cortos |
+| `LANGUAGE_SAMPLE_SECONDS` | `10` | Número decimal, como mínimo 1 | Segundos que se escuchan de cada región para identificar su idioma. En el estudio, 10 segundos identificaron el idioma tan bien como 30 |
+| `LANGUAGE_MIN_SPAN_SECONDS` | `4` | Número decimal, como mínimo 0 | Una región más corta que este valor toma el idioma que la rodea. `0` desactiva este comportamiento |
+
+### Medios
+
+| Variable | Valor predeterminado | Valores | Qué hace |
+|---|---|---|---|
+| `MEDIA_ALLOWED_HOSTS` | Vacía | Hosts separados por comas | Hosts de los que puede leerse un medio; se comprueban de nuevo al leer el audio. Use el mismo valor que en el plano de control |
+| `ALLOW_PRIVATE_NETWORKS` | `false` | `true`, `false` | Acepta HTTP y direcciones privadas. Solo para pruebas y redes cerradas |
+| `MAX_MEDIA_SECONDS` | `43200` | Número entero, como mínimo 1 | Medio más largo que se acepta, 12 horas por defecto. Uno más largo falla con `media_too_long` |
+| `MEDIA_TIMEOUT_SECONDS` | `3600` | Número entero, como mínimo 1 | Tiempo máximo para leer el audio de un medio, una hora por defecto |
+| `MEDIA_MAX_BYTES` | `21474836480` | Número entero, como mínimo 1 | Límite declarado del tamaño de un medio, 20 GiB por defecto. El motor lee y comprueba la variable; en la versión 1.0.0, los límites que se aplican al leer un medio son su duración y el tiempo de espera |
+
+### Caché
+
+| Variable | Valor predeterminado | Valores | Qué hace |
+|---|---|---|---|
+| `ENGINE_CACHE_DIR` | `/tmp/speech-engine` | Ruta de una carpeta | Dónde se guarda el audio de los medios con los que se está trabajando. Debe admitir escritura y ser lo bastante grande: unos 115 MB por hora de medio |
+| `ENGINE_CACHE_TTL_SECONDS` | `21600` | Número entero, como mínimo 60 | El audio que no se usa durante este tiempo se elimina, aunque nunca se haya liberado. Seis horas por defecto |
+
+### Para pruebas y ajuste fino
+
+| Variable | Valor predeterminado | Valores | Qué hace |
+|---|---|---|---|
+| `ENGINE_DETECTOR` | Sin definir | `energy` | Sustituye el detector de voz por uno sencillo basado en el volumen. Solo para las pruebas del motor |
+| `ONEDNN_PRIMITIVE_CACHE_CAPACITY` | `16`, que define el motor cuando se carga un modelo PyTorch y la variable no está definida | Número entero | Un ajuste de la biblioteca numérica que hay bajo PyTorch. No la toque salvo que esté ajustando el uso de memoria |
+
+## Archivo de Docker Compose
+
+Estas variables las lee el propio Docker Compose, del shell o de un archivo `.env` situado junto a `docker-compose.yaml`. No son variables de los procesos.
+
+| Variable | Valor predeterminado | Qué hace |
+|---|---|---|
+| `POSTGRES_PASSWORD` | Obligatoria | Contraseña del contenedor de PostgreSQL. Debe coincidir con la contraseña de `DATABASE_URL` |
+| `RABBITMQ_PASSWORD` | `change-me` | Contraseña del contenedor de RabbitMQ. Debe coincidir con la contraseña de `RABBITMQ_URL` |
+| `TRANSCRIPTION_PORT` | `3000` | Puerto del host en el que escucha la API |
+| `TRANSCRIPTION_ENGINE_MEMORY` | `16g` | Límite de memoria del contenedor del motor, a partir del cual el motor planifica sus ranuras |
+| `TRANSCRIPTION_ENGINE_CACHE_SIZE` | `20g` | Tamaño del espacio temporal del motor |
+| `TRANSCRIPTION_IMAGE` | `ghcr.io/didactika/transcription-service:1.0.0` | Imagen de los cuatro procesos |
+| `TRANSCRIPTION_MIGRATE_IMAGE` | `ghcr.io/didactika/transcription-service:1.0.0-migrate` | Imagen que aplica las migraciones de la base de datos |
+| `TRANSCRIPTION_ENGINE_IMAGE` | `ghcr.io/didactika/transcription-service-engine:1.0.0` | Imagen del motor |
+| `TRANSCRIPTION_ENV_FILE` | `./transcription-service.env` | Archivo con las variables del plano de control |
+| `TRANSCRIPTION_ENGINE_ENV_FILE` | `./engine.env` | Archivo con las variables del motor |
+
+## La configuración mínima
+
+Para la API y un worker, sin eventos:
+
+```bash
+DATABASE_URL=postgresql://transcription:change-me@postgres:5432/transcription
+PUBLIC_BASE_URL=https://transcription.example.org
+AUTH_KEYS_FILE=/run/secrets/transcription-service/keys.json
+ENGINE_URL=http://engine:8090
+ENGINE_TOKEN_FILE=/run/secrets/transcription-service/engine-token
+MEDIA_ALLOWED_HOSTS=media.example.org
+EVENTS_ENABLED=false
+```
+
+Para el motor:
+
+```bash
+ENGINE_TOKEN_FILE=/run/secrets/transcription-service/engine-token
+MEDIA_ALLOWED_HOSTS=media.example.org
+MODEL_DIR=/models
+```

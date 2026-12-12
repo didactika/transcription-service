@@ -1,0 +1,132 @@
+---
+title: Ventanas y capacidad
+summary: Cómo se divide un medio en ventanas, cómo decide el motor cuánto trabajo acepta a la vez, qué ocurre cuando está lleno y cómo ajustar los workers a él.
+order: 30
+---
+
+Dos cosas determinan la rapidez con que trabaja el servicio: cómo se divide el trabajo y cuánto de ese trabajo ejecuta el motor al mismo tiempo. Esta página explica ambas y los ajustes que las controlan.
+
+## Ventanas
+
+Una *ventana* es una porción del habla de un medio que se transcribe como un solo trabajo. El plan divide las regiones de habla en ventanas de unos `WINDOW_SECONDS` (600 segundos, diez minutos, por defecto).
+
+| Propiedad | Por qué importa |
+|---|---|
+| Una ventana se cierra entre dos regiones, nunca dentro de una | Ninguna palabra queda cortada por la mitad |
+| Cada ventana es independiente | Las ventanas se ejecutan en cualquier orden, en cualquier worker y varias a la vez |
+| Cada ventana se guarda por separado | Una caída repite solo las ventanas que estaban en ejecución |
+| Una ventana enumera sus regiones con sus idiomas | El motor no necesita nada más para transcribirla |
+
+Una ventana más corta da más trabajos y más pequeños: se repite menos trabajo tras una caída, a costa de más llamadas al motor. Una ventana más larga hace lo contrario. `WINDOW_SECONDS` admite valores de 30 a 3600.
+
+El avance de una solicitud se cuenta en ventanas: `windows.done` de `windows.total`.
+
+## Ranuras
+
+El motor no acepta todas las llamadas que recibe. Tiene un número fijo de *ranuras*; una ranura es el derecho a ejecutar una tarea, ya sea preparar un medio o transcribir una ventana. Una llamada que encuentra una ranura libre la ocupa y la devuelve al terminar.
+
+El número de ranuras es el principal límite del servicio, porque cada tarea necesita núcleos de procesador y memoria:
+
+- cada ranura usa un número de *hilos*, los núcleos de procesador con los que trabaja una transcripción al mismo tiempo;
+- cada ranura necesita memoria propia mientras transcribe, además de la memoria que los pesos de los modelos ocupan una sola vez.
+
+## Lotes
+
+Dentro de una ventana, el motor no entrega las regiones al modelo una a una. Las agrupa en *lotes*: varias regiones que pasan juntas por el modelo, lo que es más rápido que una cada vez.
+
+Antes de formar los lotes, el motor ordena las regiones de cada idioma por duración. Un lote es tan lento como su región más larga, porque las más cortas se rellenan con silencio hasta esa duración; juntar regiones de duración parecida evita ese desperdicio. En el [estudio sobre lotes](page:studies/batching-and-parallelism), la ordenación elevó la velocidad del mismo modelo con las mismas grabaciones de 22.3 a 31.8 horas de audio por hora, sin ningún cambio en el texto.
+
+Los modelos Whisper funcionan de otro modo. Whisper siempre oye fragmentos de 30 segundos y rellena con silencio los más cortos, así que una región de 10 segundos cuesta lo mismo que un fragmento completo. Por eso el motor entrega a Whisper todas las regiones de un idioma a la vez, en el orden de la grabación; Whisper une las regiones vecinas en fragmentos de hasta 30 segundos y decodifica varios fragmentos juntos. Dentro de este motor, eso hizo a Whisper large-v3 turbo tres veces y media más rápido, según se mide en [Comprobación dentro del motor](page:studies/engine-validation).
+
+## El plan de capacidad del motor
+
+Al arrancar, el motor mide los núcleos de procesador y la memoria que su contenedor puede usar, y planifica a partir de ellos:
+
+| Valor | Cómo se planifica |
+|---|---|
+| Presupuesto de memoria | Memoria del contenedor × `ENGINE_MEMORY_SHARE` (0.8 por defecto) |
+| Hilos por ranura | 4, o el número de núcleos cuando hay menos de 4 |
+| Ranuras por núcleos | Núcleos divididos entre los hilos por ranura |
+| Ranuras por memoria | (Presupuesto − memoria de los pesos de todos los modelos elegidos) dividido entre la memoria que necesita una transcripción |
+| Ranuras | El menor de los dos valores, y como mínimo 1 |
+| Tamaño de lote | El doble de los hilos por ranura, como máximo 16; 8 con 4 hilos |
+
+Las cifras de memoria de cada modelo proceden del catálogo: véase [Referencia de modelos](page:reference/models).
+
+Un ejemplo con el modelo predeterminado (`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción) en un contenedor con 16 núcleos y 30 GiB:
+
+```text
+budget           = 30 GiB × 0.8                 = 24 GiB (24576 MB)
+threads per slot = 4
+slots by cores   = 16 / 4                       = 4
+slots by memory  = (24576 − 2048) / 768         = 29
+slots            = the smaller of 4 and 29      = 4
+batch size       = 4 × 2                        = 8
+```
+
+`GET /v1/operations/engine` muestra el plan en uso:
+
+```json
+{
+  "device": "cpu",
+  "cores": 16,
+  "slots": 4,
+  "slots_free": 3,
+  "threads_per_slot": 4,
+  "batch_size": 8,
+  "memory_budget_bytes": 25769803776,
+  "media_prepared": 2,
+  "model": "cohere-transcribe-2.0-nano",
+  "language_model": "cohere-transcribe-2.0-nano",
+  "language_routes": { "ru": "whisper-large-v3-turbo" },
+  "models": [
+    { "name": "cohere-transcribe-2.0-nano", "languages": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"] },
+    { "name": "whisper-large-v3-turbo", "languages": ["ru"] }
+  ]
+}
+```
+
+### Fijar el plan a mano
+
+Tres variables del motor sustituyen los valores planificados. `0`, el valor predeterminado, significa «planificarlo».
+
+| Variable | Sustituye |
+|---|---|
+| `ENGINE_SLOTS` | El número de ranuras |
+| `ENGINE_THREADS_PER_SLOT` | Los hilos de cada ranura |
+| `ENGINE_BATCH_SIZE` | Las regiones por lote |
+
+Un valor fijado a mano se usa tal cual: el motor no comprueba que quepa en la memoria. [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) explica cuándo fijarlos y da los valores que midió el estudio.
+
+## Cuando el motor está lleno
+
+Una llamada que no encuentra ninguna ranura libre no se pone en cola dentro del motor. El motor responde de inmediato con `429` y la cabecera `Retry-After`, que indica en cuántos segundos reintentar (2 segundos).
+
+El worker devuelve entonces el trabajo a la cola durante ese tiempo más un añadido aleatorio de hasta la mitad de él, para que los trabajos en espera no vuelvan todos en el mismo instante. Esta espera no cuenta como intento: un trabajo puede esperar una ranura libre tantas veces como haga falta y nunca falla por ello.
+
+Como el motor rechaza en lugar de poner en cola, su uso de memoria tiene un techo. Esto es lo que impide que se quede sin memoria cuando llegan muchas solicitudes juntas.
+
+> [!NOTE]
+> Este `429` viaja entre el worker y el motor, dentro del servicio. Un solicitante nunca lo ve. El `429` que un solicitante puede ver es `rate_limited`, el límite de peticiones por minuto de la API.
+
+## Workers y ranuras
+
+Un worker ejecuta hasta `WORKER_CONCURRENCY` ventanas a la vez (8 por defecto) y hasta `WORKER_PLAN_CONCURRENCY` planes (2 por defecto). Cada uno es una llamada que necesita una ranura.
+
+| Los workers piden | Efecto |
+|---|---|
+| Menos ventanas que ranuras hay | Quedan ranuras libres: el motor podría hacer más |
+| Aproximadamente tantas ventanas como ranuras hay | El motor se usa por completo y se rechaza poco trabajo |
+| Muchas más ventanas que ranuras hay | No se rompe nada, pero el motor rechaza muchas llamadas y los trabajos pasan el tiempo esperando y volviendo a pedir |
+
+La regla es: ajuste `WORKER_CONCURRENCY` de modo que todos los workers juntos pidan aproximadamente tantas ventanas como ranuras tiene el motor. Con un worker y un motor de 4 ranuras, `WORKER_CONCURRENCY=4`. Con dos workers y 8 ranuras, `WORKER_CONCURRENCY=4` en cada uno.
+
+## Límites de un medio
+
+| Variable del motor | Valor predeterminado | Límite |
+|---|---|---|
+| `MAX_MEDIA_SECONDS` | `43200` (12 horas) | Medio más largo; uno más largo falla con `media_too_long` |
+| `MEDIA_TIMEOUT_SECONDS` | `3600` (1 hora) | Tiempo máximo para leer el audio de un medio |
+| `ENGINE_CACHE_TTL_SECONDS` | `21600` (6 horas) | El audio que no se usa durante este tiempo se elimina de la caché |
+
+El audio guardado en la caché ocupa unos 115 MB por hora de medio. La caché debe ser lo bastante grande para los medios con los que se trabaja al mismo tiempo.

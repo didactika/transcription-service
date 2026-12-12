@@ -1,0 +1,293 @@
+---
+title: API
+summary: Every endpoint of the HTTP API, with its method, path, scope, parameters and answers, grouped by topic, and the link to the OpenAPI document.
+order: 20
+---
+
+The service has one HTTP API, version 1. This page lists every endpoint. The complete contract, with every schema and example, is the [OpenAPI document](asset:api/openapi.yaml).
+
+## Conventions
+
+| Topic | Rule |
+|---|---|
+| Base address | The value of `PUBLIC_BASE_URL`, for example `https://transcription.example.org` |
+| Credential | `Authorization: Bearer <service key or token>` on every route except the health routes |
+| Scopes | Each endpoint asks for one scope; see the tables |
+| Bodies | JSON, `content-type: application/json`. Fields that are not in the contract are refused |
+| Identifiers | Every identifier is a `uuid`. No identifier of the database is ever returned |
+| Times | ISO 8601 in UTC, by the database clock |
+| Lists | Paged with a cursor: `limit`, `cursor`, `next_cursor` |
+| Errors | `application/problem+json` with a stable `code`. See [Errors](page:reference/errors) |
+| Rate limit | `RATE_LIMIT_PER_MINUTE` requests per minute and identity, then `429 rate_limited` |
+| Visibility | A requester sees only its own requests unless it has `transcriptions:read_all` |
+
+Every endpoint that needs a credential can also answer `401 unauthorized`, `403 insufficient_scope` and `429 rate_limited`. The tables below list only the other answers.
+
+## Endpoints at a glance
+
+| Method | Path | Scope | What it does |
+|---|---|---|---|
+| `POST` | `/v1/transcriptions` | `transcriptions:write` | Ask for a transcription |
+| `GET` | `/v1/transcriptions` | `transcriptions:read` | List transcriptions, newest first |
+| `GET` | `/v1/transcriptions/{uuid}` | `transcriptions:read` | Read a transcription: status, history, languages and failure |
+| `DELETE` | `/v1/transcriptions/{uuid}` | `transcriptions:write` | Cancel a transcription and erase what is left of it |
+| `GET` | `/v1/transcriptions/{uuid}/result` | `transcriptions:read` | Read the result in JSON, WebVTT, SubRip or plain text |
+| `GET` | `/v1/languages` | `transcriptions:read` | The languages the service transcribes, each with its model |
+| `GET` | `/v1/operations/engine` | `operations:read` | The capacity of the speech engine |
+| `GET` | `/v1/operations/queue` | `operations:read` | Work waiting and in progress, by job type |
+| `GET` | `/v1/operations/metrics` | `operations:read` | Metrics of the service |
+| `GET` | `/health/live` | None | The process is up |
+| `GET` | `/health/ready` | None | The process can serve |
+
+## Transcriptions
+
+### Ask for a transcription
+
+```http
+POST /v1/transcriptions
+```
+
+Stores the request and queues its plan in one transaction. The body is the same as the order `transcribe_media` without its envelope.
+
+| Body field | Required | Type | Meaning |
+|---|---|---|---|
+| `request.uuid` | No | uuid | Chosen by the requester; the service creates one when left out |
+| `request.reference` | No | Text, at most 200 characters | Opaque text of the requester, given back unchanged. No secrets or personal data |
+| `request.priority` | No | `high`, `normal`, `low` | Default `normal` |
+| `media.url` | Yes | Address, at most 4096 characters | An HTTPS address readable for a while |
+| `media.content_type` | No | Text, at most 255 characters | Media type, when known |
+| `media.duration_seconds` | No | Number above 0 | A hint; the service measures the medium |
+| `options.languages` | No | List of at most 16 language codes | Empty: detect among all. One: taken as given. Several: detection chooses among them |
+| `options.word_timestamps` | No | Boolean | Keep the time of every word. Default `false` |
+| `options.segmentation.max_chars` | No | Whole number, 10 to 1000 | Default `SEGMENT_MAX_CHARS` |
+| `options.segmentation.max_seconds` | No | Number above 0, up to 60 | Default `SEGMENT_MAX_SECONDS` |
+
+```json
+{
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042", "priority": "normal" },
+  "media": { "url": "https://media.example.org/audio/lesson-01.m4a", "content_type": "audio/mp4" },
+  "options": { "languages": [], "word_timestamps": false, "segmentation": { "max_chars": 84, "max_seconds": 6 } }
+}
+```
+
+| Answer | Meaning |
+|---|---|
+| `201` | The transcription, `queued` |
+| `200` | The `request.uuid` already existed: the transcription as it is, with no new work |
+| `400 invalid_request` | The body does not match the contract |
+| `409 request_uuid_taken` | Another requester already used this `request.uuid` |
+| `422 media_host_not_allowed` | The address of the medium may not be read |
+
+Guide: [Transcribe a medium](page:guides/transcribe-a-medium).
+
+### List transcriptions
+
+```http
+GET /v1/transcriptions?limit=50&cursor=…&status=completed&reference=batch-2026-12/item-0042
+```
+
+| Query parameter | Type | Meaning |
+|---|---|---|
+| `limit` | Whole number, 1 to 200, default 50 | Size of the page |
+| `cursor` | Text | The `next_cursor` of the previous page |
+| `status` | One of the statuses | Only the transcriptions in this status |
+| `reference` | Text, at most 200 characters | Only the transcriptions with this `request.reference` |
+
+| Answer | Meaning |
+|---|---|
+| `200` | `items`, a list of transcriptions newest first, and `next_cursor`, `null` on the last page |
+| `400 invalid_request` | A parameter is not valid |
+
+### Read a transcription
+
+```http
+GET /v1/transcriptions/{uuid}
+```
+
+| Answer | Meaning |
+|---|---|
+| `200` | The transcription |
+| `400 invalid_request` | `uuid` is not a uuid |
+| `404 not_found` | It does not exist, or belongs to another requester |
+
+The transcription object:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `uuid` | uuid | The `request.uuid` |
+| `reference` | Text or `null` | The text of the requester |
+| `priority` | `high`, `normal`, `low` | Order in the queue |
+| `source` | `api`, `order` | How the request arrived |
+| `status` | `queued`, `planning`, `transcribing`, `assembling`, `completed`, `failed`, `canceled` | Where the request is |
+| `media.host` | Text | The host of the address. The address is never shown |
+| `media.content_type` | Text or `null` | The media type given |
+| `options` | Object | The options of the request |
+| `language` | Text or `null` | The main language, once the plan has found it |
+| `languages` | List | Each with `language`, `speech_seconds`, `share`, `confidence`, `transcribed` |
+| `duration_seconds` | Number or `null` | Length of the medium |
+| `speech_seconds` | Number or `null` | Seconds of speech |
+| `windows.total`, `windows.done` | Whole numbers | Progress |
+| `failure` | Object or `null` | `reason_code`, `message`, `retryable`, `attempts` |
+| `history` | List | Each status with `at` and, when there is one, `reason` |
+| `created_at` | Time | When the request was stored |
+| `started_at` | Time or `null` | When the first window started |
+| `finished_at` | Time or `null` | When it was completed, failed or canceled |
+
+Guide: [Follow and cancel](page:guides/follow-and-cancel).
+
+### Cancel a transcription
+
+```http
+DELETE /v1/transcriptions/{uuid}
+```
+
+The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and any stored result are deleted. Canceling a transcription already canceled changes nothing.
+
+| Answer | Meaning |
+|---|---|
+| `202` | The transcription, `canceled` |
+| `400 invalid_request` | `uuid` is not a uuid |
+| `404 not_found` | It does not exist, or belongs to another requester |
+
+### Read the result
+
+```http
+GET /v1/transcriptions/{uuid}/result?format=vtt&words=false
+```
+
+| Query parameter | Values | Default | Meaning |
+|---|---|---|---|
+| `format` | `json`, `vtt`, `srt`, `text` | `json` | Format of the answer |
+| `words` | `true`, `false` | `false` | Add the timed words to the JSON result |
+
+| Answer | Content type | Meaning |
+|---|---|---|
+| `200` | `application/json`, `text/vtt`, `application/x-subrip` or `text/plain` | The result |
+| `400 invalid_request` | | A parameter is not valid |
+| `404 not_found` | | The transcription does not exist, or belongs to another requester |
+| `409 result_not_ready` | | The transcription is not completed |
+| `410 result_expired` | | The result has passed its retention and was deleted |
+
+The JSON result:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `request.uuid`, `request.reference` | uuid, text or `null` | The request |
+| `transcript.language` | Text or `null` | Main language; `null` when the medium holds no speech |
+| `transcript.languages` | List | The languages found |
+| `transcript.duration_seconds` | Number | Length of the medium |
+| `transcript.segment_count` | Whole number | Number of segments |
+| `transcript.sha256` | 64 hexadecimal characters | SHA-256 of the canonical JSON of the segments |
+| `transcript.bytes` | Whole number | Size of that canonical JSON |
+| `transcript.segments` | List | Each with `start_ms`, `end_ms`, `text` and, when it is not the main language, `language` |
+| `transcript.words` | List | With `words=true`: each with `start_ms`, `end_ms`, `text`, `language` |
+| `metrics.compute_ms` | Whole number | Time the engine spent on the windows |
+| `metrics.models` | Object | The model of each language |
+| `expires_at` | Time | When the result is deleted |
+
+Guide: [Read the result](page:guides/read-the-result).
+
+## Engine
+
+### List the languages
+
+```http
+GET /v1/languages
+```
+
+```json
+{
+  "items": [
+    { "language": "en", "model": "cohere-transcribe-2.0-nano" },
+    { "language": "es", "model": "cohere-transcribe-2.0-nano" },
+    { "language": "ru", "model": "whisper-large-v3-turbo" }
+  ]
+}
+```
+
+| Answer | Meaning |
+|---|---|
+| `200` | The languages the service transcribes, in alphabetical order, each with its model |
+| `503 engine_unavailable` | The engine does not answer now |
+
+### Read the capacity of the engine
+
+```http
+GET /v1/operations/engine
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `device` | Text | Where the models run; `cpu` |
+| `cores` | Whole number | Cores the engine counts |
+| `slots` | Whole number | Pieces of work the engine runs at once |
+| `slots_free` | Whole number | Slots free now |
+| `threads_per_slot` | Whole number | Threads of each piece of work |
+| `batch_size` | Whole number | Regions given to a model together |
+| `memory_budget_bytes` | Whole number | Memory the engine plans for |
+| `media_prepared` | Whole number | Media whose audio is in the cache |
+| `model` | Text | The main model |
+| `language_model` | Text | The model that tells the languages |
+| `language_routes` | Object | Languages sent to another model |
+| `models` | List | Every model picked, with the languages it transcribes in this engine |
+
+| Answer | Meaning |
+|---|---|
+| `200` | The capacity now |
+| `503 engine_unavailable` | The engine does not answer now |
+
+## Operations
+
+### Read the queue
+
+```http
+GET /v1/operations/queue
+```
+
+`200` with `types`, one entry per job type: `type`, `pending`, `processing`, `retrying`, `failed`, `oldest_pending_seconds`.
+
+### Read the metrics
+
+```http
+GET /v1/operations/metrics
+```
+
+`200` with the figures of the last hour: `messaging` (`window_seconds`, `published`, `consumed`, `retried`, `dead_lettered`, `reconnections`), `queue` (`pending`, `processing`, `failed`) and `outbound_calls` (a list with `target`, `total`, `failed`, `average_ms`).
+
+With the header `Accept: text/plain` the answer is the same figures in the Prometheus text format.
+
+Guide: [Operations](page:guides/operations).
+
+### Health
+
+```http
+GET /health/live
+GET /health/ready
+```
+
+| Route | `200` | `503` |
+|---|---|---|
+| `/health/live` | `{"status": "ok"}` | Not used |
+| `/health/ready` | `{"status": "ok", "checks": {"database": "ok"}}` | `{"status": "unavailable", "checks": {"database": "unavailable"}}` |
+
+## Headers of every answer
+
+| Header | Value |
+|---|---|
+| `cache-control` | `no-store` |
+| `x-content-type-options` | `nosniff` |
+| `referrer-policy` | `no-referrer` |
+| `content-security-policy` | `default-src 'none'; frame-ancestors 'none'` |
+
+## The interface of the engine
+
+The engine has an interface of its own, `engine/v1`, used only by the control plane, with the shared token. It is not part of the public API and is not reachable from outside. It is listed here to help read logs and metrics.
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/engine/v1/health` | `200` once the main model and the language model are loaded; `503` while loading. Needs no token |
+| `GET` | `/engine/v1/capacity` | The plan and the models |
+| `POST` | `/engine/v1/media` | Prepares a medium: reads its audio, finds its regions and their languages |
+| `POST` | `/engine/v1/media/{id}/windows` | Transcribes regions of a prepared medium |
+| `DELETE` | `/engine/v1/media/{id}` | Deletes the audio of a medium |
+| `GET` | `/metrics` | Counters of the engine since its start |

@@ -1,0 +1,115 @@
+---
+title: Troubleshooting
+summary: Symptoms, their causes and what to do, for starting the service, asking, waiting, failed requests, results, events and capacity.
+order: 110
+---
+
+Find the symptom in the tables, then read the short explanation below the table when there is one. Every code is also listed in [Errors](page:reference/errors).
+
+## The service does not start
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| A process stops at once and prints a list of problems | A variable is missing or has a value that is not allowed. Each process checks only the variables it uses | Correct the variables listed. See [Environment variables](page:reference/environment-variables) |
+| The API stops and asks for a way to authenticate | Neither `AUTH_KEYS_FILE` nor `AUTH_JWT_ISSUER` is set | Set at least one. See [Authentication](page:guides/authentication) |
+| The API stops and asks for `AUTH_JWT_AUDIENCE` or for the keys of the issuer | `AUTH_JWT_ISSUER` is set without `AUTH_JWT_AUDIENCE`, or without `AUTH_JWT_JWKS_URL` or `AUTH_JWT_PUBLIC_KEY_FILE` | Set them |
+| A process stops and says the engine token is too short | `ENGINE_TOKEN` or the content of `ENGINE_TOKEN_FILE` has fewer than 32 characters | Create a longer token, the same for the control plane and the engine |
+| `docker compose up` stops with "set POSTGRES_PASSWORD" | The variable is required by the Compose file | Give it in the shell or in a `.env` file |
+| The engine stops and lists the names of the models | `ENGINE_MODEL`, `ENGINE_LANGUAGE_MODEL` or a route names a model that is not in the catalogue | Use one of the names listed |
+| The engine stops and says a model cannot identify languages | `ENGINE_LANGUAGE_MODEL` names a Parakeet, Canary or Rumble model | Name a Whisper model or Cohere Transcribe, or leave it empty |
+| The engine does not become ready for minutes after the first start | It is downloading the weights of its models | Wait and read its log. It needs outbound access to Hugging Face the first time |
+| `/health/ready` answers `503` | The API cannot reach the database | Check `DATABASE_URL` and the database |
+
+## Calls to the API are refused
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| `401 unauthorized` | No `Authorization: Bearer` header; a key that is unknown, expired or disabled; a token that is expired, badly signed, of another issuer or audience | Check the credential |
+| `401` just after adding a key to the file | The file is read again at most every `AUTH_KEYS_RELOAD_SECONDS` (30 seconds) | Wait and try again. If it persists, check the log: a file that is not valid JSON is ignored and the previous keys stay |
+| `403 insufficient_scope` | The credential is valid but lacks the scope named in `detail` | Add the scope |
+| `404 not_found` for a transcription that exists | It belongs to another identity | Use the credential that asked for it, or one with `transcriptions:read_all` |
+| `409 request_uuid_taken` | Another identity already used that `request.uuid` | Choose another uuid |
+| `400 invalid_request` | The body or a parameter does not match the contract; `detail` names the field. Fields that are not in the contract are refused | Correct the request |
+| `422 media_host_not_allowed` | The address is not HTTPS, carries a user or password, is a private address, or its host is not in `MEDIA_ALLOWED_HOSTS` | Use an allowed address, or add the host to `MEDIA_ALLOWED_HOSTS` in the control plane and in the engine |
+| `429 rate_limited` | More than `RATE_LIMIT_PER_MINUTE` requests in a minute from this identity | Slow down, or raise the limit |
+| `503 engine_unavailable` on `/v1/languages` or `/v1/operations/engine` | The API cannot reach the engine, or the engine is still loading | Check the engine and `ENGINE_URL` |
+
+## A transcription does not advance
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| It stays `queued` | No worker runs, or the workers are busy with other plans | Check the workers and `GET /v1/operations/queue` |
+| It stays `planning` for long | The engine reads a long medium, or the host of the medium is slow. The limit is `MEDIA_TIMEOUT_SECONDS` (one hour) | Wait, and read the log of the engine |
+| It stays `transcribing` and `windows.done` grows slowly | The engine has fewer slots than the work needs | See [Deployment and sizing](page:guides/deployment-and-sizing) |
+| It stays `transcribing` and `windows.done` does not grow at all | The engine is down, or a worker died holding the windows | Check the engine. Jobs of a dead worker are taken again after five minutes |
+| Everything stopped for about five minutes after a restart, then went on | Jobs reserved by the process that died waited for their reservation to expire | Nothing; this is the designed recovery |
+| The counter `speech_engine_refused_full_total` of the engine grows fast | The workers ask for more windows than the engine has slots | Lower `WORKER_CONCURRENCY` or give the engine more cores |
+
+### Why a busy engine is not a failure
+
+When every slot is busy the engine answers `429` and the worker puts the job back in the queue for about two seconds. This does not count as an attempt, so a request never fails because the engine was busy. It only takes longer.
+
+## A transcription failed
+
+`failure.reason_code` of the request, or of the event `transcription_failed`, gives the cause.
+
+| `reason_code` | Cause | What to do |
+|---|---|---|
+| `media_host_not_allowed` | The address was refused: not HTTPS, credentials in it, a private address, or a host not allowed. Also when a redirection leads to such an address | Use an allowed address |
+| `media_access_denied` | The host answered that access is not allowed or no longer allowed (`401`, `403` or `410`), typically an expired signature | Ask again with a fresh address and a new `request.uuid` |
+| `media_unreachable` | Nothing is at the address (`404`), or the host did not answer after several attempts | Check the address and the host |
+| `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | Use another file |
+| `media_too_long` | The medium is longer than `MAX_MEDIA_SECONDS` (12 hours) | Split the medium, or raise the limit in the engine |
+| `language_unsupported` | The medium has speech, and no language found in it has a model. Usually the request stated languages the engine has no model for | State languages the engine transcribes (`GET /v1/languages`), or add a model or a route: [Choose a model](page:guides/choose-a-model) |
+| `engine_unavailable` | The engine could not be reached or failed, and the job ran out of attempts | Check the engine, then ask again with a new `request.uuid` |
+| `retries_exhausted` | A job failed `WORKER_MAX_ATTEMPTS` times for another reason | Read the `notification_generated` event and the log of the worker |
+
+A failed request is never restarted. Ask again with a new `request.uuid`.
+
+### An address accepted and then refused
+
+The address is checked twice: by the control plane when the request arrives and by the engine when it reads the audio. `MEDIA_ALLOWED_HOSTS` must be the same in both. If the control plane accepts a host that the engine does not have in its list, the request is accepted with `201` and then fails with `media_host_not_allowed`.
+
+## The result is not what was expected
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| `409 result_not_ready` | The transcription is not `completed`, or it was canceled or failed | Read the status of the transcription |
+| `410 result_expired` | More than `RESULT_RETENTION_HOURS` passed since it was completed | Ask for the transcription again |
+| The result has no segments and `language` is `null` | The engine found no speech in the medium | Check that the medium has an audible voice |
+| Part of the speech is missing and a language shows `transcribed: false` | That language has no model, so its regions were left out | Add a model or a route for it |
+| The text is in the wrong language | Detection chose a close language, or the request stated a language the medium is not in | State the right languages in `options.languages` |
+| Short phrases in another language appear in the main language | Regions shorter than `LANGUAGE_MIN_SPAN_SECONDS` (4 seconds) take the language around them | Lower that variable in the engine; `0` switches the smoothing off |
+| `words` is an empty list | The request did not ask for `word_timestamps` | Ask again with `options.word_timestamps: true` |
+| Subtitle times are approximate | The model is `rumble-2-flash`, which does not time its words | Use a model that times words |
+| Segments are too long or too short for your player | The defaults are 84 characters and 6 seconds | Set `options.segmentation` in the request, or `SEGMENT_MAX_CHARS` and `SEGMENT_MAX_SECONDS` in the service |
+
+## Events and orders
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| No event arrives | `EVENTS_ENABLED` is `false`, the publisher does not run, or your queue is not bound to the right routing key | Check the three. Routing keys are `<EVENT_NAMESPACE>.<name>` |
+| Events arrive late, all together | The publisher was down; events waited in the outbox | Nothing was lost. Check why the publisher stopped |
+| An order has no effect | The subscriber does not run, the AMQP `type` property is not the routing key, or the body is not valid and was only logged | Check the log of the subscriber |
+| Orders pile up in `<ORDER_QUEUE>.dead` | They failed `ORDER_MAX_ATTEMPTS` times | Read the log of the subscriber for the cause, fix it and publish the orders again |
+| `transcription_completed` arrives several times for one request | The result did not fit in one event and came in parts; or the bus delivered a message twice | Join the parts by `part.index`; ignore a message whose `uuid` you already processed |
+| The fingerprint does not match | The segments were not joined in the order of `part.index`, a part is missing, or the JSON was not written in the canonical form | See [Read the result](page:guides/read-the-result#check-the-fingerprint) |
+| Events seem out of order | No order between messages is agreed | Compare `fired_at` |
+
+## Memory and capacity
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| The engine has one slot on a large machine | The memory left after the weights fits only one transcription, or the container has few cores | Read `GET /v1/operations/engine`; give more memory or choose lighter models |
+| The engine is killed for using too much memory | Slots, threads or batch were set by hand above what fits, or the memory figures of a model of your own catalogue are too low | Remove `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT` and `ENGINE_BATCH_SIZE`, lower `ENGINE_MEMORY_SHARE`, or correct `memory_mb` and `slot_memory_mb` |
+| The engine is slow on a shared Kubernetes node | Without a processor limit the engine counts every core of the node and plans too many slots | Set a processor limit or `ENGINE_SLOTS` |
+| The first window in a routed language is slow | The routed model is loaded, and downloaded if needed, the first time its language arrives | Nothing; later windows do not pay that cost |
+| The cache of the engine fills up | Many long media are worked on at once; audio takes about 115 MB per hour | Enlarge the cache (`TRANSCRIPTION_ENGINE_CACHE_SIZE` in Compose, the `cache` volume in Kubernetes) |
+
+## Where to look next
+
+| Need | Go to |
+|---|---|
+| Queue, metrics and logs | [Operations](page:guides/operations) |
+| The full list of codes | [Errors](page:reference/errors) |
+| How failures and restarts are handled | [How it works](page:concepts/how-it-works#failures-and-restarts) |

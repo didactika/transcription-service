@@ -1,0 +1,9 @@
+{
+  "kind": "service",
+  "slug": "transcription-service",
+  "title": { "en": "Transcription service", "es": "Servicio de transcripción" },
+  "summary": {
+    "en": "Speech to text for any audio or video at an HTTPS address: languages found region by region, windows transcribed in parallel, and results as JSON, WebVTT, SubRip or text through an API or a message bus.",
+    "es": "Voz a texto para cualquier audio o vídeo situado en una dirección HTTPS: idiomas detectados región a región, ventanas transcritas en paralelo y resultados en JSON, WebVTT, SubRip o texto mediante una API o un bus de mensajes."
+  }
+}

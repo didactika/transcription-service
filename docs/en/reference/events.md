@@ -1,0 +1,301 @@
+---
+title: Events and orders
+summary: Every order the service takes and every event it publishes, with its routing key, when it is sent, its fields and an example, and the link to the AsyncAPI document.
+order: 30
+---
+
+The service takes two orders and publishes six events on a topic exchange of RabbitMQ. This page describes each message. The complete contract is the [AsyncAPI document](asset:api/asyncapi.yaml); the guide [Events and orders](page:guides/events-and-orders) shows how to use them.
+
+## Conventions
+
+| Topic | Rule |
+|---|---|
+| Exchange | `EVENT_EXCHANGE`, `events` by default; a durable topic exchange |
+| Routing key | `<EVENT_NAMESPACE>.<name>`; `EVENT_NAMESPACE` is `transcription` by default |
+| AMQP `type` | Whoever sends an order sets it to the routing key |
+| Order queue | `ORDER_QUEUE`, `transcription.orders` by default, bound with one exact routing key per order |
+| Body | JSON in UTF-8, field names in snake_case |
+| Envelope | `uuid` and `fired_at` at the root of every message |
+| Identity | Events carry `request.uuid` and, when there was one, `request.reference`, and nothing else of the request |
+| Size | No message is larger than `EVENT_MAX_BYTES`, 1048576 bytes by default |
+| Order | No order between messages is agreed. Consumers compare `fired_at` |
+| Identifiers | No identifier of the database ever travels |
+
+## Messages at a glance
+
+| Message | Kind | Routing key | Sent when |
+|---|---|---|---|
+| `transcribe_media` | Order | `transcription.transcribe_media` | Someone wants a medium transcribed |
+| `cancel_transcription` | Order | `transcription.cancel_transcription` | Someone no longer wants it, or wants what is left of it erased |
+| `language_detected` | Event | `transcription.language_detected` | The plan found the languages of the speech |
+| `transcription_started` | Event | `transcription.transcription_started` | A worker started the first window |
+| `transcription_completed` | Event | `transcription.transcription_completed` | The assembly stored the result |
+| `transcription_failed` | Event | `transcription.transcription_failed` | The request cannot be completed |
+| `transcription_canceled` | Event | `transcription.transcription_canceled` | A cancellation was applied |
+| `notification_generated` | Event | `transcription.notification_generated` | A background job ended as failed |
+
+## The envelope
+
+| Field | Type | Meaning |
+|---|---|---|
+| `uuid` | uuid | Identifier of this message |
+| `fired_at` | Time, ISO 8601 UTC with milliseconds | When it happened |
+
+## Orders
+
+### `transcribe_media`
+
+Stores the request and queues its plan.
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `request.uuid` | Yes | uuid | Chosen by the requester. It recognises the answer and makes a repeated order create no new work |
+| `request.reference` | No | Text, at most 200 characters | Opaque text of the requester, given back unchanged. No secrets or personal data |
+| `request.priority` | No | `high`, `normal`, `low` | Orders the queue. Default `normal` |
+| `media.url` | Yes | HTTPS address | Where the medium is. Only hosts of `MEDIA_ALLOWED_HOSTS` are read |
+| `media.content_type` | No | Text | Media type, when known |
+| `media.duration_seconds` | No | Number | A hint; the service measures the medium |
+| `options.languages` | No | List of language codes | Empty: detect among all. One: taken as given. Several: detection chooses among them |
+| `options.word_timestamps` | No | Boolean | Keep the time of every word. Default `false` |
+| `options.segmentation` | No | `max_chars`, `max_seconds` | Shape of the segments |
+
+```json
+{
+  "uuid": "834247f9-d5d8-483b-91c1-190e8b100840",
+  "fired_at": "2026-12-11T09:00:01.000Z",
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042", "priority": "normal" },
+  "media": { "url": "https://media.example.org/audio/lesson-01.m4a", "content_type": "audio/mp4", "duration_seconds": 3605.2 },
+  "options": { "languages": [], "word_timestamps": false, "segmentation": { "max_chars": 84, "max_seconds": 6 } }
+}
+```
+
+With two languages expected:
+
+```json
+{
+  "uuid": "29a09220-05f3-44a7-97a3-742f71698fd9",
+  "fired_at": "2026-12-11T10:00:01.000Z",
+  "request": { "uuid": "17938d41-e758-4182-820d-b869657cb73d", "reference": "batch-2026-12/item-0043", "priority": "high" },
+  "media": { "url": "https://media.example.org/audio/lesson-02.m4a" },
+  "options": { "languages": ["es", "en"], "word_timestamps": true }
+}
+```
+
+| Case | Result |
+|---|---|
+| A repeated `request.uuid` | No new work |
+| An address that may not be read | The request fails at once with `transcription_failed` |
+| A body that does not follow the schema | Acknowledged and logged, never retried |
+
+### `cancel_transcription`
+
+Cancels the request and erases what is left of it. Windows that have not started are skipped; the cached audio and any stored result are deleted. A cancellation that arrives before its request leaves the request canceled.
+
+| Field | Required | Type | Meaning |
+|---|---|---|---|
+| `request.uuid` | Yes | uuid | The `request.uuid` of the order to cancel |
+
+```json
+{
+  "uuid": "b56cd760-d3f9-4280-a0d8-e7d1f7f5b4f7",
+  "fired_at": "2026-12-11T09:03:09.500Z",
+  "request": { "uuid": "ec786b8e-9100-44af-aea7-63057c93d17b" }
+}
+```
+
+## Events
+
+### `language_detected`
+
+Published once for a request, when the plan has gone through the regions of speech. Not published for a medium without speech.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `request` | `uuid`, `reference` | The request |
+| `language` | Language code | The main language, the same as the first of `languages` |
+| `languages` | List, at least one | Languages found, ordered by `speech_seconds` |
+| `languages[].language` | Language code | The language |
+| `languages[].speech_seconds` | Number | Seconds of speech in it |
+| `languages[].share` | Number, 0 to 1 | Part of the speech in it |
+| `languages[].confidence` | Number, 0 to 1 | How sure the detection is |
+
+```json
+{
+  "uuid": "e2e7c064-c934-4ee5-b6b1-ab8a54eb4d5b",
+  "fired_at": "2026-12-11T09:00:39.800Z",
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042" },
+  "language": "es",
+  "languages": [{ "language": "es", "speech_seconds": 3120.4, "share": 1, "confidence": 0.97 }]
+}
+```
+
+### `transcription_started`
+
+Published when a worker starts the first window.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `request` | `uuid`, `reference` | The request |
+| `transcription.duration_seconds` | Number | Length of the medium |
+| `transcription.speech_seconds` | Number | Seconds of speech |
+| `transcription.windows_total` | Whole number, at least 1 | Windows the work was cut into |
+
+```json
+{
+  "uuid": "6523de1d-ec46-4049-9547-3da874e4b5b6",
+  "fired_at": "2026-12-11T09:00:41.120Z",
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042" },
+  "transcription": { "duration_seconds": 3605.2, "speech_seconds": 3120.4, "windows_total": 6 }
+}
+```
+
+### `transcription_completed`
+
+Published by the assembly, with the segments. A result that does not fit in one event is published as several events, its ordered parts.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `request` | `uuid`, `reference` | The request |
+| `transcript.language` | Language code or `null` | Main language; `null` when the medium holds no speech |
+| `transcript.languages` | List | The languages found, each with `language`, `speech_seconds`, `share`, `confidence`, `transcribed` |
+| `transcript.languages[].transcribed` | Boolean | `false` when no model covers the language: its speech is left out |
+| `transcript.duration_seconds` | Number | Length of the medium |
+| `transcript.segment_count` | Whole number | Segments of the whole result |
+| `transcript.sha256` | 64 hexadecimal characters | SHA-256 of the canonical JSON of the whole list of segments |
+| `transcript.bytes` | Whole number | Size of that canonical JSON |
+| `transcript.part.index` | Whole number, from 0 | Position of this part |
+| `transcript.part.count` | Whole number, at least 1 | Number of parts |
+| `transcript.segments` | List | The segments of this part, in order: `start_ms`, `end_ms`, `text`, and `language` only when it is not the main language |
+| `metrics.duration_ms` | Whole number | Time the work took, from the first window to the assembly |
+| `metrics.model` | Text or `null` | The model of the main language |
+
+The whole result in one event:
+
+```json
+{
+  "uuid": "f56d97bc-0591-4537-9900-492e0a90eb85",
+  "fired_at": "2026-12-11T09:02:17.520Z",
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042" },
+  "transcript": {
+    "language": "es",
+    "languages": [{ "language": "es", "speech_seconds": 3120.4, "share": 1, "confidence": 0.97, "transcribed": true }],
+    "duration_seconds": 3605.2,
+    "segment_count": 2,
+    "sha256": "812a1ae9a82f314f31a0a65ff30d265ae94acc2ba73964b1b976e6d6cd0a4acb",
+    "bytes": 170,
+    "part": { "index": 0, "count": 1 },
+    "segments": [
+      { "start_ms": 1200, "end_ms": 4380, "text": "Bienvenidos a la primera sesión del curso." },
+      { "start_ms": 4600, "end_ms": 8120, "text": "Hoy veremos cómo se organiza el material." }
+    ]
+  },
+  "metrics": { "duration_ms": 96400, "model": "cohere-transcribe-2.0-nano" }
+}
+```
+
+A medium without speech:
+
+```json
+{
+  "uuid": "9cdf740d-cfa6-42d6-a83d-f07e938b60c6",
+  "fired_at": "2026-12-11T09:05:02.000Z",
+  "request": { "uuid": "3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" },
+  "transcript": {
+    "language": null,
+    "languages": [],
+    "duration_seconds": 184,
+    "segment_count": 0,
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "bytes": 2,
+    "part": { "index": 0, "count": 1 },
+    "segments": []
+  },
+  "metrics": { "duration_ms": 3900, "model": null }
+}
+```
+
+The guide shows [a result in several parts](page:guides/events-and-orders#a-result-in-several-parts) and how to join them.
+
+### `transcription_failed`
+
+Published on a failure that cannot be fixed or when the attempts run out.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `request` | `uuid`, `reference` | The request |
+| `failure.reason_code` | One of the codes of [Errors](page:reference/errors#reasons-a-transcription-fails) | Why |
+| `failure.message` | Text | A sentence for a person |
+| `failure.retryable` | Boolean | Whether asking again, with a new address and a new `request.uuid`, can work |
+| `failure.attempts` | Whole number, from 0 | Attempts of the failing job |
+
+```json
+{
+  "uuid": "f9ed19a0-bdc1-4eb9-8ce7-6583539182ca",
+  "fired_at": "2026-12-11T09:00:07.300Z",
+  "request": { "uuid": "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "reference": "order-100001" },
+  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1 }
+}
+```
+
+An order whose address may not be read fails before any work:
+
+```json
+{
+  "uuid": "6264e35b-e764-4dbc-bd1b-386de3e8705a",
+  "fired_at": "2026-12-11T09:20:00.150Z",
+  "request": { "uuid": "1c6f4776-ed01-478a-a626-1cf7ecc1cb8c", "reference": "order-100003" },
+  "failure": { "reason_code": "media_host_not_allowed", "message": "The host media.example.net is not in the list of allowed hosts.", "retryable": false, "attempts": 0 }
+}
+```
+
+### `transcription_canceled`
+
+Published once a cancellation has been applied.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `request` | `uuid`, `reference` | The request |
+
+```json
+{
+  "uuid": "7638f595-8d85-483f-a109-8b2f33fc3652",
+  "fired_at": "2026-12-11T09:03:10.000Z",
+  "request": { "uuid": "ec786b8e-9100-44af-aea7-63057c93d17b", "reference": "order-100002" }
+}
+```
+
+### `notification_generated`
+
+An alert for operators, published when a queued job of the service ends as failed.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `notification.kind` | Text | `transcription_job_failed` |
+| `notification.severity` | `warning`, `error` | `error` for a failed job |
+| `notification.details_version` | Whole number | Version of the shape of `details` |
+| `notification.details.job_type` | Text | The kind of job that failed |
+| `notification.details.request_uuid` | uuid | The request of the job |
+| `notification.details.window` | Whole number | The window, for a window job |
+| `notification.details.reason_code` | Text | Why |
+| `notification.details.attempts` | Whole number | Attempts made |
+
+```json
+{
+  "uuid": "9a76b421-bd29-4f66-bc8a-821005a36844",
+  "fired_at": "2026-12-11T09:12:44.010Z",
+  "notification": {
+    "kind": "transcription_job_failed",
+    "severity": "error",
+    "details_version": 1,
+    "details": { "job_type": "TRANSCRIPTION_WINDOW", "request_uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "window": 3, "reason_code": "engine_unavailable", "attempts": 6 }
+  }
+}
+```
+
+## What never travels
+
+| Data | Where to read it |
+|---|---|
+| The address of the medium | Nowhere after the request is closed; only its host, through the API |
+| The timed words | `GET /v1/transcriptions/{uuid}/result?words=true` |
+| The history of statuses | `GET /v1/transcriptions/{uuid}` |

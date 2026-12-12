@@ -1,0 +1,294 @@
+---
+title: Eventos y órdenes
+summary: Cómo solicitar y cancelar transcripciones a través del bus de mensajes y consumir los eventos del servicio, con las claves de enrutamiento, un ejemplo completo de cada mensaje y las reglas sobre el orden.
+order: 70
+---
+
+Todo lo que hace la API al solicitar y cancelar puede hacerse también a través de un *bus de mensajes*, un sistema que transporta mensajes entre programas sin que estos se llamen entre sí. El servicio usa RabbitMQ. Esta guía muestra cómo enviarle órdenes y cómo consumir lo que publica.
+
+Existen dos tipos de mensaje:
+
+| Tipo | Dirección | Significado |
+|---|---|---|
+| *Orden* | Usted → el servicio | Una petición para que haga algo: transcribir, cancelar |
+| *Evento* | El servicio → quien escuche | Un hecho que ya ha ocurrido en el servicio |
+
+Con órdenes y eventos, un cliente nunca necesita la API: el propio resultado viaja en un evento.
+
+## Qué debe estar en marcha
+
+| Requisito | Detalle |
+|---|---|
+| `EVENTS_ENABLED=true` | De lo contrario, el servicio no escribe eventos |
+| `RABBITMQ_URL` | La dirección del broker de mensajes, `amqp://` o `amqps://` |
+| El proceso `publisher` | Envía los eventos |
+| El proceso `subscriber` | Lee las órdenes. No hace falta si solo consume eventos y solicita a través de la API |
+
+En la instalación con Compose, estos procesos los arranca el perfil `events`. Véase [Instalación](page:getting-started/installation).
+
+## Nombres y enrutamiento
+
+RabbitMQ entrega un mensaje según su *clave de enrutamiento* (routing key), una etiqueta de texto, a través de un *exchange*, el punto en el que se publican los mensajes. El servicio usa un único *topic exchange*, que entrega cada mensaje a las colas vinculadas a su clave de enrutamiento.
+
+| Ajuste | Valor predeterminado | Significado |
+|---|---|---|
+| `EVENT_EXCHANGE` | `events` | El topic exchange de las órdenes y los eventos |
+| `EVENT_NAMESPACE` | `transcription` | Prefijo de todas las claves de enrutamiento |
+| `ORDER_QUEUE` | `transcription.orders` | La cola de la que el `subscriber` lee las órdenes |
+
+La clave de enrutamiento de un mensaje es `<EVENT_NAMESPACE>.<name>`. Con los valores predeterminados:
+
+| Mensaje | Tipo | Clave de enrutamiento |
+|---|---|---|
+| `transcribe_media` | Orden | `transcription.transcribe_media` |
+| `cancel_transcription` | Orden | `transcription.cancel_transcription` |
+| `language_detected` | Evento | `transcription.language_detected` |
+| `transcription_started` | Evento | `transcription.transcription_started` |
+| `transcription_completed` | Evento | `transcription.transcription_completed` |
+| `transcription_failed` | Evento | `transcription.transcription_failed` |
+| `transcription_canceled` | Evento | `transcription.transcription_canceled` |
+| `notification_generated` | Evento | `transcription.notification_generated` |
+
+Todos los mensajes son JSON y tienen dos campos en su raíz, el *sobre*:
+
+| Campo | Significado |
+|---|---|
+| `uuid` | Identificador de este mensaje |
+| `fired_at` | Cuándo ocurrió, en ISO 8601 UTC con milisegundos |
+
+Los eventos identifican su solicitud solo por `request.uuid` y, cuando la tenía, por `request.reference`. Ningún mensaje supera `EVENT_MAX_BYTES` (1 MiB por defecto).
+
+## Enviar una orden
+
+Publique en el exchange con:
+
+- la clave de enrutamiento de la orden;
+- la propiedad AMQP `type` con la misma clave de enrutamiento;
+- un cuerpo JSON con el sobre y los mismos campos que acepta la API.
+
+### `transcribe_media`
+
+```json
+{
+  "uuid": "834247f9-d5d8-483b-91c1-190e8b100840",
+  "fired_at": "2026-12-11T09:00:01.000Z",
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042", "priority": "normal" },
+  "media": { "url": "https://media.example.org/audio/lesson-01.m4a", "content_type": "audio/mp4", "duration_seconds": 3605.2 },
+  "options": { "languages": [], "word_timestamps": false, "segmentation": { "max_chars": 84, "max_seconds": 6 } }
+}
+```
+
+`request.uuid` y `media.url` son obligatorios. Los campos son los de [Transcribir un medio](page:guides/transcribe-a-medium), con una diferencia: en una orden, `request.uuid` es obligatorio, porque es la única forma de reconocer los eventos que la responden.
+
+| Caso | Qué hace el servicio |
+|---|---|
+| La orden es válida | Guarda la solicitud y pone en cola su plan |
+| Vuelve a llegar el mismo `request.uuid` | Nada: no se crea trabajo nuevo |
+| No está permitido leer la dirección del medio | Guarda la solicitud como fallida y publica `transcription_failed` con `media_host_not_allowed` y `attempts: 0` |
+| El cuerpo no sigue el contrato | Confirma la recepción del mensaje, lo escribe en el registro y nunca lo reintenta |
+
+### `cancel_transcription`
+
+```json
+{
+  "uuid": "b56cd760-d3f9-4280-a0d8-e7d1f7f5b4f7",
+  "fired_at": "2026-12-11T09:03:09.500Z",
+  "request": { "uuid": "ec786b8e-9100-44af-aea7-63057c93d17b" }
+}
+```
+
+Las ventanas que no han empezado se omiten; se eliminan el audio que guarda el motor y cualquier resultado guardado. El servicio publica `transcription_canceled`.
+
+## Consumir los eventos
+
+Declare una cola propia, vincúlela al exchange con las claves de enrutamiento que desee y consúmala. Para recibir todos los eventos del servicio, vincúlela con `transcription.*`.
+
+### `language_detected`
+
+Se publica una vez por solicitud, cuando el plan ha encontrado los idiomas del habla. No se publica para un medio sin habla.
+
+```json
+{
+  "uuid": "1db273dc-18a2-426f-bccf-4d4b9a321c78",
+  "fired_at": "2026-12-11T10:00:38.200Z",
+  "request": { "uuid": "17938d41-e758-4182-820d-b869657cb73d", "reference": "batch-2026-12/item-0043" },
+  "language": "es",
+  "languages": [
+    { "language": "es", "speech_seconds": 2496.3, "share": 0.8, "confidence": 0.96 },
+    { "language": "en", "speech_seconds": 624.1, "share": 0.2, "confidence": 0.93 }
+  ]
+}
+```
+
+`language` es el idioma principal. `languages` está ordenado por segundos de habla; más de una entrada significa que el medio contiene varios idiomas.
+
+### `transcription_started`
+
+Se publica cuando un worker empieza la primera ventana.
+
+```json
+{
+  "uuid": "6523de1d-ec46-4049-9547-3da874e4b5b6",
+  "fired_at": "2026-12-11T09:00:41.120Z",
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042" },
+  "transcription": { "duration_seconds": 3605.2, "speech_seconds": 3120.4, "windows_total": 6 }
+}
+```
+
+### `transcription_completed`
+
+Lo publica el ensamblado, con el resultado.
+
+```json
+{
+  "uuid": "f56d97bc-0591-4537-9900-492e0a90eb85",
+  "fired_at": "2026-12-11T09:02:17.520Z",
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042" },
+  "transcript": {
+    "language": "es",
+    "languages": [{ "language": "es", "speech_seconds": 3120.4, "share": 1, "confidence": 0.97, "transcribed": true }],
+    "duration_seconds": 3605.2,
+    "segment_count": 2,
+    "sha256": "812a1ae9a82f314f31a0a65ff30d265ae94acc2ba73964b1b976e6d6cd0a4acb",
+    "bytes": 170,
+    "part": { "index": 0, "count": 1 },
+    "segments": [
+      { "start_ms": 1200, "end_ms": 4380, "text": "Bienvenidos a la primera sesión del curso." },
+      { "start_ms": 4600, "end_ms": 8120, "text": "Hoy veremos cómo se organiza el material." }
+    ]
+  },
+  "metrics": { "duration_ms": 96400, "model": "cohere-transcribe-2.0-nano" }
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `transcript.language`, `languages` | El idioma principal y todos los idiomas encontrados. `null` y una lista vacía para un medio sin habla |
+| `transcript.segment_count` | Segmentos del resultado completo, no de esta parte |
+| `transcript.sha256`, `bytes` | Huella y tamaño de la lista completa de segmentos |
+| `transcript.part` | Posición de este evento entre las partes del resultado |
+| `transcript.segments` | Los segmentos de esta parte, en orden |
+| `metrics.duration_ms` | Tiempo que llevó el trabajo, desde la primera ventana hasta el ensamblado |
+| `metrics.model` | El modelo del idioma principal; `null` para un medio sin habla |
+
+Las palabras con sus tiempos nunca viajan en un evento. Léalas a través de la API.
+
+### `transcription_failed`
+
+```json
+{
+  "uuid": "f9ed19a0-bdc1-4eb9-8ce7-6583539182ca",
+  "fired_at": "2026-12-11T09:00:07.300Z",
+  "request": { "uuid": "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "reference": "order-100001" },
+  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1 }
+}
+```
+
+Los códigos se explican en [Errores](page:reference/errors). `retryable: true` significa que una orden nueva, con un `request.uuid` nuevo y, si hace falta, una dirección nueva, puede funcionar. El servicio no vuelve a intentar la misma solicitud.
+
+### `transcription_canceled`
+
+```json
+{
+  "uuid": "7638f595-8d85-483f-a109-8b2f33fc3652",
+  "fired_at": "2026-12-11T09:03:10.000Z",
+  "request": { "uuid": "ec786b8e-9100-44af-aea7-63057c93d17b", "reference": "order-100002" }
+}
+```
+
+### `notification_generated`
+
+Un aviso para los operadores: un trabajo en segundo plano del servicio terminó como fallido. No va dirigido al solicitante.
+
+```json
+{
+  "uuid": "9a76b421-bd29-4f66-bc8a-821005a36844",
+  "fired_at": "2026-12-11T09:12:44.010Z",
+  "notification": {
+    "kind": "transcription_job_failed",
+    "severity": "error",
+    "details_version": 1,
+    "details": { "job_type": "TRANSCRIPTION_WINDOW", "request_uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "window": 3, "reason_code": "engine_unavailable", "attempts": 6 }
+  }
+}
+```
+
+## Un resultado en varias partes
+
+Un resultado largo puede no caber en un solo evento. En ese caso, el servicio publica varios eventos `transcription_completed` para la misma solicitud. Cada uno repite la descripción del resultado completo y lleva su propia serie de segmentos:
+
+```json
+{
+  "uuid": "c1e2f6f3-dd7d-4f0f-b0aa-25172d323c81",
+  "fired_at": "2026-12-11T13:41:10.000Z",
+  "request": { "uuid": "7e9da412-2210-4f4f-a9aa-9cb56ba79f0c", "reference": "batch-2026-12/item-0107" },
+  "transcript": {
+    "language": "es",
+    "languages": [
+      { "language": "es", "speech_seconds": 31896.4, "share": 0.8, "confidence": 0.96, "transcribed": true },
+      { "language": "en", "speech_seconds": 7974.1, "share": 0.2, "confidence": 0.93, "transcribed": true }
+    ],
+    "duration_seconds": 43200,
+    "segment_count": 18240,
+    "sha256": "4c15577f5ef2946bc81eed0e0cab522a0a25d6d83a8d693b53cb39a221c7904e",
+    "bytes": 2411530,
+    "part": { "index": 1, "count": 3 },
+    "segments": [
+      { "start_ms": 14402100, "end_ms": 14405800, "text": "Seguimos con la segunda parte de la sesión." },
+      { "start_ms": 14406000, "end_ms": 14409300, "text": "Let us look at the second example.", "language": "en" }
+    ]
+  },
+  "metrics": { "duration_ms": 1052000, "model": "cohere-transcribe-2.0-nano" }
+}
+```
+
+Para reconstruir el resultado:
+
+1. Guarde todas las partes de un `request.uuid` hasta tener `part.count` de ellas. Las partes pueden llegar en cualquier orden.
+2. Una sus `segments` en el orden de `part.index`, empezando por 0.
+3. Compruebe que el número de segmentos es `segment_count`.
+4. Calcule la huella de la lista unida y compárela con `sha256`. [Leer el resultado](page:guides/read-the-result#comprobar-la-huella) muestra cómo hacerlo.
+
+Un resultado que cabe en un solo evento tiene `part: { "index": 0, "count": 1 }`, de modo que el mismo código trata los dos casos.
+
+## Orden y repetición
+
+El bus no garantiza que los mensajes lleguen en el orden en que se enviaron, ni que lleguen una sola vez. El servicio está preparado para ello, y un consumidor también debe estarlo.
+
+| Regla | Qué significa para usted |
+|---|---|
+| No se acuerda ningún orden entre mensajes | `transcription_completed` puede llegar antes que `transcription_started`. Decida por `fired_at`, no por el orden de llegada |
+| Un mensaje puede llegar dos veces | Reconózcalo por su `uuid` e ignore la repetición |
+| Una orden puede enviarse dos veces | El servicio ignora la repetición, por el `uuid` del mensaje y por `request.uuid` |
+| Una cancelación puede llegar antes que su solicitud | El servicio guarda la solicitud como cancelada; cuando llega la orden de transcribir, no crea trabajo |
+| Un evento se publica si y solo si su cambio se guardó | Los eventos se escriben en la misma transacción de base de datos que el cambio y el `publisher` los envía después |
+
+Un consumidor que guarda, para cada solicitud, el `fired_at` del evento más reciente que aplicó llega al mismo estado final sea cual sea el orden de llegada.
+
+## Cuando una orden no puede procesarse
+
+| Situación | Qué ocurre |
+|---|---|
+| El cuerpo no es válido | Se confirma la recepción de la orden y se registra. Nunca se reintenta |
+| El procesamiento falla por un motivo pasajero, como que la base de datos esté caída | La orden pasa a la cola `<ORDER_QUEUE>.retry` y vuelve tras `ORDER_RETRY_DELAY_MS` (10 segundos por defecto) |
+| Ha fallado `ORDER_MAX_ATTEMPTS` veces (5 por defecto) | La orden pasa a la cola `<ORDER_QUEUE>.dead` y permanece allí hasta que la revise un operador |
+
+## Ajustes
+
+| Variable | Valor predeterminado | Proceso | Significado |
+|---|---|---|---|
+| `EVENTS_ENABLED` | `true` | Todos | Escribir los eventos en la bandeja de salida |
+| `EVENT_NAMESPACE` | `transcription` | Todos | Prefijo de las claves de enrutamiento |
+| `EVENT_MAX_BYTES` | `1048576` | Todos | Tamaño máximo de un evento |
+| `RABBITMQ_URL` | | `publisher`, `subscriber` | El broker de mensajes |
+| `EVENT_EXCHANGE` | `events` | `publisher`, `subscriber` | El topic exchange |
+| `PUBLISH_INTERVAL_MS` | `2000` | `publisher` | Cada cuánto se lee la bandeja de salida |
+| `PUBLISH_BATCH_SIZE` | `100` | `publisher` | Eventos enviados en cada lectura |
+| `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Cola de las órdenes |
+| `ORDER_PREFETCH` | `16` | `subscriber` | Órdenes que se toman del bus a la vez |
+| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | Intentos antes de que una orden pase a `.dead` |
+| `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Espera entre intentos |
+
+Dé al servicio su propio usuario en el broker de mensajes, con permiso para publicar solo en su espacio de nombres y para leer solo sus propias colas, y use `amqps`.
+
+El contrato completo es el [documento AsyncAPI](asset:api/asyncapi.yaml). Todos los mensajes se describen también en la referencia [Eventos y órdenes](page:reference/events).
