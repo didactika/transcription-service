@@ -19,7 +19,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .models.base import SpeechModel
+from .protocols import SpeechModel
 from .models.fake import FakeModel
 
 DEFAULT_CATALOGUE = {

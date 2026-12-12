@@ -10,9 +10,9 @@ import { RequestLedger } from "../../src/modules/requests/request-ledger";
 import { AssemblyRunner } from "../../src/modules/transcription/assembly.runner";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
-import { createTestApplication, outboxEvents, resetDatabase, writeKeys, type TestKey } from "../support/test-application";
-
-type Json = Record<string, any>;
+import { createTestApplication, outboxEvents, resetDatabase, writeKeys } from "../support/test-application";
+import type { TestKey } from "../support/types/test-application.types";
+import type { Json } from "../support/types/transcriptions.types";
 
 const MEDIA = "https://media.example.org";
 

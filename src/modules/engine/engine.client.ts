@@ -6,38 +6,8 @@ import http from "node:http";
 import https from "node:https";
 import { PrismaService } from "../../database/prisma.service";
 import { EngineError } from "./engine.error";
-import type { PreparedMedium, TimedWord } from "../../types/transcription/transcription.types";
-
-/** A region sent to the engine to transcribe, with the language it is in. */
-export interface EngineRegion {
-    readonly start_ms: number;
-    readonly end_ms: number;
-    readonly language: string;
-}
-
-/** What the engine answers for a window. */
-export interface TranscribedWindow {
-    readonly words: TimedWord[];
-    readonly models: Record<string, string>;
-}
-
-/** What the engine says of its capacity. */
-export interface EngineCapacity {
-    readonly device: string;
-    readonly slots: number;
-    readonly slots_free: number;
-    readonly threads_per_slot: number;
-    readonly batch_size: number;
-    readonly memory_budget_bytes: number;
-    readonly media_prepared: number;
-    readonly models: { name: string; languages: string[] }[];
-}
-
-interface RawAnswer {
-    readonly status: number;
-    readonly body: unknown;
-    readonly retryAfter: string | undefined;
-}
+import type { PreparedMedium } from "../../types/transcription/transcription.types";
+import type { EngineCapacity, EngineRegion, RawAnswer, TranscribedWindow } from "../../types/engine/engine.types";
 
 /**
  * The client of the speech engine (`engine/v1`). Every call is written to

@@ -13,13 +13,6 @@ export const ACTIVE_STATUSES: readonly RequestStatus[] = [
     RequestStatus.ASSEMBLING,
 ];
 
-/** One step of the history of a request. */
-export interface HistoryEntry {
-    readonly status: string;
-    readonly at: string;
-    readonly reason?: string;
-}
-
 /**
  * The only place that moves a request from one status to another. Every move
  * is conditional on the status the caller saw, appends a step to the history

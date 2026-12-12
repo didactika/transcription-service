@@ -11,7 +11,8 @@ from .catalogue import Catalogue
 from .config import EngineConfig
 from .errors import EngineError
 from .media import AddressGuard, extract_pcm
-from .regions import Region, SpeechDetector, smooth, summary
+from .protocols import SpeechDetector
+from .regions import Region, smooth, summary
 
 
 @dataclass

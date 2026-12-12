@@ -3,15 +3,11 @@ import { RequestSource } from "@prisma/client";
 import { CurrentIdentity, RequireScope } from "../auth/auth.decorators";
 import { AuditService } from "../audit/audit.service";
 import { ResultQuerySchema, TranscriptionBodySchema, TranscriptionListQuerySchema } from "./request.schemas";
-import RequestViews, { type TranscriptionView } from "./request.views";
-import { RequestsService, type Requester } from "./requests.service";
+import RequestViews from "./request.views";
+import type { Requester, TranscriptionView } from "../../types/requests/requests.types";
+import { RequestsService } from "./requests.service";
 import type { Identity } from "../../types/auth/identity.types";
-
-interface ReplyLike {
-    status(code: number): ReplyLike;
-    header(name: string, value: string): ReplyLike;
-    send(body: unknown): void;
-}
+import type { ReplyLike } from "../../types/http/http.types";
 
 /**
  * `/v1/transcriptions`: the same requests as the orders, and the reading of their

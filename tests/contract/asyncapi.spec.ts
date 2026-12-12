@@ -11,9 +11,9 @@ import { CancelTranscriptionOrderSchema, TranscribeMediaOrderSchema } from "../.
 import { ServiceWorker } from "../../src/modules/worker/service.worker";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
-import { createTestApplication, outboxEvents, resetDatabase, writeKeys, type TestKey } from "../support/test-application";
-
-type Json = Record<string, unknown>;
+import { createTestApplication, outboxEvents, resetDatabase, writeKeys } from "../support/test-application";
+import type { TestKey } from "../support/types/test-application.types";
+import type { Json } from "../support/types/common.types";
 
 describe("the AsyncAPI contract", () => {
     const document = parse(readFileSync(path.join(process.cwd(), "docs", "api", "asyncapi.yaml"), "utf8")) as Json;

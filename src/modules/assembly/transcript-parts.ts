@@ -1,22 +1,6 @@
 import { createHash } from "node:crypto";
 import type { SegmentBody, TranscriptPartBody } from "../../types/events/event.types";
-
-/** The description of a result that every part repeats. */
-export type TranscriptDescription = Omit<TranscriptPartBody, "part" | "segments" | "segment_count" | "sha256" | "bytes">;
-
-/** The fingerprint of a list of segments. */
-export interface SegmentsFingerprint {
-    /** SHA-256, in hexadecimal, of the canonical JSON of the segments in UTF-8. */
-    readonly sha256: string;
-    /** Size of the canonical JSON of the segments in UTF-8. */
-    readonly bytes: number;
-}
-
-/** What an event carries around the result, which also counts towards the limit. */
-export interface PartEnvelope {
-    readonly request: object;
-    readonly metrics: object;
-}
+import type { PartEnvelope, SegmentsFingerprint, TranscriptDescription } from "../../types/assembly/transcript-parts.types";
 
 /** The envelope fields the outbox adds, with the longest values they can take. */
 const ENVELOPE_PLACEHOLDER = { uuid: "00000000-0000-0000-0000-000000000000", fired_at: "2026-01-01T00:00:00.000Z" };

@@ -10,7 +10,7 @@ import { ProcessQueueService } from "../queue/process-queue.service";
 import { RequestLedger } from "../requests/request-ledger";
 import { QUEUE_PRIORITY } from "../requests/requests.service";
 import EngineOutcomes from "./engine-outcomes";
-import type { RequestOptions } from "../requests/request.schemas";
+import type { RequestOptions } from "../../types/requests/requests.types";
 import type { DetectedLanguageBody, TranscriptLanguageBody } from "../../types/events/event.types";
 import type { RequestJobDetails } from "../../types/queue/process-details.types";
 import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-queue.types";

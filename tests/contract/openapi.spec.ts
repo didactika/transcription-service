@@ -1,10 +1,12 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaService } from "../../src/database/prisma.service";
-import { OpenApiContract, type RecordedAnswer } from "../support/contract";
+import { OpenApiContract } from "../support/contract";
+import type { RecordedAnswer } from "../support/types/contract.types";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
-import { createTestApplication, resetDatabase, writeKeys, type TestKey } from "../support/test-application";
+import { createTestApplication, resetDatabase, writeKeys } from "../support/test-application";
+import type { TestKey } from "../support/types/test-application.types";
 
 describe("the OpenAPI contract", () => {
     const contract = new OpenApiContract();

@@ -64,16 +64,3 @@ export const ResultQuerySchema = z.object({
     format: z.enum(["json", "vtt", "srt", "text"]).default("json"),
     words: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
 }).strict();
-
-export type TranscriptionBody = z.infer<typeof TranscriptionBodySchema>;
-
-export type TranscribeMediaOrder = z.infer<typeof TranscribeMediaOrderSchema>;
-
-export type CancelTranscriptionOrder = z.infer<typeof CancelTranscriptionOrderSchema>;
-
-export type TranscriptionListQuery = z.infer<typeof TranscriptionListQuerySchema>;
-
-export type ResultQuery = z.infer<typeof ResultQuerySchema>;
-
-/** The options as they are stored with a request. */
-export type RequestOptions = z.infer<typeof OptionsSchema>;

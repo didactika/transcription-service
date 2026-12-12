@@ -1,10 +1,11 @@
-"""The interface every speech model implements."""
+"""The contracts of the engine: what a speech model and a speech detector must offer."""
 
 from typing import Protocol
 
 import numpy as np
 
 Word = tuple[float, float, str]
+"""A timed word: start and end in seconds, and its text."""
 
 
 class SpeechModel(Protocol):
@@ -32,5 +33,18 @@ class SpeechModel(Protocol):
         :param pieces: 16 kHz mono float32 audio, one array per piece, all in `language`.
         :param language: Their language.
         :returns: Per piece, (start, end, text) words with times in seconds from the start of the piece.
+        """
+        ...
+
+
+class SpeechDetector(Protocol):
+    """Finds where there is speech in 16 kHz mono audio."""
+
+    def regions(self, audio: np.ndarray, max_seconds: float) -> list[tuple[int, int]]:
+        """Stretches of speech, in samples, none longer than `max_seconds`.
+
+        :param audio: The samples.
+        :param max_seconds: Longest region.
+        :returns: (start, end) pairs, in order.
         """
         ...

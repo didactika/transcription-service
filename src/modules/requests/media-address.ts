@@ -1,11 +1,6 @@
 import { isIP } from "node:net";
 import { AddressGuard } from "../../shared/utils/address-guard";
-import type { FailureBody } from "../../types/events/event.types";
-
-/** What the check of a media address found. */
-export type MediaAddressCheck =
-    | { readonly ok: true; readonly host: string }
-    | { readonly ok: false; readonly host: string; readonly failure: FailureBody };
+import type { MediaAddressCheck } from "../../types/requests/media-address.types";
 
 /**
  * The first check of a media address, when a request arrives: HTTPS, no

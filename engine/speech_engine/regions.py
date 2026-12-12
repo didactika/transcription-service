@@ -7,31 +7,17 @@ foreign word does not break a sentence.
 """
 
 from dataclasses import dataclass
-from typing import Protocol
 
 import numpy as np
 
 from .media import SAMPLE_RATE
 
 
-class SpeechDetector(Protocol):
-    """Finds where there is speech in 16 kHz mono audio."""
-
-    def regions(self, audio: np.ndarray, max_seconds: float) -> list[tuple[int, int]]:
-        """Stretches of speech, in samples, none longer than `max_seconds`.
-
-        :param audio: The samples.
-        :param max_seconds: Longest region.
-        :returns: (start, end) pairs, in order.
-        """
-        ...
-
-
 class SileroDetector:
     """Voice activity detection with Silero VAD."""
 
     def regions(self, audio: np.ndarray, max_seconds: float) -> list[tuple[int, int]]:
-        """See :class:`SpeechDetector`."""
+        """See :class:`.protocols.SpeechDetector`."""
         from . import vad
 
         options = vad.VadOptions(max_speech_duration_s=max_seconds, min_silence_duration_ms=500, speech_pad_ms=200)
@@ -49,7 +35,7 @@ class EnergyDetector:
         self.threshold = threshold
 
     def regions(self, audio: np.ndarray, max_seconds: float) -> list[tuple[int, int]]:
-        """See :class:`SpeechDetector`."""
+        """See :class:`.protocols.SpeechDetector`."""
         step = SAMPLE_RATE // 10
         loud = [float(np.sqrt(np.mean(audio[start:start + step] ** 2))) > self.threshold for start in range(0, len(audio), step)]
         regions: list[tuple[int, int]] = []

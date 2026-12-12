@@ -11,38 +11,9 @@ import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import MediaAddress from "./media-address";
 import { RequestLedger } from "./request-ledger";
-import RequestViews, { type ResultView, type TranscriptionView } from "./request.views";
-import type {
-    CancelTranscriptionOrder,
-    ResultQuery,
-    TranscribeMediaOrder,
-    TranscriptionBody,
-    TranscriptionListQuery,
-} from "./request.schemas";
+import RequestViews from "./request.views";
+import type { CancelTranscriptionOrder, RenderedResult, Requester, ResultQuery, Submission, TranscribeMediaOrder, TranscriptionBody, TranscriptionListQuery, TranscriptionView } from "../../types/requests/requests.types";
 import type { TranscriptSegment } from "../../types/transcription/transcription.types";
-
-/** Who asks: a caller of the API or the bus. */
-export interface Requester {
-    /** The subject of the credential, or `order` for the bus. */
-    readonly subject: string;
-    /** How the request arrived. */
-    readonly source: RequestSource;
-    /** Whether the requester may see the requests of everyone. */
-    readonly seesAll: boolean;
-}
-
-/** A request after it was asked for. */
-export interface Submission {
-    readonly request: Request;
-    /** False when the `request.uuid` already existed and nothing new was created. */
-    readonly created: boolean;
-}
-
-/** A result written in one of the formats of the API. */
-export interface RenderedResult {
-    readonly contentType: string;
-    readonly body: ResultView | string;
-}
 
 /** The requester of every order that arrives through the bus. */
 export const ORDER_REQUESTER: Requester = { subject: "order", source: RequestSource.order, seesAll: true };

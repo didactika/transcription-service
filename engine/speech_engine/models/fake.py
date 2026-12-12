@@ -7,7 +7,7 @@ known words out of plain tones.
 
 import numpy as np
 
-from .base import Word
+from ..protocols import Word
 
 
 class FakeModel:

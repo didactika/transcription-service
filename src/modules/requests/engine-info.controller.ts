@@ -1,14 +1,10 @@
 import { Controller, Get } from "@nestjs/common";
 import { RequireScope } from "../auth/auth.decorators";
-import { EngineClient, type EngineCapacity } from "../engine/engine.client";
+import { EngineClient } from "../engine/engine.client";
+import type { EngineCapacity } from "../../types/engine/engine.types";
 import { EngineError } from "../engine/engine.error";
 import { ProblemError } from "../../shared/http/problem.error";
-
-/** A language the service transcribes, with the model that does it. */
-export interface LanguageView {
-    language: string;
-    model: string;
-}
+import type { LanguageView } from "../../types/requests/engine-info.types";
 
 /** What the speech engine can do now: its capacity, its models and its languages. */
 @Controller("v1")
