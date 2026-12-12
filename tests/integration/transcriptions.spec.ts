@@ -1,0 +1,336 @@
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { ConfigService } from "@nestjs/config";
+import { ProcessType } from "@prisma/client";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { PrismaService } from "../../src/database/prisma.service";
+import TranscriptParts from "../../src/modules/assembly/transcript-parts";
+import { EventOutbox } from "../../src/modules/events/event-outbox";
+import { ProcessQueueService } from "../../src/modules/queue/process-queue.service";
+import { RequestLedger } from "../../src/modules/requests/request-ledger";
+import { AssemblyRunner } from "../../src/modules/transcription/assembly.runner";
+import { FakeEngine } from "../support/fake-engine";
+import { drainQueue } from "../support/queue-drain";
+import { createTestApplication, outboxEvents, resetDatabase, writeKeys, type TestKey } from "../support/test-application";
+
+type Json = Record<string, any>;
+
+const MEDIA = "https://media.example.org";
+
+describe("transcriptions", () => {
+    const engine = new FakeEngine();
+    let app: NestFastifyApplication;
+    let keys: Record<string, TestKey>;
+
+    const call = async (method: "GET" | "POST" | "DELETE", url: string, key: TestKey, payload?: unknown) => {
+        const response = await app.inject({ method, url, headers: { ...key.header, ...(payload === undefined ? {} : { "content-type": "application/json" }) }, ...(payload === undefined ? {} : { payload: JSON.stringify(payload) }) });
+        const json = response.headers["content-type"]?.toString().includes("json") && response.body ? JSON.parse(response.body) as Json : null;
+
+        return { status: response.statusCode, json: json as Json, text: response.body, type: String(response.headers["content-type"] ?? "") };
+    };
+
+    const ask = async (path: string, extra: Json = {}, key: TestKey = keys.writer!) => await call("POST", "/v1/transcriptions", key, { media: { url: `${MEDIA}${path}` }, ...extra });
+
+    beforeAll(async () => {
+        await engine.start();
+        keys = await writeKeys([
+            { id: "writer", scopes: ["transcriptions:read", "transcriptions:write"] },
+            { id: "other", scopes: ["transcriptions:read", "transcriptions:write"] },
+            { id: "auditor", scopes: ["transcriptions:read", "transcriptions:read_all", "operations:read"] },
+        ]);
+        app = await createTestApplication();
+    });
+
+    afterAll(async () => {
+        await app.close();
+        await engine.stop();
+    });
+
+    beforeEach(async () => {
+        await resetDatabase(app);
+        engine.reset();
+    });
+
+    it("transcribes a medium window by window and publishes the result with its fingerprint", async () => {
+        engine.scenarios.set("/lesson.mp4", FakeEngine.medium([["es", 1000, 20_000], ["es", 50_000, 70_000], ["es", 90_000, 110_000]]));
+
+        const created = await ask("/lesson.mp4", { request: { reference: "batch-2026-12/item-0042" } });
+
+        expect(created.status).toBe(201);
+        expect(created.json).toMatchObject({ status: "queued", reference: "batch-2026-12/item-0042", media: { host: "media.example.org" }, source: "api" });
+        expect(created.json).not.toHaveProperty("media.url");
+
+        await drainQueue(app);
+
+        const read = await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!);
+
+        expect(read.json).toMatchObject({ status: "completed", language: "es", windows: { total: 2, done: 2 }, duration_seconds: 112, failure: null });
+        expect(read.json.history.map((step: Json) => step.status)).toEqual(["queued", "planning", "transcribing", "assembling", "completed"]);
+        expect(read.json.languages).toEqual([{ language: "es", speech_seconds: 59, share: 1, confidence: 0.9, transcribed: true }]);
+
+        const events = await outboxEvents(app);
+
+        expect(events.map((event) => event.name)).toEqual(["language_detected", "transcription_started", "transcription_completed"]);
+
+        const completed = events[2]!.payload as Json;
+        const result = await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!);
+
+        expect(completed.request).toEqual({ uuid: created.json.uuid, reference: "batch-2026-12/item-0042" });
+        expect(completed.transcript).toMatchObject({ language: "es", part: { index: 0, count: 1 }, segment_count: result.json.transcript.segments.length });
+        expect(completed.transcript.segments).toEqual(result.json.transcript.segments);
+        expect(completed.transcript.sha256).toBe(TranscriptParts.fingerprint(result.json.transcript.segments).sha256);
+        expect(completed.metrics).toMatchObject({ model: "primary" });
+        expect(result.json.transcript.segments.every((segment: Json) => segment.language === undefined)).toBe(true);
+        expect(result.json.transcript).not.toHaveProperty("words");
+        expect(await app.get(PrismaService).mediaWindow.count()).toBe(0);
+        expect(engine.mediaKept()).toBe(0);
+        expect((await app.get(PrismaService).request.findUniqueOrThrow({ where: { uuid: created.json.uuid } })).mediaUrl).toBeNull();
+    });
+
+    it("gives the result as WebVTT, SubRip, text and JSON with the words when they were asked for", async () => {
+        engine.scenarios.set("/words.mp4", FakeEngine.medium([["es", 1000, 4000]]));
+
+        const created = await ask("/words.mp4", { options: { word_timestamps: true } });
+
+        await drainQueue(app);
+
+        const vtt = await call("GET", `/v1/transcriptions/${created.json.uuid}/result?format=vtt`, keys.writer!);
+        const srt = await call("GET", `/v1/transcriptions/${created.json.uuid}/result?format=srt`, keys.writer!);
+        const text = await call("GET", `/v1/transcriptions/${created.json.uuid}/result?format=text`, keys.writer!);
+        const json = await call("GET", `/v1/transcriptions/${created.json.uuid}/result?words=true`, keys.writer!);
+
+        expect(vtt.type).toContain("text/vtt");
+        expect(vtt.text).toMatch(/^WEBVTT\n\n00:00:0\d\.\d{3} --> 00:00:0\d\.\d{3}\nes1w0 es1w1 es1w2\.\n$/);
+        expect(srt.text).toMatch(/^1\n00:00:0\d,\d{3} --> 00:00:0\d,\d{3}\nes1w0 es1w1 es1w2\.\n/);
+        expect(text.text.trim()).toBe("es1w0 es1w1 es1w2.");
+        expect(json.json.transcript.words).toHaveLength(3);
+        expect(json.json.transcript.words[0]).toEqual({ start_ms: 1000, end_ms: 2000, text: "es1w0", language: "es" });
+    });
+
+    it("keeps every segment in one language and lists the languages of a multilingual medium", async () => {
+        engine.scenarios.set("/two.mp4", FakeEngine.medium([["es", 0, 30_000], ["en", 31_000, 41_000], ["es", 42_000, 60_000]]));
+
+        const created = await ask("/two.mp4");
+
+        await drainQueue(app);
+
+        const result = await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!);
+        const segments = result.json.transcript.segments as Json[];
+
+        expect(result.json.transcript.language).toBe("es");
+        expect(result.json.transcript.languages.map((one: Json) => [one.language, one.transcribed])).toEqual([["es", true], ["en", true]]);
+        expect(segments.filter((segment) => segment.language === "en").map((segment) => segment.text).join(" ")).toBe("en31w0 en31w1 en31w2.");
+        expect(segments.filter((segment) => segment.language === undefined).every((segment) => String(segment.text).startsWith("es"))).toBe(true);
+
+        const detected = (await outboxEvents(app)).find((event) => event.name === "language_detected")!.payload as Json;
+
+        expect(detected).toMatchObject({ language: "es", languages: [{ language: "es" }, { language: "en" }] });
+        expect(detected.languages[0]).not.toHaveProperty("transcribed");
+    });
+
+    it("leaves out a secondary language without a model, and fails a medium none of whose languages has one", async () => {
+        engine.scenarios.set("/mixed.mp4", FakeEngine.medium([["es", 0, 30_000], ["eu", 31_000, 41_000]]));
+        engine.scenarios.set("/basque.mp4", FakeEngine.medium([["eu", 0, 30_000]]));
+
+        const mixed = await ask("/mixed.mp4");
+        const basque = await ask("/basque.mp4", { request: { reference: "example-100002" } });
+
+        await drainQueue(app);
+
+        const result = await call("GET", `/v1/transcriptions/${mixed.json.uuid}/result`, keys.writer!);
+        const failed = await call("GET", `/v1/transcriptions/${basque.json.uuid}`, keys.writer!);
+
+        expect(result.json.transcript.languages.map((one: Json) => [one.language, one.transcribed])).toEqual([["es", true], ["eu", false]]);
+        expect(result.json.transcript.segments.some((segment: Json) => segment.language === "eu")).toBe(false);
+        expect(failed.json).toMatchObject({ status: "failed", failure: { reason_code: "language_unsupported", retryable: false } });
+        expect((await outboxEvents(app)).filter((event) => event.name === "transcription_failed").map((event) => event.payload.request)).toEqual([{ uuid: basque.json.uuid, reference: "example-100002" }]);
+        expect(engine.mediaKept()).toBe(0);
+    });
+
+    it("completes a medium without speech with no segments", async () => {
+        engine.scenarios.set("/silence.mp4", FakeEngine.medium([], 184_000));
+
+        const created = await ask("/silence.mp4");
+
+        await drainQueue(app);
+
+        const events = await outboxEvents(app);
+        const completed = events.find((event) => event.name === "transcription_completed")!.payload as Json;
+
+        expect(events.map((event) => event.name)).toEqual(["transcription_completed"]);
+        expect(completed.transcript).toMatchObject({ language: null, languages: [], segments: [], segment_count: 0, duration_seconds: 184, bytes: 2 });
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!)).json.status).toBe("completed");
+    });
+
+    it("fails at once when the address no longer gives access, and retries when the medium cannot be reached for now", async () => {
+        engine.scenarios.set("/expired.mp4", { kind: "error", status: 422, code: "media_access_denied", message: "The address no longer gives access", retryable: true });
+        engine.scenarios.set("/flaky.mp4", { kind: "error", status: 422, code: "media_unreachable", message: "The address does not answer", retryable: true });
+
+        const expired = await ask("/expired.mp4");
+        const flaky = await ask("/flaky.mp4");
+        const outcomes = await drainQueue(app);
+
+        expect((await call("GET", `/v1/transcriptions/${expired.json.uuid}`, keys.writer!)).json).toMatchObject({ status: "failed", failure: { reason_code: "media_access_denied", retryable: true } });
+        expect((await call("GET", `/v1/transcriptions/${flaky.json.uuid}`, keys.writer!)).json.status).toBe("planning");
+        expect(outcomes.find((one) => one.result === "retry")).toMatchObject({ type: ProcessType.TRANSCRIPTION_PLAN, newDetails: { failureCode: "media_unreachable" } });
+    });
+
+    it("waits without spending an attempt while the engine is full, and prepares the medium again when the engine lost it", async () => {
+        engine.scenarios.set("/busy.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+        engine.busy = 1;
+
+        const created = await ask("/busy.mp4");
+        const first = await drainQueue(app);
+
+        expect(first[0]).toMatchObject({ result: "notYet", retryAfterMs: 1000 });
+
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
+        engine.forgetMedia();
+        await drainQueue(app);
+
+        const prepares = engine.calls.filter((one) => one.method === "POST" && one.path === "/engine/v1/media");
+
+        expect(prepares).toHaveLength(3);
+        expect(prepares[2]!.body).toMatchObject({ languages: ["es"] });
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!)).json.status).toBe("completed");
+        expect(engine.mediaKept()).toBe(0);
+    });
+
+    it("cancels a request, erases what is left of it and skips the windows that had not started", async () => {
+        engine.scenarios.set("/long.mp4", FakeEngine.medium([["es", 0, 50_000], ["es", 70_000, 120_000], ["es", 140_000, 190_000]]));
+
+        const created = await ask("/long.mp4", { request: { reference: "example-100003" } });
+
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
+
+        const canceled = await call("DELETE", `/v1/transcriptions/${created.json.uuid}`, keys.writer!);
+        const outcomes = await drainQueue(app);
+
+        expect(canceled.status).toBe(202);
+        expect(canceled.json.status).toBe("canceled");
+        expect(outcomes.filter((one) => one.type === ProcessType.TRANSCRIPTION_WINDOW).every((one) => one.result === "skipped")).toBe(true);
+        expect((await outboxEvents(app)).map((event) => event.name)).toEqual(["language_detected", "transcription_canceled"]);
+        expect(await app.get(PrismaService).mediaWindow.count()).toBe(0);
+        expect(engine.mediaKept()).toBe(0);
+        expect((await call("DELETE", `/v1/transcriptions/${created.json.uuid}`, keys.writer!)).json.status).toBe("canceled");
+        expect((await outboxEvents(app)).filter((event) => event.name === "transcription_canceled")).toHaveLength(1);
+    });
+
+    it("erases the result of a completed request when it is canceled", async () => {
+        engine.scenarios.set("/done.mp4", FakeEngine.medium([["es", 0, 5000]]));
+
+        const created = await ask("/done.mp4");
+
+        await drainQueue(app);
+        await call("DELETE", `/v1/transcriptions/${created.json.uuid}`, keys.writer!);
+
+        expect(await app.get(PrismaService).transcript.count()).toBe(0);
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!)).json).toMatchObject({ code: "result_not_ready" });
+    });
+
+    it("creates no new work for a repeated request.uuid, and refuses one used by another requester", async () => {
+        engine.scenarios.set("/same.mp4", FakeEngine.medium([["es", 0, 5000]]));
+
+        const uuid = "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11";
+        const first = await ask("/same.mp4", { request: { uuid } });
+        const again = await ask("/same.mp4", { request: { uuid } });
+        const stranger = await ask("/same.mp4", { request: { uuid } }, keys.other);
+
+        expect([first.status, again.status, stranger.status]).toEqual([201, 200, 409]);
+        expect(stranger.json.code).toBe("request_uuid_taken");
+        expect(await app.get(PrismaService).processQueue.count({ where: { type: ProcessType.TRANSCRIPTION_PLAN } })).toBe(1);
+    });
+
+    it("refuses addresses it may not read, and bodies that do not follow the schema", async () => {
+        const other = await call("POST", "/v1/transcriptions", keys.writer!, { media: { url: "https://media.example.net/a.mp4" } });
+        const plain = await call("POST", "/v1/transcriptions", keys.writer!, { media: { url: "http://media.example.org/a.mp4" } });
+        const extra = await call("POST", "/v1/transcriptions", keys.writer!, { media: { url: `${MEDIA}/a.mp4` }, colour: "blue" });
+        const language = await call("POST", "/v1/transcriptions", keys.writer!, { media: { url: `${MEDIA}/a.mp4` }, options: { languages: ["not a language"] } });
+
+        expect([other.status, other.json.code]).toEqual([422, "media_host_not_allowed"]);
+        expect([plain.status, plain.json.code]).toEqual([422, "media_host_not_allowed"]);
+        expect(extra.status).toBe(400);
+        expect(language.status).toBe(400);
+        expect(await app.get(PrismaService).request.count()).toBe(0);
+    });
+
+    it("lists by status and by reference, page by page, and shows each requester only its own", async () => {
+        engine.scenarios.set("/a.mp4", FakeEngine.medium([["es", 0, 5000]]));
+
+        for (let index = 0; index < 3; index++) await ask("/a.mp4", { request: { reference: `example-10000${index % 2}` } });
+
+        await ask("/a.mp4", {}, keys.other);
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
+
+        const firstPage = await call("GET", "/v1/transcriptions?limit=2", keys.writer!);
+        const secondPage = await call("GET", `/v1/transcriptions?limit=2&cursor=${firstPage.json.next_cursor}`, keys.writer!);
+        const byReference = await call("GET", "/v1/transcriptions?reference=example-100001", keys.writer!);
+        const transcribing = await call("GET", "/v1/transcriptions?status=transcribing", keys.auditor!);
+        const strangers = await call("GET", `/v1/transcriptions/${firstPage.json.items[0].uuid}`, keys.other!);
+
+        expect(firstPage.json.items).toHaveLength(2);
+        expect(secondPage.json).toMatchObject({ items: [expect.anything()], next_cursor: null });
+        expect(byReference.json.items).toHaveLength(1);
+        expect(transcribing.json.items).toHaveLength(4);
+        expect(strangers.status).toBe(404);
+    });
+
+    it("answers 409 for a result not ready yet and 410 for one past its retention", async () => {
+        engine.scenarios.set("/r.mp4", FakeEngine.medium([["es", 0, 5000]]));
+
+        const created = await ask("/r.mp4");
+
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!)).status).toBe(409);
+
+        await drainQueue(app);
+        await app.get(PrismaService).transcript.deleteMany();
+
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!)).status).toBe(410);
+    });
+
+    it("cuts a result too large for one event into ordered parts that join back into the whole", async () => {
+        engine.scenarios.set("/many.mp4", FakeEngine.medium(Array.from({ length: 40 }, (_, index) => ["es", index * 4000, index * 4000 + 3000] as const)));
+
+        const created = await ask("/many.mp4");
+
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN, ProcessType.TRANSCRIPTION_WINDOW]);
+
+        const config = app.get(ConfigService);
+        const small = new ConfigService({ ...Object.fromEntries(["SEGMENT_MAX_CHARS", "SEGMENT_MAX_SECONDS", "RESULT_RETENTION_HOURS"].map((name) => [name, config.getOrThrow(name)])), EVENT_MAX_BYTES: 1500, EVENTS_ENABLED: true, EVENT_NAMESPACE: "transcription" });
+        const assembly = new AssemblyRunner(small, app.get(PrismaService), app.get(RequestLedger), new EventOutbox(small), app.get(ProcessQueueService));
+        const job = await app.get(PrismaService).processQueue.findFirstOrThrow({ where: { type: ProcessType.TRANSCRIPTION_ASSEMBLY } });
+
+        expect((await assembly.run(job)).result).toBe("succeeded");
+
+        const parts = (await outboxEvents(app)).filter((event) => event.name === "transcription_completed").map((event) => event.payload as Json);
+        const joined = parts.flatMap((part) => part.transcript.segments);
+        const result = await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!);
+
+        expect(parts.length).toBeGreaterThan(2);
+        expect(parts.map((part) => part.transcript.part)).toEqual(parts.map((_, index) => ({ index, count: parts.length })));
+        expect(parts.every((part) => Buffer.byteLength(JSON.stringify(part)) <= 1500)).toBe(true);
+        expect(joined).toEqual(result.json.transcript.segments);
+        expect(new Set(parts.map((part) => part.transcript.sha256))).toEqual(new Set([TranscriptParts.fingerprint(joined).sha256]));
+    });
+
+    it("tells the languages it transcribes and the capacity of the engine", async () => {
+        const languages = await call("GET", "/v1/languages", keys.writer!);
+        const capacity = await call("GET", "/v1/operations/engine", keys.auditor!);
+        const forbidden = await call("GET", "/v1/operations/engine", keys.writer!);
+
+        expect(languages.json.items).toEqual(["en", "es", "fr", "it", "pt"].map((language) => ({ language, model: "primary" })));
+        expect(capacity.json).toMatchObject({ slots: 2, models: [{ name: "primary" }] });
+        expect(forbidden.status).toBe(403);
+    });
+
+    it("writes every call to the engine with its duration", async () => {
+        engine.scenarios.set("/log.mp4", FakeEngine.medium([["es", 0, 5000]]));
+        await ask("/log.mp4");
+        await drainQueue(app);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        const calls = await app.get(PrismaService).webserviceLog.findMany({ orderBy: { id: "asc" } });
+
+        expect(calls.map((one) => one.webserviceName)).toEqual(["engine.prepare", "engine.transcribe", "engine.release"]);
+        expect(calls[1]!.details).toMatchObject({ request: { path: "/engine/v1/media/:media/windows" }, durationMs: expect.any(Number) });
+    });
+});
