@@ -326,9 +326,13 @@ describe("transcriptions", () => {
         engine.scenarios.set("/log.mp4", FakeEngine.medium([["es", 0, 5000]]));
         await ask("/log.mp4");
         await drainQueue(app);
-        await new Promise((resolve) => setTimeout(resolve, 100));
 
-        const calls = await app.get(PrismaService).webserviceLog.findMany({ orderBy: { id: "asc" } });
+        const prisma = app.get(PrismaService);
+        const deadline = Date.now() + 5000;
+
+        while (await prisma.webserviceLog.count() < 3 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+
+        const calls = await prisma.webserviceLog.findMany({ orderBy: { id: "asc" } });
 
         expect(calls.map((one) => one.webserviceName)).toEqual(["engine.prepare", "engine.transcribe", "engine.release"]);
         expect(calls[1]!.details).toMatchObject({ request: { path: "/engine/v1/media/:media/windows" }, durationMs: expect.any(Number) });
