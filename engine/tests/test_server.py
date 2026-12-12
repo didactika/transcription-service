@@ -85,6 +85,7 @@ def test_regions_are_transcribed_each_with_its_language_and_times_from_the_start
     assert {word["language"] for word in words} == {"es", "en"}
     first = prepared["regions"][0]
     assert words[0]["start_ms"] == first["start_ms"] and words[0]["text"] == "es0"
+    assert set(result["models"]) == {"es", "en"} and all(isinstance(name, str) and name for name in result["models"].values())
 
 
 def test_a_language_without_a_model_is_refused(engine_url, media_server):

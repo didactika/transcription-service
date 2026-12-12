@@ -97,7 +97,8 @@ class SpeechEngine:
 
         :param media_id: The medium.
         :param regions: Regions with `start_ms`, `end_ms` and `language`.
-        :returns: The timed words, with times in milliseconds from the start of the medium.
+        :returns: The timed words, with times in milliseconds from the start of the medium,
+            and the model that transcribed each language.
         :raises EngineError: When the medium is unknown, a language has no model or the engine is full.
         """
         media = self.cache.get(media_id)
@@ -129,7 +130,7 @@ class SpeechEngine:
                 self.counters.add(refused_full=1)
             raise
         words.sort(key=lambda one: (one["start_ms"], one["end_ms"]))
-        return {"words": words}
+        return {"words": words, "models": {language: self.catalogue.model_for(language).name for language in groups}}
 
     def release(self, media_id: str) -> bool:
         """Deletes the audio of a medium.
