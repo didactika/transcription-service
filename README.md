@@ -129,7 +129,7 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `RESULT_RETENTION_HOURS` | `168` | How long a result is kept |
 | `WORKER_CONCURRENCY` | `8` | Windows at once per worker; best set to the slots of the engine divided by the workers |
 | `WORKER_PLAN_CONCURRENCY` | `2` | Plans at once per worker |
-| `WORKER_MAX_ATTEMPTS` | `6` | Attempts of a job before it fails its request |
+| `WORKER_MAX_ATTEMPTS` | `10` | Attempts of a job before it fails its request |
 | `RETENTION_*` | | How long each kind of record is kept; `RETENTION_REQUEST_DAYS` for finished requests |
 | `EVENTS_ENABLED` | `true` | Write events to the outbox |
 | `EVENT_NAMESPACE` | `transcription` | Prefix of the routing keys of orders and events |

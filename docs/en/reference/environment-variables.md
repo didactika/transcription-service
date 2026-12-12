@@ -95,7 +95,7 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 |---|---|---|---|---|
 | `WORKER_CONCURRENCY` | `8` | `worker` | 1 to 256 | Windows one worker runs at once. Best set to the slots of the engine divided by the number of workers |
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | 1 to 64 | Plans one worker runs at once. Each plan reads the audio of one medium |
-| `WORKER_MAX_ATTEMPTS` | `6` | `worker` | 1 to 50 | Attempts of a job before it fails its request |
+| `WORKER_MAX_ATTEMPTS` | `10` | `worker` | 1 to 50 | Attempts of a job before it fails its request |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Whole number, at least 50 | Shortest wait between two looks at the queue |
 | `WORKER_POLL_MAX_MS` | `5000` | `worker` | Whole number, at least 100 | Longest wait between two looks at the queue when it is empty. The reservation of a job lasts ten times this value and at least five minutes |
 

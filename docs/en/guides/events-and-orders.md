@@ -208,7 +208,7 @@ An alert for operators: a background job of the service ended as failed. It is n
     "kind": "transcription_job_failed",
     "severity": "error",
     "details_version": 1,
-    "details": { "job_type": "TRANSCRIPTION_WINDOW", "request_uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "window": 3, "reason_code": "engine_unavailable", "attempts": 6 }
+    "details": { "job_type": "TRANSCRIPTION_WINDOW", "request_uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "window": 3, "reason_code": "engine_unavailable", "attempts": 10 }
   }
 }
 ```

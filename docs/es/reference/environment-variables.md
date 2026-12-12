@@ -95,7 +95,7 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 |---|---|---|---|---|
 | `WORKER_CONCURRENCY` | `8` | `worker` | De 1 a 256 | Ventanas que un worker ejecuta a la vez. Lo mejor es asignarle las ranuras del motor divididas entre el número de workers |
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | De 1 a 64 | Planes que un worker ejecuta a la vez. Cada plan lee el audio de un medio |
-| `WORKER_MAX_ATTEMPTS` | `6` | `worker` | De 1 a 50 | Intentos de un trabajo antes de que haga fallar su solicitud |
+| `WORKER_MAX_ATTEMPTS` | `10` | `worker` | De 1 a 50 | Intentos de un trabajo antes de que haga fallar su solicitud |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Número entero, como mínimo 50 | Espera mínima entre dos consultas a la cola |
 | `WORKER_POLL_MAX_MS` | `5000` | `worker` | Número entero, como mínimo 100 | Espera máxima entre dos consultas a la cola cuando está vacía. La reserva de un trabajo dura diez veces este valor y como mínimo cinco minutos |
 
