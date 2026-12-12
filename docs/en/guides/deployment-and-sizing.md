@@ -32,7 +32,7 @@ The conclusion of that measurement is that the speed of the service is the speed
 | `api` | 0.1 core and 192 Mi requested, limit 512 Mi |
 | `worker` | 0.1 core and 256 Mi requested, limit 768 Mi |
 | `subscriber`, `publisher` | 0.05 core and 128 Mi requested, limit 256 Mi each |
-| Engine | 4 cores and 12 Gi requested, limit 16 Gi |
+| Engine | 4 cores and 12 Gi requested, limit 4 cores and 16 Gi |
 
 ## Sizing the engine
 

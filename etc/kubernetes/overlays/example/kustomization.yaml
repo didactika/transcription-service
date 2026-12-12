@@ -11,7 +11,7 @@ configMapGenerator:
       - EVENTS_ENABLED=true
       - TRUST_PROXY=true
       - MEDIA_ALLOWED_HOSTS=media.example.org
-      - WORKER_CONCURRENCY=4
+      - WORKER_CONCURRENCY=1
   - name: transcription-service-engine-config
     behavior: merge
     literals:

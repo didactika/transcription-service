@@ -41,7 +41,7 @@ spec:
             capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: "4", memory: 12Gi }
-            limits: { memory: 16Gi }
+            limits: { cpu: "4", memory: 16Gi }
           volumeMounts:
             - { name: engine-token, mountPath: /run/secrets/transcription-service-engine, readOnly: true }
             - { name: models, mountPath: /models }

@@ -32,7 +32,7 @@ La conclusión de esa medición es que la velocidad del servicio es la velocidad
 | `api` | 0.1 núcleos y 192 Mi solicitados, límite de 512 Mi |
 | `worker` | 0.1 núcleos y 256 Mi solicitados, límite de 768 Mi |
 | `subscriber`, `publisher` | 0.05 núcleos y 128 Mi solicitados, límite de 256 Mi cada uno |
-| Motor | 4 núcleos y 12 Gi solicitados, límite de 16 Gi |
+| Motor | 4 núcleos y 12 Gi solicitados, límite de 4 núcleos y 16 Gi |
 
 ## Dimensionar el motor
 
