@@ -199,7 +199,9 @@ Every layer is optional and off by default; each one is turned on by itself.
 The sensitive field this service takes is `media.url` of `transcribe_media`: an address that grants access to a file. A requester seals it when it has the key of this service; with `EVENT_ENCRYPTION_CHECK=require` an order whose address comes in clear is rejected. The API is not affected: it is protected by HTTPS and its keys.
 
 `node dist/main.keys.js --event-keys --namespace <EVENT_NAMESPACE>` prints both private keys
-and the entries the other services add to their files. Keys are named by their fingerprint,
+and the entries the other services add to their files. The signing key may sign the events
+of its namespace; a service that sends orders to others lists every type with `--types`
+(for example `--types captioning.*,transcription.transcribe_media`). Keys are named by their fingerprint,
 so a key is rotated by listing the new one next to the old one and restarting. A rejected
 message is acknowledged and logged, never retried. On RabbitMQ, give every service its own
 user, with write permission on the exchange and read permission only on its own queues.
