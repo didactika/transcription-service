@@ -89,6 +89,7 @@ Los eventos nombran una solicitud solo por su `uuid` y su `reference`. La direcc
 | Las claves de servicio | Solo sus huellas, en `AUTH_KEYS_FILE`. Una clave se muestra una vez, cuando se crea |
 | El token compartido con el motor | `ENGINE_TOKEN_FILE` (un archivo, preferible) o `ENGINE_TOKEN`, de al menos 32 caracteres, el mismo en ambos lados |
 | Las direcciones de la base de datos y del bus de mensajes | `DATABASE_URL` y `RABBITMQ_URL`, desde un secreto de la plataforma |
+| Las claves privadas de los mensajes | `EVENT_SIGNING_KEY_FILE` y `EVENT_ENCRYPTION_KEY_FILE`, archivos procedentes de un secreto de la plataforma. Las claves públicas de `EVENT_TRUSTED_KEYS_FILE` y `EVENT_RECIPIENT_KEYS_FILE` no son secretas |
 
 El motor compara el token en tiempo constante, lo que significa que el tiempo que tarda la comparación no da ninguna pista sobre el valor correcto.
 
@@ -107,6 +108,78 @@ Las piezas del servicio necesitan muy pocos caminos entre ellas.
 El motor no tiene puerto público. En el archivo de Compose no publica ninguno; en los manifiestos de Kubernetes, una política de red deja que solo los pods de la API y de los workers lleguen a él, y otra no deja que nada llegue al worker, al `subscriber` ni al `publisher`.
 
 En los manifiestos de Kubernetes, la API acepta conexiones de los pods de su propio espacio de nombres y del espacio de nombres llamado `ingress`. Coloque delante un proxy inverso que termine TLS y active `TRUST_PROXY=true` para que el servicio lea la dirección del cliente de las cabeceras que añade el proxy.
+
+## Seguridad de los mensajes
+
+Las órdenes y los eventos viajan por el bus de mensajes. Quien pueda publicar en el exchange podría enviar una orden en nombre de otro sistema, y quien pueda leer el tráfico o una cola podría leer lo que lleva un mensaje. Cuatro capas se ocupan de ello. Todas son opcionales y están desactivadas por defecto, y cada una se activa por sí sola, de modo que pueden adoptarse sistema a sistema.
+
+| Capa | Protege frente a | Cómo se activa |
+|---|---|---|
+| TLS hacia el broker | Alguien en la red que lea o cambie los mensajes entre un proceso y el broker de mensajes | `RABBITMQ_URL=amqps://…`, y `NODE_EXTRA_CA_CERTS` cuando el certificado del broker procede de una autoridad de certificación privada |
+| Firmas | Un mensaje falsificado o modificado por alguien que puede publicar en el exchange o llegar al broker; un sistema que envía un tipo de mensaje que no le corresponde | `EVENT_SIGNING_KEY_FILE` en el emisor; `EVENT_SIGNATURE_CHECK` y `EVENT_TRUSTED_KEYS_FILE` en el receptor |
+| Campos sellados | Que cualquiera distinto del receptor lea un campo sensible: otros consumidores, los administradores del broker, sus registros y sus copias guardadas | `EVENT_RECIPIENT_KEYS_FILE` en el emisor; `EVENT_ENCRYPTION_KEY_FILE` en el receptor |
+| Campos rechazados en claro | Un emisor que olvidó sellar un campo que el receptor espera sellado | `EVENT_ENCRYPTION_CHECK=require` en el receptor |
+
+TLS protege los mensajes solo durante el trayecto. Las firmas y los campos sellados permanecen con el mensaje, también dentro del broker y de sus colas.
+
+### Firmas
+
+Una *firma* demuestra quién escribió un mensaje y que nadie lo ha cambiado. El servicio usa *Ed25519*: el emisor guarda una clave privada y entrega a cada receptor la clave pública correspondiente. La firma abarca el tipo del mensaje, que es su clave de enrutamiento, su identificador de mensaje y su cuerpo completo, escrito como JSON canónico (claves ordenadas, sin espacios). Cualquier cambio en el cuerpo la invalida, y un cuerpo firmado no puede reutilizarse con otro tipo.
+
+Cuando `EVENT_SIGNING_KEY_FILE` está definida, el servicio firma cada mensaje que escribe en su bandeja de salida, y el `publisher` envía la firma junto con él en dos cabeceras: `x-signature-key`, la huella de la clave, y `x-signature`. Cada clave de `EVENT_TRUSTED_KEYS_FILE` indica en `types` los tipos de mensaje que puede firmar, de modo que un sistema con una clave válida tampoco puede firmar los mensajes de otro.
+
+| `EVENT_SIGNATURE_CHECK` | Orden sin firmar | Orden firmada con una clave de confianza autorizada para su tipo | Clave desconocida, clave no autorizada para el tipo o firma que no se sostiene |
+|---|---|---|---|
+| `off` | Se acepta | Se acepta | Se acepta |
+| `verify` | Se acepta | Se acepta | Se rechaza |
+| `require` | Se rechaza | Se acepta | Se rechaza |
+
+`verify` está pensado para el periodo en que los solicitantes empiezan a firmar; cambie a `require` cuando todos lo hagan.
+
+### Campos sellados
+
+Algunos campos solo debe poder leerlos su receptor. En este servicio se trata de `media.url` de la orden `transcribe_media`: una dirección que da acceso a un archivo durante un tiempo, de modo que quien la lea puede descargar el medio. Un solicitante que tenga la clave pública de este servicio la sella; solo este servicio guarda la clave privada que la abre.
+
+Un campo sellado es un texto con la forma `sealed:v1:<fingerprint>:<data>`. El emisor acuerda una clave con el receptor mediante *X25519*, con un par de claves nuevo para cada valor, deriva de ella una clave de cifrado con *HKDF-SHA256* y cifra el valor con *AES-256-GCM*, que además detecta cualquier cambio. El tipo del mensaje y la ruta del campo quedan vinculados al resultado, de modo que un valor sellado no puede trasladarse a otro campo ni a otro mensaje. La huella identifica la clave que lo abre.
+
+El `subscriber` abre todos los campos sellados antes de procesar la orden; a partir de ahí la dirección se trata como cualquier otra: se comprueba frente a `MEDIA_ALLOWED_HOSTS` y se borra cuando termina la solicitud. Con `EVENT_ENCRYPTION_CHECK=require`, se rechaza una orden cuyo `media.url` llega en claro. La API no se ve afectada: sus peticiones viajan por HTTPS y las protegen sus credenciales.
+
+### Claves y rotación
+
+Cada clave se identifica por su *huella*: los primeros 16 bytes del SHA-256 de su clave pública en bruto, escritos como 32 caracteres hexadecimales. Un receptor busca la clave de un mensaje por esa huella, así que varias claves pueden ser válidas a la vez y una clave se rota sin detener el tráfico. Los archivos solo se leen cuando arranca un proceso: después de cambiar uno, reinicie los procesos que lo leen.
+
+| Clave | Cómo rotarla |
+|---|---|
+| La clave de firma de este servicio | Añada la nueva clave pública al `EVENT_TRUSTED_KEYS_FILE` de cada consumidor, junto a la anterior, y reinícielos. Después apunte `EVENT_SIGNING_KEY_FILE` a la nueva clave privada y reinicie `api`, `worker` y `subscriber`. Retire la clave pública anterior cuando la bandeja de salida ya no contenga ningún mensaje firmado con ella |
+| La clave de cifrado de este servicio | Añada la nueva clave privada a `EVENT_ENCRYPTION_KEY_FILE`, junto a la anterior, y reinicie los procesos. Después sustituya la clave pública de `transcription` en el `EVENT_RECIPIENT_KEYS_FILE` de cada solicitante y reinícielos. Retire la clave privada anterior cuando no quede en las colas ninguna orden sellada con ella |
+| La clave de un solicitante | El solicitante sigue la primera fila; este servicio incluye su nueva clave pública junto a la anterior en `EVENT_TRUSTED_KEYS_FILE` |
+
+[Eventos y órdenes](page:guides/events-and-orders) muestra cómo crear las claves y dónde va cada parte.
+
+### Un mensaje rechazado
+
+Un mensaje que no supera alguna de estas comprobaciones se confirma, se escribe en el registro del `subscriber` como advertencia con su tipo, su identificador y el motivo, y nunca se reintenta: volver a intentarlo no lo haría fiable. No pasa a la cola `.dead`, y el servicio no guarda ni publica nada por él, así que el solicitante de un `transcribe_media` rechazado no recibe ningún evento. [Resolución de problemas](page:guides/troubleshooting) enumera cada motivo y qué revisar.
+
+### Usuarios en RabbitMQ
+
+Dé a cada servicio su propio usuario en el broker de mensajes, nunca uno compartido, con permisos limitados a lo que usa:
+
+| Permiso | Qué necesita el servicio |
+|---|---|
+| Configurar (configure) | El exchange `EVENT_EXCHANGE` y sus propias colas, `ORDER_QUEUE` con `.retry` y `.dead`: el `publisher` y el `subscriber` los declaran al arrancar |
+| Escribir (write) | El exchange, para publicar sus eventos, y sus propias colas, para mover una orden a `.retry` o `.dead` |
+| Leer (read) | Sus propias colas, y el exchange, para vincularle la cola de órdenes |
+| Permisos de topic sobre el exchange | Publicar solo claves de enrutamiento de su espacio de nombres, `transcription.*`, y vincularse solo a ellas |
+
+Por ejemplo, con los nombres predeterminados:
+
+```bash
+rabbitmqctl add_user transcription '<password>'
+rabbitmqctl set_permissions -p <vhost> transcription '^(events|transcription\.orders.*)$' '^(events|transcription\.orders.*)$' '^(events|transcription\.orders.*)$'
+rabbitmqctl set_topic_permissions -p <vhost> transcription events '^transcription\.' '^transcription\.'
+```
+
+Un solicitante necesita, a su vez, permiso para publicar las claves de enrutamiento de las órdenes que envía, como `transcription.transcribe_media`. Los permisos del broker limitan quién puede publicar; las firmas demuestran quién lo hizo, incluso cuando un usuario tiene más derechos de los que debería.
 
 ## Endurecimiento de los contenedores
 

@@ -8,7 +8,7 @@ order: 30
 
 Each row is one decision: what was chosen, what else was considered and why. The identifiers are used in the other technical documents.
 
-DEC-1 to DEC-15 concern the service as a whole. DEC-16 to DEC-20 concern the models, and rest on the study presented in the Studies section of this documentation.
+DEC-1 to DEC-15 and DEC-21 concern the service as a whole. DEC-16 to DEC-20 concern the models, and rest on the study presented in the Studies section of this documentation.
 
 ## The service
 
@@ -29,6 +29,7 @@ DEC-1 to DEC-15 concern the service as a whole. DEC-16 to DEC-20 concern the mod
 | DEC-13 | Each requester sees only its own requests; `transcriptions:read_all` sees all | Everyone sees everything | Requests of others are not leaked, not even their existence |
 | DEC-14 | Contracts in `docs/api`, checked by the tests both ways | Contracts generated from decorators | The contract carries examples and prose, and the tests keep it honest |
 | DEC-15 | No screen prototypes | Draw them | The service has no user interface. Its interface is its contracts |
+| DEC-21 | Messages on the bus may be signed with Ed25519 and carry sensitive fields sealed for their receiver (X25519, HKDF-SHA256, AES-256-GCM), each part optional and off by default, with keys named by their fingerprint; a rejected message is acknowledged and logged, never retried | TLS alone; one shared secret (HMAC) for every service; encrypting whole messages | TLS protects only the way, not the broker and its queues. A shared secret would let any service sign as any other, while public keys limited by type do not. Sealing only the fields that grant access, such as `media.url`, keeps routing and logs readable. Fingerprints let a key be rotated by listing the new one next to the old one. Retrying a rejected message would not make it trustworthy |
 
 *Idempotent* means that doing the same thing twice has the same effect as doing it once.
 

@@ -80,6 +80,8 @@ Publique en el exchange con:
 
 `request.uuid` y `media.url` son obligatorios. Los campos son los de [Transcribir un medio](page:guides/transcribe-a-medium), con una diferencia: en una orden, `request.uuid` es obligatorio, porque es la única forma de reconocer los eventos que la responden.
 
+`media.url` también puede llegar sellado para el servicio, como `sealed:v1:…`, de modo que solo el servicio pueda leer la dirección. La sección sobre cómo firmar y comprobar los mensajes, más abajo, muestra cómo hacerlo.
+
 | Caso | Qué hace el servicio |
 |---|---|
 | La orden es válida | Guarda la solicitud y pone en cola su plan |
@@ -270,8 +272,120 @@ Un consumidor que guarda, para cada solicitud, el `fired_at` del evento más rec
 | Situación | Qué ocurre |
 |---|---|
 | El cuerpo no es válido | Se confirma la recepción de la orden y se registra. Nunca se reintenta |
+| Su firma o un campo sellado no supera las comprobaciones | Se confirma la recepción de la orden y se registra como rechazada, con el motivo. Nunca se reintenta y ningún evento la responde |
 | El procesamiento falla por un motivo pasajero, como que la base de datos esté caída | La orden pasa a la cola `<ORDER_QUEUE>.retry` y vuelve tras `ORDER_RETRY_DELAY_MS` (10 segundos por defecto) |
 | Ha fallado `ORDER_MAX_ATTEMPTS` veces (5 por defecto) | La orden pasa a la cola `<ORDER_QUEUE>.dead` y permanece allí hasta que la revise un operador |
+
+## Firmar y comprobar los mensajes
+
+Firmar los mensajes y sellar los campos sensibles es opcional y está desactivado por defecto. [Seguridad](page:concepts/security) explica de qué protege cada capa; esta sección muestra cómo activarlas.
+
+Cada servicio que participa tiene dos pares de claves:
+
+| Par de claves | La clave privada, que guarda el servicio | La clave pública, que se entrega a los demás |
+|---|---|---|
+| Firma, Ed25519 | `EVENT_SIGNING_KEY_FILE`: firma lo que publica el servicio | `EVENT_TRUSTED_KEYS_FILE` de los servicios que reciben sus mensajes |
+| Cifrado, X25519 | `EVENT_ENCRYPTION_KEY_FILE`: abre los campos sellados para el servicio | `EVENT_RECIPIENT_KEYS_FILE` de los servicios que sellan campos para él |
+
+### Paso a paso
+
+1. Cree las claves del servicio. El comando no escribe nada en ningún sitio; solo imprime. `--namespace` es el `EVENT_NAMESPACE` del servicio.
+
+   ```bash
+   docker run --rm ghcr.io/didactika/transcription-service:1.0.0 node dist/main.keys.js --event-keys --namespace transcription
+   ```
+
+   Fuera de la imagen, desde una copia compilada, ejecute `node dist/main.keys.js --event-keys --namespace transcription`. Imprime cuatro partes:
+
+   ```text
+   EVENT_SIGNING_KEY_FILE of transcription (keep it secret):
+   -----BEGIN PRIVATE KEY-----
+   MC4CAQAwBQYDK2VwBCIEI…
+   -----END PRIVATE KEY-----
+
+   Entry for the EVENT_TRUSTED_KEYS_FILE of the services that take its messages (fingerprint 3f9a6c1e…):
+   {
+     "name": "transcription",
+     "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA…\n-----END PUBLIC KEY-----\n",
+     "types": ["transcription.*"]
+   }
+
+   EVENT_ENCRYPTION_KEY_FILE of transcription (keep it secret):
+   -----BEGIN PRIVATE KEY-----
+   MC4CAQAwBQYDK2VuBCIEI…
+   -----END PRIVATE KEY-----
+
+   Entry for the EVENT_RECIPIENT_KEYS_FILE of the services that seal fields for it (fingerprint 7c21d0b4…):
+   {
+     "namespace": "transcription",
+     "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VuAyEA…\n-----END PUBLIC KEY-----\n"
+   }
+   ```
+
+2. Coloque cada parte en su sitio:
+
+   | Parte impresa | Dónde va |
+   |---|---|
+   | La clave privada de firma | Un archivo propio procedente de un secreto de la plataforma, como `/run/secrets/transcription-service/event-signing.pem`. `EVENT_SIGNING_KEY_FILE` apunta a él en `api`, `worker` y `subscriber` |
+   | La entrada para `EVENT_TRUSTED_KEYS_FILE` | La lista `keys` del archivo de claves de confianza de cada servicio que consume los eventos de este servicio |
+   | La clave privada de cifrado | Otro archivo procedente de un secreto, como `/run/secrets/transcription-service/event-encryption.pem`. `EVENT_ENCRYPTION_KEY_FILE` apunta a él |
+   | La entrada para `EVENT_RECIPIENT_KEYS_FILE` | El archivo de claves de destinatarios de cada solicitante que envía `transcribe_media`, para que selle `media.url` |
+
+3. Cada solicitante crea sus propias claves con su propio espacio de nombres y le entrega la entrada de su clave de firma. Añádala al `EVENT_TRUSTED_KEYS_FILE` de este servicio y cambie su `types`: la entrada impresa permite a la clave firmar los tipos de su propio espacio de nombres, lo que sirve para los eventos que publica el solicitante, pero las órdenes que envía aquí llevan el espacio de nombres de este servicio. Enumere las órdenes que puede enviar:
+
+   ```json
+   {
+     "keys": [
+       {
+         "name": "captioning",
+         "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAq3Vx…\n-----END PUBLIC KEY-----\n",
+         "types": ["transcription.transcribe_media", "transcription.cancel_transcription"]
+       },
+       {
+         "name": "archive",
+         "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA9kLm…\n-----END PUBLIC KEY-----\n",
+         "types": ["transcription.cancel_transcription"]
+       }
+     ]
+   }
+   ```
+
+   El archivo de claves de destinatarios de un solicitante contiene entonces la entrada de este servicio:
+
+   ```json
+   {
+     "keys": [
+       { "namespace": "transcription", "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VuAyEAf2Hc…\n-----END PUBLIC KEY-----\n" }
+     ]
+   }
+   ```
+
+4. Defina las variables y reinicie `api`, `worker` y `subscriber`. Empiece comprobando las firmas sin rechazar las órdenes sin firmar:
+
+   ```bash
+   EVENT_SIGNING_KEY_FILE=/run/secrets/transcription-service/event-signing.pem
+   EVENT_SIGNATURE_CHECK=verify
+   EVENT_TRUSTED_KEYS_FILE=/run/secrets/transcription-service/event-trusted-keys.json
+   EVENT_ENCRYPTION_KEY_FILE=/run/secrets/transcription-service/event-encryption.pem
+   EVENT_ENCRYPTION_CHECK=off
+   ```
+
+5. Lea el registro del `subscriber`: una orden rechazada se registra como `Rejected the message <type> <id>: <reason>`. Cuando todos los solicitantes firmen sus órdenes y sellen `media.url`, asigne `EVENT_SIGNATURE_CHECK=require` y `EVENT_ENCRYPTION_CHECK=require` y reinicie de nuevo.
+
+Los eventos del servicio llevan ahora las cabeceras `x-signature-key` y `x-signature`; la referencia [Eventos y órdenes](page:reference/events) las describe. Para cambiar una clave más adelante, siga la rotación que se explica en [Seguridad](page:concepts/security).
+
+### Firmar o sellar sin el código de este servicio
+
+Un solicitante escrito en otro lenguaje firma y sella del siguiente modo:
+
+| Paso | Cómo |
+|---|---|
+| Firma | Ed25519 sobre el JSON canónico, con las claves ordenadas en todos los niveles y sin espacios, de `{"message_id", "payload", "type"}`: la propiedad AMQP `message_id`, el cuerpo completo y la propiedad AMQP `type`. Envíela en base64url en `x-signature`, y la huella de la clave en `x-signature-key` |
+| Huella | Los primeros 16 bytes del SHA-256 de la clave pública en bruto, de 32 bytes, en hexadecimal en minúsculas |
+| Campo sellado | Un par de claves X25519 nuevo para cada valor; el secreto compartido con la clave pública del receptor; una clave de 32 bytes obtenida con HKDF-SHA256, con la nueva clave pública seguida de la del receptor como sal y `event-field-v1` como información; AES-256-GCM con un nonce de 12 bytes y, como datos asociados, el tipo del mensaje, un salto de línea y la ruta del campo (`transcription.transcribe_media` y `media.url`) |
+| Valor sellado | `sealed:v1:<huella de la clave del receptor>:` seguido, en base64url, de la nueva clave pública, el nonce, la etiqueta de 16 bytes y el texto cifrado, en ese orden |
+
+El propio servicio asigna a la propiedad AMQP `message_id` de cada mensaje su `uuid`; hacer lo mismo mantiene ambos valores alineados.
 
 ## Ajustes
 
@@ -288,7 +402,13 @@ Un consumidor que guarda, para cada solicitud, el `fired_at` del evento más rec
 | `ORDER_PREFETCH` | `16` | `subscriber` | Órdenes que se toman del bus a la vez |
 | `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | Intentos antes de que una orden pase a `.dead` |
 | `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Espera entre intentos |
+| `EVENT_SIGNING_KEY_FILE` | | `api`, `worker`, `subscriber` | Clave privada Ed25519 que firma lo que publica el servicio |
+| `EVENT_SIGNATURE_CHECK` | `off` | `api`, `worker`, `subscriber` | `off`, `verify` o `require`: cómo se comprueban las firmas de las órdenes |
+| `EVENT_TRUSTED_KEYS_FILE` | | `api`, `worker`, `subscriber` | Claves públicas de confianza y los tipos que puede firmar cada una |
+| `EVENT_RECIPIENT_KEYS_FILE` | | `api`, `worker`, `subscriber` | Claves públicas de los destinatarios para los que se sellan campos |
+| `EVENT_ENCRYPTION_KEY_FILE` | | `api`, `worker`, `subscriber` | Claves privadas X25519 que abren los campos sellados para el servicio |
+| `EVENT_ENCRYPTION_CHECK` | `off` | `api`, `worker`, `subscriber` | `require` rechaza una orden cuyo `media.url` llega en claro |
 
-Dé al servicio su propio usuario en el broker de mensajes, con permiso para publicar solo en su espacio de nombres y para leer solo sus propias colas, y use `amqps`.
+Dé al servicio su propio usuario en el broker de mensajes, con permiso para publicar solo en su espacio de nombres y para leer solo sus propias colas, y use `amqps`. [Seguridad](page:concepts/security) muestra los permisos.
 
 El contrato completo es el [documento AsyncAPI](asset:api/asyncapi.yaml). Todos los mensajes se describen también en la referencia [Eventos y órdenes](page:reference/events).

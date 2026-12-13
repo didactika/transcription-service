@@ -122,7 +122,8 @@ Todas las lee `worker`. Cada una es un número entero, como mínimo 1, salvo `RE
 | `EVENTS_ENABLED` | `true` | Todos | `true`, `false` | Escribe los eventos en la bandeja de salida. Asígnele `false` cuando nadie consuma eventos ni se ejecute ningún `publisher`, para que la bandeja de salida no crezca |
 | `EVENT_NAMESPACE` | `transcription` | Todos | Letras minúsculas, dígitos, puntos, guiones y guiones bajos | Prefijo de las claves de enrutamiento de las órdenes y los eventos |
 | `EVENT_MAX_BYTES` | `1048576` | Todos | Número entero, como mínimo 4096 | Tamaño máximo de un evento. Un resultado mayor se publica en partes ordenadas. Redúzcala si su broker de mensajes limita los mensajes por debajo de 1 MiB |
-| `RABBITMQ_URL` | Obligatoria | `publisher`, `subscriber` | Una dirección que empieza por `amqp://` o `amqps://` | El broker de mensajes |
+| `RABBITMQ_URL` | Obligatoria | `publisher`, `subscriber` | Una dirección que empieza por `amqp://` o `amqps://` | El broker de mensajes. Con `amqps://`, la conexión se cifra con TLS y se comprueba el certificado del broker; úsela en cualquier despliegue que no sea una máquina de pruebas |
+| `NODE_EXTRA_CA_CERTS` | Ninguno | `publisher`, `subscriber` | Ruta de un archivo PEM | Una variable del propio Node.js, que se lee al arrancar el proceso: autoridades de certificación adicionales en las que confiar. Defínala cuando el certificado del broker lo emita una autoridad de certificación privada, para que una conexión `amqps://` pueda comprobarlo |
 | `EVENT_EXCHANGE` | `events` | `publisher`, `subscriber` | Los mismos caracteres que `EVENT_NAMESPACE` | El topic exchange de las órdenes y los eventos |
 | `PUBLISH_INTERVAL_MS` | `2000` | `publisher` | Número entero, como mínimo 100 | Cada cuánto lee el `publisher` la bandeja de salida. Redúzcala para que los eventos lleguen antes |
 | `PUBLISH_BATCH_SIZE` | `100` | `publisher` | De 1 a 10000 | Eventos enviados en cada lectura de la bandeja de salida |
@@ -131,6 +132,21 @@ Todas las lee `worker`. Cada una es un número entero, como mínimo 1, salvo `RE
 | `ORDER_PREFETCH` | `16` | `subscriber` | De 1 a 1000 | Órdenes que se toman del broker de mensajes a la vez |
 | `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | De 1 a 100 | Intentos de una orden antes de que pase a la cola `.dead` |
 | `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Número entero, como mínimo 100 | Espera antes de volver a intentar una orden |
+
+### Seguridad de los mensajes
+
+Cada parte es opcional, está desactivada por defecto y se activa por sí sola. `api`, `worker` y `subscriber` firman lo que escriben en la bandeja de salida, y `subscriber` además comprueba las órdenes que recibe y abre sus campos sellados. El `publisher` solo envía mensajes que ya están firmados, por lo que no lee ninguna de estas variables. Cada archivo indicado se lee una vez, al arrancar el proceso: un archivo que falta o que contiene una clave de otro tipo detiene el proceso de inmediato. Véase [Seguridad](page:concepts/security) para saber de qué protege cada parte.
+
+| Variable | Valor predeterminado | La leen | Valores | Qué hace |
+|---|---|---|---|---|
+| `EVENT_SIGNING_KEY_FILE` | Ninguno | `api`, `worker`, `subscriber` | Ruta de un archivo con una clave privada Ed25519 en PEM | Firma cada mensaje que el servicio escribe en su bandeja de salida. La huella de la clave viaja en la cabecera `x-signature-key` y la firma en `x-signature`. Vacía, los mensajes se envían sin firmar. Entregue el mismo archivo a los tres procesos |
+| `EVENT_SIGNATURE_CHECK` | `off` | `api`, `worker`, `subscriber` | `off`, `verify`, `require` | Cómo se comprueba la firma de cada orden recibida. `off` no la mira. `verify` rechaza una orden firmada con una clave desconocida, con una clave que no puede firmar su tipo o con una firma que no se sostiene, y acepta las órdenes sin firmar. `require` rechaza además las órdenes sin firmar. Cualquier valor distinto de `off` necesita `EVENT_TRUSTED_KEYS_FILE` |
+| `EVENT_TRUSTED_KEYS_FILE` | Ninguno | `api`, `worker`, `subscriber` | Ruta de un archivo JSON `{"keys":[{"name","public_key","types"}]}` | Las claves públicas Ed25519 cuyas firmas acepta el servicio, cada una con un nombre para el registro y, en `types`, los tipos de mensaje que puede firmar: un tipo exacto como `transcription.transcribe_media`, o un prefijo terminado en `*` como `transcription.*`. Si `types` está vacío o no aparece, la clave puede firmar cualquier tipo |
+| `EVENT_RECIPIENT_KEYS_FILE` | Ninguno | `api`, `worker`, `subscriber` | Ruta de un archivo JSON `{"keys":[{"namespace","public_key"}]}` | La clave pública X25519 de cada destinatario, por su espacio de nombres. Un campo sensible que se envía a un destinatario de esta lista se sella para él; de lo contrario viaja en claro, protegido solo por TLS. Solo se usa la primera entrada de cada espacio de nombres. Los eventos de este servicio no llevan ningún campo sensible, así que en esta versión el archivo no cambia ninguno de ellos |
+| `EVENT_ENCRYPTION_KEY_FILE` | Ninguno | `api`, `worker`, `subscriber` | Ruta de un archivo con una o varias claves privadas X25519 en PEM | Las claves que abren los campos sellados para este servicio, como `media.url` de `transcribe_media`. Mientras se rota una clave, incluya la nueva junto a la anterior. Un campo sellado que ninguna de estas claves abre hace que se rechace la orden, diga lo que diga `EVENT_ENCRYPTION_CHECK` |
+| `EVENT_ENCRYPTION_CHECK` | `off` | `api`, `worker`, `subscriber` | `off`, `require` | `require` rechaza una orden en la que llegan en claro campos que el servicio espera sellados; en este servicio, `media.url` de `transcribe_media`. `off` los acepta en claro y sigue abriendo los que llegan sellados. `require` necesita `EVENT_ENCRYPTION_KEY_FILE` |
+
+`node dist/main.keys.js --event-keys --namespace transcription` crea las dos claves privadas e imprime las entradas que los demás servicios añaden a sus archivos. [Eventos y órdenes](page:guides/events-and-orders) muestra el procedimiento completo.
 
 ## Motor
 

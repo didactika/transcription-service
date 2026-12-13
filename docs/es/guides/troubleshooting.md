@@ -19,6 +19,8 @@ Busque el síntoma en las tablas y lea después la breve explicación que sigue 
 | El motor se detiene e indica que un modelo no puede identificar idiomas | `ENGINE_LANGUAGE_MODEL` nombra un modelo Parakeet, Canary o Rumble | Nombre un modelo Whisper o Cohere Transcribe, o déjela vacía |
 | El motor tarda minutos en quedar listo tras el primer arranque | Está descargando los pesos de sus modelos | Espere y lea su registro. La primera vez necesita acceso de salida a Hugging Face |
 | `/health/ready` responde `503` | La API no puede llegar a la base de datos | Revise `DATABASE_URL` y la base de datos |
+| Un proceso se detiene e indica `EVENT_SIGNATURE_CHECK needs EVENT_TRUSTED_KEYS_FILE` o `EVENT_ENCRYPTION_CHECK needs EVENT_ENCRYPTION_KEY_FILE` | Se activó una comprobación de los mensajes sin las claves que necesita | Defina el archivo, o vuelva a poner la comprobación en `off` |
+| Un proceso se detiene e indica que un archivo de claves `could not be read` | El archivo que indica una de las variables `EVENT_*_FILE` no existe, no es JSON válido o contiene una clave de otro tipo, como una clave X25519 en `EVENT_SIGNING_KEY_FILE` | Revise la ruta y el contenido. El mensaje nombra la variable y el archivo |
 
 ## Se rechazan las llamadas a la API
 
@@ -95,6 +97,23 @@ La dirección se comprueba dos veces: el plano de control lo hace cuando llega l
 | `transcription_completed` llega varias veces para una misma solicitud | El resultado no cabía en un evento y llegó en partes; o el bus entregó un mensaje dos veces | Una las partes por `part.index`; ignore un mensaje cuyo `uuid` ya haya procesado |
 | La huella no coincide | Los segmentos no se unieron en el orden de `part.index`, falta una parte o el JSON no se escribió en la forma canónica | Véase [Leer el resultado](page:guides/read-the-result#comprobar-la-huella) |
 | Los eventos parecen desordenados | No se acuerda ningún orden entre mensajes | Compare `fired_at` |
+| El `publisher` o el `subscriber` no logra conectarse y registra un error de certificado | `RABBITMQ_URL` usa `amqps://` y el certificado del broker procede de una autoridad de certificación en la que el proceso no confía, o nombra otro host | Asigne a `NODE_EXTRA_CA_CERTS` el archivo PEM de esa autoridad y use en `RABBITMQ_URL` el nombre de host que figura en el certificado |
+
+## Mensajes rechazados
+
+Una orden que no supera las comprobaciones de su firma o de sus campos sellados se confirma y nunca se reintenta, de modo que no llega a `.dead` y ningún evento la responde: el solicitante de un `transcribe_media` rechazado no recibe nada. El único rastro es una advertencia en el registro del `subscriber`, `Rejected the message <type> <id>: <reason>`. Busque el motivo en la tabla.
+
+| Motivo en el registro | Causa | Qué revisar |
+|---|---|---|
+| `it is not signed` | `EVENT_SIGNATURE_CHECK` es `require` y la orden llegó sin `x-signature-key` ni `x-signature` | Que el solicitante tenga definida `EVENT_SIGNING_KEY_FILE` y se haya reiniciado. Use `verify` hasta que todos los solicitantes firmen |
+| `it is signed by an unknown key (<fingerprint>)` | La huella no está entre las claves de `EVENT_TRUSTED_KEYS_FILE` | Que la clave pública del solicitante esté en el archivo y sea la clave con la que firma ahora, las dos durante una rotación, y que el `subscriber` se haya reiniciado después de cambiar el archivo |
+| `<name> may not sign <type>` | La clave es de confianza, pero su `types` no cubre el tipo de la orden | El `types` de su entrada: las órdenes a este servicio tienen tipos como `transcription.transcribe_media`, no el espacio de nombres del solicitante |
+| `its signature by <name> does not hold` | El cuerpo, el tipo o el identificador del mensaje cambiaron después de firmar, o la firma se calculó sobre otra cosa | Que nada cambie el mensaje entre la firma y el envío, y que la firma abarque el JSON canónico de `{"message_id", "payload", "type"}` con el `type` y el `message_id` de AMQP que realmente se envían |
+| `a sealed field could not be opened: sealed for a key this service does not hold (<fingerprint>)` | El campo se selló con una clave pública cuya clave privada no está en `EVENT_ENCRYPTION_KEY_FILE`, o esa variable está vacía | La entrada de `transcription` en el archivo de claves de destinatarios del solicitante. Tras una rotación, mantenga la clave privada anterior hasta que no quede ninguna orden sellada con ella |
+| `a sealed field could not be opened:` seguido de otro error | El valor sellado se cortó o se modificó, o se selló para otro tipo de mensaje u otro campo | Que el solicitante selle `media.url` para el tipo `transcription.transcribe_media` y la ruta `media.url`, y que nada reescriba el valor por el camino |
+| `fields expected sealed came in clear: media.url` | `EVENT_ENCRYPTION_CHECK` es `require` y la dirección llegó en claro | Que el solicitante tenga la entrada de `transcription` en su `EVENT_RECIPIENT_KEYS_FILE` y se haya reiniciado. Use `off` hasta que todos los solicitantes sellen |
+
+Si las órdenes de un solicitante parecen desaparecer, busque primero esta advertencia. [Seguridad](page:concepts/security) explica cada comprobación.
 
 ## Memoria y capacidad
 

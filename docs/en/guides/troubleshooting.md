@@ -19,6 +19,8 @@ Find the symptom in the tables, then read the short explanation below the table 
 | The engine stops and says a model cannot identify languages | `ENGINE_LANGUAGE_MODEL` names a Parakeet, Canary or Rumble model | Name a Whisper model or Cohere Transcribe, or leave it empty |
 | The engine does not become ready for minutes after the first start | It is downloading the weights of its models | Wait and read its log. It needs outbound access to Hugging Face the first time |
 | `/health/ready` answers `503` | The API cannot reach the database | Check `DATABASE_URL` and the database |
+| A process stops and says `EVENT_SIGNATURE_CHECK needs EVENT_TRUSTED_KEYS_FILE` or `EVENT_ENCRYPTION_CHECK needs EVENT_ENCRYPTION_KEY_FILE` | A check of the messages was turned on without the keys it needs | Set the file, or set the check back to `off` |
+| A process stops and says that a key file `could not be read` | The file named by one of the `EVENT_*_FILE` variables does not exist, is not valid JSON, or holds a key of another kind, such as an X25519 key in `EVENT_SIGNING_KEY_FILE` | Check the path and the content. The message names the variable and the file |
 
 ## Calls to the API are refused
 
@@ -95,6 +97,23 @@ The address is checked twice: by the control plane when the request arrives and 
 | `transcription_completed` arrives several times for one request | The result did not fit in one event and came in parts; or the bus delivered a message twice | Join the parts by `part.index`; ignore a message whose `uuid` you already processed |
 | The fingerprint does not match | The segments were not joined in the order of `part.index`, a part is missing, or the JSON was not written in the canonical form | See [Read the result](page:guides/read-the-result#check-the-fingerprint) |
 | Events seem out of order | No order between messages is agreed | Compare `fired_at` |
+| The publisher or the subscriber cannot connect and logs a certificate error | `RABBITMQ_URL` uses `amqps://` and the certificate of the broker comes from a certificate authority the process does not trust, or names another host | Set `NODE_EXTRA_CA_CERTS` to the PEM file of that authority, and use in `RABBITMQ_URL` the host name the certificate names |
+
+## Rejected messages
+
+An order refused by the checks of its signature or of its sealed fields is acknowledged and never retried, so it does not reach `.dead` and no event answers it: the requester of a rejected `transcribe_media` receives nothing. The only trace is a warning in the log of the subscriber, `Rejected the message <type> <id>: <reason>`. Find the reason in the table.
+
+| Reason in the log | Cause | What to check |
+|---|---|---|
+| `it is not signed` | `EVENT_SIGNATURE_CHECK` is `require` and the order came without `x-signature-key` and `x-signature` | That the requester has `EVENT_SIGNING_KEY_FILE` set and was restarted. Use `verify` until every requester signs |
+| `it is signed by an unknown key (<fingerprint>)` | The fingerprint is not among the keys of `EVENT_TRUSTED_KEYS_FILE` | That the public key of the requester is in the file and is the key it signs with now, both keys during a rotation, and that the subscriber was restarted after the file changed |
+| `<name> may not sign <type>` | The key is trusted, but its `types` do not cover the type of the order | The `types` of its entry: orders to this service have types such as `transcription.transcribe_media`, not the namespace of the requester |
+| `its signature by <name> does not hold` | The body, the type or the message id changed after signing, or the signature was computed over something else | That nothing changes the message between signing and sending, and that the signature covers the canonical JSON of `{"message_id", "payload", "type"}` with the AMQP `type` and `message_id` really sent |
+| `a sealed field could not be opened: sealed for a key this service does not hold (<fingerprint>)` | The field was sealed with a public key whose private key is not in `EVENT_ENCRYPTION_KEY_FILE`, or that variable is empty | The entry of `transcription` in the recipient keys file of the requester. After a rotation, keep the old private key listed until no order sealed with it remains |
+| `a sealed field could not be opened:` followed by another error | The sealed value was cut or changed, or it was sealed for another type of message or another field | That the requester seals `media.url` for the type `transcription.transcribe_media` and the path `media.url`, and that nothing rewrites the value on the way |
+| `fields expected sealed came in clear: media.url` | `EVENT_ENCRYPTION_CHECK` is `require` and the address came in clear | That the requester has the entry of `transcription` in its `EVENT_RECIPIENT_KEYS_FILE` and was restarted. Use `off` until every requester seals |
+
+If the orders of a requester seem to vanish, look for this warning first. [Security](page:concepts/security) explains each check.
 
 ## Memory and capacity
 

@@ -8,7 +8,7 @@ order: 30
 
 Cada fila es una decisión: qué se eligió, qué más se consideró y por qué. Los identificadores se usan en los demás documentos técnicos.
 
-DEC-1 a DEC-15 se refieren al servicio en su conjunto. DEC-16 a DEC-20 se refieren a los modelos y se apoyan en el estudio que se presenta en la sección de estudios de esta documentación.
+DEC-1 a DEC-15 y DEC-21 se refieren al servicio en su conjunto. DEC-16 a DEC-20 se refieren a los modelos y se apoyan en el estudio que se presenta en la sección de estudios de esta documentación.
 
 ## El servicio
 
@@ -29,6 +29,7 @@ DEC-1 a DEC-15 se refieren al servicio en su conjunto. DEC-16 a DEC-20 se refier
 | DEC-13 | Cada solicitante solo ve sus propias solicitudes; `transcriptions:read_all` las ve todas | Todos lo ven todo | No se filtran las solicitudes de otros, ni siquiera su existencia |
 | DEC-14 | Contratos en `docs/api`, que las pruebas comprueban en ambos sentidos | Contratos generados a partir de decoradores | El contrato lleva ejemplos y explicaciones, y las pruebas lo mantienen fiel |
 | DEC-15 | Sin prototipos de pantalla | Dibujarlos | El servicio no tiene interfaz de usuario. Su interfaz son sus contratos |
+| DEC-21 | Los mensajes del bus pueden firmarse con Ed25519 y llevar campos sensibles sellados para su receptor (X25519, HKDF-SHA256, AES-256-GCM), cada parte opcional y desactivada por defecto, con las claves identificadas por su huella; un mensaje rechazado se confirma y se registra, nunca se reintenta | Solo TLS; un único secreto compartido (HMAC) para todos los servicios; cifrar los mensajes completos | TLS protege solo el trayecto, no el broker ni sus colas. Un secreto compartido permitiría a cualquier servicio firmar como cualquier otro, mientras que las claves públicas limitadas por tipo no lo permiten. Sellar solo los campos que dan acceso, como `media.url`, mantiene legibles el enrutamiento y los registros. Las huellas permiten rotar una clave incluyendo la nueva junto a la anterior. Reintentar un mensaje rechazado no lo haría fiable |
 
 *Idempotente* significa que hacer lo mismo dos veces tiene el mismo efecto que hacerlo una vez.
 

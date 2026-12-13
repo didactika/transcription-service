@@ -89,6 +89,7 @@ Events name a request only by its `uuid` and its `reference`. The address never 
 | The service keys | Only their fingerprints, in `AUTH_KEYS_FILE`. A key is shown once, when it is created |
 | The token shared with the engine | `ENGINE_TOKEN_FILE` (a file, preferred) or `ENGINE_TOKEN`, at least 32 characters, the same on both sides |
 | The database and message bus addresses | `DATABASE_URL` and `RABBITMQ_URL`, from a secret of the platform |
+| The private keys of the messages | `EVENT_SIGNING_KEY_FILE` and `EVENT_ENCRYPTION_KEY_FILE`, files from a secret of the platform. The public keys in `EVENT_TRUSTED_KEYS_FILE` and `EVENT_RECIPIENT_KEYS_FILE` are not secret |
 
 The engine compares the token in constant time, which means the time the comparison takes gives no hint about the right value.
 
@@ -107,6 +108,78 @@ The pieces of the service need very few paths between them.
 The engine has no public port. In the Compose file it publishes none; in the Kubernetes manifests a network policy lets only the pods of the API and of the workers reach it, and another lets nothing reach the worker, the subscriber and the publisher.
 
 In the Kubernetes manifests the API accepts connections from the pods of its own namespace and from the namespace named `ingress`. Put a reverse proxy that ends TLS in front of it, and set `TRUST_PROXY=true` so that the service reads the address of the client from the headers the proxy adds.
+
+## Securing the messages
+
+Orders and events travel through the message bus. Whoever can publish on the exchange could send an order in the name of another system, and whoever can read the traffic or a queue could read what a message carries. Four layers deal with that. Every one is optional and off by default, and each one is turned on by itself, so they can be adopted one system at a time.
+
+| Layer | Protects against | How to turn it on |
+|---|---|---|
+| TLS to the broker | Someone on the network reading or changing messages between a process and the broker | `RABBITMQ_URL=amqps://…`, and `NODE_EXTRA_CA_CERTS` when the certificate of the broker comes from a private certificate authority |
+| Signatures | A message forged or changed by someone who can publish on the exchange or reach the broker; a system sending a type of message it should not send | `EVENT_SIGNING_KEY_FILE` in the sender; `EVENT_SIGNATURE_CHECK` and `EVENT_TRUSTED_KEYS_FILE` in the receiver |
+| Sealed fields | Anyone but the receiver reading a sensitive field: other consumers, the administrators of the broker, its logs and its stored copies | `EVENT_RECIPIENT_KEYS_FILE` in the sender; `EVENT_ENCRYPTION_KEY_FILE` in the receiver |
+| Fields refused in clear | A sender that forgot to seal a field the receiver expects sealed | `EVENT_ENCRYPTION_CHECK=require` in the receiver |
+
+TLS protects the messages only on the way. Signatures and sealed fields stay with the message, also inside the broker and its queues.
+
+### Signatures
+
+A *signature* proves who wrote a message and that nobody changed it. The service uses *Ed25519*: the sender keeps a private key and gives every receiver the matching public key. The signature covers the type of the message, which is its routing key, its message id and its whole body, written as canonical JSON (keys sorted, no spaces). Any change to the body makes it fail, and a signed body cannot be reused under another type.
+
+When `EVENT_SIGNING_KEY_FILE` is set, the service signs every message it writes to its outbox, and the publisher sends the signature with it in two headers: `x-signature-key`, the fingerprint of the key, and `x-signature`. Each key of `EVENT_TRUSTED_KEYS_FILE` lists in `types` the message types it may sign, so a system with a valid key still cannot sign the messages of another.
+
+| `EVENT_SIGNATURE_CHECK` | Unsigned order | Order signed by a trusted key allowed for its type | Unknown key, key not allowed for the type, or signature that does not hold |
+|---|---|---|---|
+| `off` | Taken | Taken | Taken |
+| `verify` | Taken | Taken | Rejected |
+| `require` | Rejected | Taken | Rejected |
+
+`verify` is meant for the time while the requesters start signing; switch to `require` once all of them do.
+
+### Sealed fields
+
+Some fields must be readable only by their receiver. In this service that is `media.url` of the order `transcribe_media`: an address that grants access to a file for a while, so whoever reads it can download the medium. A requester that has the public key of this service seals it; only this service holds the private key that opens it.
+
+A sealed field is a text of the form `sealed:v1:<fingerprint>:<data>`. The sender agrees a key with the receiver through *X25519*, with a new key pair for every value, derives an encryption key from it with *HKDF-SHA256* and encrypts the value with *AES-256-GCM*, which also detects any change. The type of the message and the path of the field are bound to the result, so a sealed value cannot be moved to another field or another message. The fingerprint names the key that opens it.
+
+The subscriber opens every sealed field before it processes the order; from then on the address is handled like any other: it is checked against `MEDIA_ALLOWED_HOSTS` and erased when the request ends. With `EVENT_ENCRYPTION_CHECK=require` an order whose `media.url` comes in clear is rejected. The API is not affected: its requests travel over HTTPS and are protected by its credentials.
+
+### Keys and rotation
+
+Every key is named by its *fingerprint*: the first 16 bytes of the SHA-256 of its raw public key, written as 32 hexadecimal characters. A receiver finds the key of a message by that fingerprint, so several keys can be valid at once and a key is rotated without stopping the traffic. The files are read only when a process starts: after changing one, restart the processes that read it.
+
+| Key | How to rotate it |
+|---|---|
+| The signing key of this service | Add the new public key to the `EVENT_TRUSTED_KEYS_FILE` of every consumer, next to the old one, and restart them. Then point `EVENT_SIGNING_KEY_FILE` at the new private key and restart `api`, `worker` and `subscriber`. Remove the old public key once the outbox holds no message signed with it |
+| The encryption key of this service | Add the new private key to `EVENT_ENCRYPTION_KEY_FILE`, next to the old one, and restart the processes. Then replace the public key of `transcription` in the `EVENT_RECIPIENT_KEYS_FILE` of every requester and restart them. Remove the old private key once no order sealed with it is left in the queues |
+| The key of a requester | The requester follows the first row; this service lists its new public key next to the old one in `EVENT_TRUSTED_KEYS_FILE` |
+
+[Events and orders](page:guides/events-and-orders) shows how to create the keys and where each part goes.
+
+### A rejected message
+
+A message refused by any of these checks is acknowledged, written to the log of the subscriber as a warning with its type, its id and the reason, and never retried: trying again would not make it trustworthy. It does not go to the `.dead` queue, and the service neither stores nor publishes anything for it, so the requester of a rejected `transcribe_media` receives no event. [Troubleshooting](page:guides/troubleshooting) lists every reason and what to check.
+
+### Users on RabbitMQ
+
+Give every service its own user on the broker, never a shared one, with permissions limited to what it uses:
+
+| Permission | What the service needs |
+|---|---|
+| Configure | The exchange `EVENT_EXCHANGE` and its own queues, `ORDER_QUEUE` with `.retry` and `.dead`: the publisher and the subscriber declare them when they start |
+| Write | The exchange, to publish its events, and its own queues, to move an order to `.retry` or `.dead` |
+| Read | Its own queues, and the exchange, to bind the order queue to it |
+| Topic permissions on the exchange | Publish only routing keys of its namespace, `transcription.*`, and bind only to them |
+
+For example, with the default names:
+
+```bash
+rabbitmqctl add_user transcription '<password>'
+rabbitmqctl set_permissions -p <vhost> transcription '^(events|transcription\.orders.*)$' '^(events|transcription\.orders.*)$' '^(events|transcription\.orders.*)$'
+rabbitmqctl set_topic_permissions -p <vhost> transcription events '^transcription\.' '^transcription\.'
+```
+
+A requester needs, in turn, the right to publish the routing keys of the orders it sends, such as `transcription.transcribe_media`. Permissions on the broker limit who may publish; signatures prove who did, even when a user has more rights than it should.
 
 ## Hardening of the containers
 

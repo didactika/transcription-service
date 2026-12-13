@@ -20,6 +20,7 @@ El servicio acepta dos órdenes y publica seis eventos en un topic exchange de R
 | Tamaño | Ningún mensaje supera `EVENT_MAX_BYTES`, 1048576 bytes por defecto |
 | Orden | No se acuerda ningún orden entre mensajes. Los consumidores comparan `fired_at` |
 | Identificadores | Nunca viaja ningún identificador de la base de datos |
+| Firma | Opcional, en las cabeceras `x-signature-key` y `x-signature` |
 
 ## Resumen de los mensajes
 
@@ -41,6 +42,24 @@ El servicio acepta dos órdenes y publica seis eventos en un topic exchange de R
 | `uuid` | uuid | Identificador de este mensaje |
 | `fired_at` | Hora, ISO 8601 UTC con milisegundos | Cuándo ocurrió |
 
+## Cabeceras opcionales
+
+Todo mensaje, orden o evento, puede llevar dos cabeceras AMQP con su firma. Solo están presentes cuando el emisor firma sus mensajes: este servicio lo hace cuando `EVENT_SIGNING_KEY_FILE` está definida.
+
+| Cabecera | Tipo | Significado |
+|---|---|---|
+| `x-signature-key` | 32 caracteres hexadecimales | Huella de la clave de firma: los primeros 16 bytes del SHA-256 de su clave pública en bruto |
+| `x-signature` | Texto en base64url | Firma Ed25519 sobre el JSON canónico (claves ordenadas, sin espacios) de `{"message_id", "payload", "type"}`: el `message_id` de AMQP, el cuerpo completo y el `type` de AMQP |
+
+```json
+{
+  "x-signature-key": "a8d36fd8040a341c152ad0cc1e4657c0",
+  "x-signature": "Wm9tZS1leGFtcGxlLXNpZ25hdHVyZS1vZi02NC1ieXRlcy1pbi1iYXNlNjR1cmwtZm9ybWF0LWZvci1kb2NzLW9ubHk"
+}
+```
+
+El servicio comprueba las cabeceras de las órdenes que recibe según indique `EVENT_SIGNATURE_CHECK`; quien consume sus eventos las comprueba con su clave pública. Un campo también puede llegar sellado para su receptor, como `sealed:v1:<fingerprint>:<data>`. El único campo de este tipo es `media.url` de `transcribe_media`; los eventos del servicio no llevan ninguno. [Seguridad](page:concepts/security) explica ambas cosas.
+
 ## Órdenes
 
 ### `transcribe_media`
@@ -52,7 +71,7 @@ Guarda la solicitud y pone en cola su plan.
 | `request.uuid` | Sí | uuid | Lo elige el solicitante. Permite reconocer la respuesta y hace que una orden repetida no cree trabajo nuevo |
 | `request.reference` | No | Texto, como máximo 200 caracteres | Texto opaco del solicitante, que se devuelve sin cambios. Sin secretos ni datos personales |
 | `request.priority` | No | `high`, `normal`, `low` | Ordena la cola. Valor predeterminado: `normal` |
-| `media.url` | Sí | Dirección HTTPS | Dónde está el medio. Solo se leen hosts de `MEDIA_ALLOWED_HOSTS` |
+| `media.url` | Sí | Dirección HTTPS, o esa dirección sellada (`sealed:v1:…`) | Dónde está el medio. Solo se leen hosts de `MEDIA_ALLOWED_HOSTS`. Una dirección sellada se abre con `EVENT_ENCRYPTION_KEY_FILE`; con `EVENT_ENCRYPTION_CHECK=require` debe llegar sellada |
 | `media.content_type` | No | Texto | Tipo de medio, cuando se conoce |
 | `media.duration_seconds` | No | Número | Una indicación; el servicio mide el medio |
 | `options.languages` | No | Lista de códigos de idioma | Vacía: detecta entre todos. Uno: se toma tal cual. Varios: la detección elige entre ellos |
@@ -86,6 +105,7 @@ Con dos idiomas esperados:
 | Un `request.uuid` repetido | No se crea trabajo nuevo |
 | Una dirección que no está permitido leer | La solicitud falla de inmediato con `transcription_failed` |
 | Un cuerpo que no sigue el esquema | Se confirma la recepción y se registra; nunca se reintenta |
+| Una firma o una dirección sellada que no supera las comprobaciones | Se confirma la recepción y se registra como rechazada; nunca se reintenta y ningún evento la responde |
 
 ### `cancel_transcription`
 

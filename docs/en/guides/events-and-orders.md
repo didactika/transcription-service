@@ -80,6 +80,8 @@ Publish to the exchange with:
 
 `request.uuid` and `media.url` are required. The fields are those of [Transcribe a medium](page:guides/transcribe-a-medium), with one difference: in an order `request.uuid` is required, because it is the only way to recognise the events that answer it.
 
+`media.url` may also come sealed for the service, as `sealed:v1:…`, so that only the service can read the address. The section on signing and checking the messages, below, shows how.
+
 | Case | What the service does |
 |---|---|
 | The order is valid | Stores the request and queues its plan |
@@ -270,8 +272,120 @@ A consumer that keeps, for each request, the `fired_at` of the newest event it a
 | Situation | What happens |
 |---|---|
 | The body is not valid | The order is acknowledged and logged. It is never retried |
+| Its signature or a sealed field does not pass the checks | The order is acknowledged and logged as rejected, with the reason. It is never retried, and no event answers it |
 | Processing fails for a passing reason, such as the database being down | The order goes to the queue `<ORDER_QUEUE>.retry` and comes back after `ORDER_RETRY_DELAY_MS` (10 seconds by default) |
 | It has failed `ORDER_MAX_ATTEMPTS` times (5 by default) | The order goes to the queue `<ORDER_QUEUE>.dead` and stays there for an operator to look at |
+
+## Sign and check the messages
+
+Signing the messages and sealing sensitive fields are optional and off by default. [Security](page:concepts/security) explains what each layer protects against; this section shows how to turn them on.
+
+Every service that takes part has two key pairs:
+
+| Key pair | The private key, kept by the service | The public key, given to the others |
+|---|---|---|
+| Signing, Ed25519 | `EVENT_SIGNING_KEY_FILE`: signs what the service publishes | `EVENT_TRUSTED_KEYS_FILE` of the services that take its messages |
+| Encryption, X25519 | `EVENT_ENCRYPTION_KEY_FILE`: opens the fields sealed for the service | `EVENT_RECIPIENT_KEYS_FILE` of the services that seal fields for it |
+
+### Step by step
+
+1. Create the keys of the service. The command writes nothing anywhere; it only prints. `--namespace` is the `EVENT_NAMESPACE` of the service.
+
+   ```bash
+   docker run --rm ghcr.io/didactika/transcription-service:1.0.0 node dist/main.keys.js --event-keys --namespace transcription
+   ```
+
+   Outside the image, from a built copy, run `node dist/main.keys.js --event-keys --namespace transcription`. It prints four parts:
+
+   ```text
+   EVENT_SIGNING_KEY_FILE of transcription (keep it secret):
+   -----BEGIN PRIVATE KEY-----
+   MC4CAQAwBQYDK2VwBCIEI…
+   -----END PRIVATE KEY-----
+
+   Entry for the EVENT_TRUSTED_KEYS_FILE of the services that take its messages (fingerprint 3f9a6c1e…):
+   {
+     "name": "transcription",
+     "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA…\n-----END PUBLIC KEY-----\n",
+     "types": ["transcription.*"]
+   }
+
+   EVENT_ENCRYPTION_KEY_FILE of transcription (keep it secret):
+   -----BEGIN PRIVATE KEY-----
+   MC4CAQAwBQYDK2VuBCIEI…
+   -----END PRIVATE KEY-----
+
+   Entry for the EVENT_RECIPIENT_KEYS_FILE of the services that seal fields for it (fingerprint 7c21d0b4…):
+   {
+     "namespace": "transcription",
+     "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VuAyEA…\n-----END PUBLIC KEY-----\n"
+   }
+   ```
+
+2. Put each part in its place:
+
+   | Printed part | Where it goes |
+   |---|---|
+   | The signing private key | A file of its own from a secret of the platform, such as `/run/secrets/transcription-service/event-signing.pem`. `EVENT_SIGNING_KEY_FILE` points at it in `api`, `worker` and `subscriber` |
+   | The entry for `EVENT_TRUSTED_KEYS_FILE` | The `keys` list of the trusted keys file of every service that consumes the events of this service |
+   | The encryption private key | Another file from a secret, such as `/run/secrets/transcription-service/event-encryption.pem`. `EVENT_ENCRYPTION_KEY_FILE` points at it |
+   | The entry for `EVENT_RECIPIENT_KEYS_FILE` | The recipient keys file of every requester that sends `transcribe_media`, so that it seals `media.url` |
+
+3. Each requester creates its own keys with its own namespace and gives you the entry of its signing key. Add it to `EVENT_TRUSTED_KEYS_FILE` of this service, and change its `types`: the printed entry lets the key sign the types of its own namespace, which fits the events the requester publishes, but the orders it sends here carry the namespace of this service. List the orders it may send:
+
+   ```json
+   {
+     "keys": [
+       {
+         "name": "captioning",
+         "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAq3Vx…\n-----END PUBLIC KEY-----\n",
+         "types": ["transcription.transcribe_media", "transcription.cancel_transcription"]
+       },
+       {
+         "name": "archive",
+         "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA9kLm…\n-----END PUBLIC KEY-----\n",
+         "types": ["transcription.cancel_transcription"]
+       }
+     ]
+   }
+   ```
+
+   The recipient keys file of a requester then holds the entry of this service:
+
+   ```json
+   {
+     "keys": [
+       { "namespace": "transcription", "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VuAyEAf2Hc…\n-----END PUBLIC KEY-----\n" }
+     ]
+   }
+   ```
+
+4. Set the variables and restart `api`, `worker` and `subscriber`. Start by checking without refusing unsigned orders:
+
+   ```bash
+   EVENT_SIGNING_KEY_FILE=/run/secrets/transcription-service/event-signing.pem
+   EVENT_SIGNATURE_CHECK=verify
+   EVENT_TRUSTED_KEYS_FILE=/run/secrets/transcription-service/event-trusted-keys.json
+   EVENT_ENCRYPTION_KEY_FILE=/run/secrets/transcription-service/event-encryption.pem
+   EVENT_ENCRYPTION_CHECK=off
+   ```
+
+5. Read the log of the subscriber: a refused order is logged as `Rejected the message <type> <id>: <reason>`. Once every requester signs its orders and seals `media.url`, set `EVENT_SIGNATURE_CHECK=require` and `EVENT_ENCRYPTION_CHECK=require` and restart again.
+
+The events of the service now carry the headers `x-signature-key` and `x-signature`; the [Events reference](page:reference/events) describes them. To change a key later, follow the rotation in [Security](page:concepts/security).
+
+### Signing or sealing without this service's code
+
+A requester written in another language signs and seals as follows:
+
+| Step | How |
+|---|---|
+| Signature | Ed25519 over the canonical JSON, keys sorted at every level and no spaces, of `{"message_id", "payload", "type"}`: the AMQP property `message_id`, the whole body and the AMQP property `type`. Send it in base64url in `x-signature`, and the fingerprint of the key in `x-signature-key` |
+| Fingerprint | The first 16 bytes of the SHA-256 of the raw 32-byte public key, in lower-case hexadecimal |
+| Sealed field | A new X25519 key pair for every value; the shared secret with the public key of the receiver; a 32-byte key from HKDF-SHA256 with the new public key followed by the receiver's as salt and `event-field-v1` as info; AES-256-GCM with a 12-byte nonce and, as associated data, the type of the message, a line break and the path of the field (`transcription.transcribe_media` and `media.url`) |
+| Sealed value | `sealed:v1:<fingerprint of the receiver's key>:` followed, in base64url, by the new public key, the nonce, the 16-byte tag and the encrypted text, in that order |
+
+The service itself sets the AMQP `message_id` of every message to its `uuid`; doing the same keeps both in step.
 
 ## Settings
 
@@ -288,7 +402,13 @@ A consumer that keeps, for each request, the `fired_at` of the newest event it a
 | `ORDER_PREFETCH` | `16` | `subscriber` | Orders taken from the bus at once |
 | `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | Attempts before an order goes to `.dead` |
 | `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Wait between attempts |
+| `EVENT_SIGNING_KEY_FILE` | | `api`, `worker`, `subscriber` | Ed25519 private key that signs what the service publishes |
+| `EVENT_SIGNATURE_CHECK` | `off` | `api`, `worker`, `subscriber` | `off`, `verify` or `require`: how the signatures of orders are checked |
+| `EVENT_TRUSTED_KEYS_FILE` | | `api`, `worker`, `subscriber` | Trusted public keys and the types each may sign |
+| `EVENT_RECIPIENT_KEYS_FILE` | | `api`, `worker`, `subscriber` | Public keys of the receivers that fields are sealed for |
+| `EVENT_ENCRYPTION_KEY_FILE` | | `api`, `worker`, `subscriber` | X25519 private keys that open the fields sealed for the service |
+| `EVENT_ENCRYPTION_CHECK` | `off` | `api`, `worker`, `subscriber` | `require` rejects an order whose `media.url` comes in clear |
 
-Give the service its own user on the broker, allowed to publish only in its namespace and to read only its own queues, and use `amqps`.
+Give the service its own user on the broker, allowed to publish only in its namespace and to read only its own queues, and use `amqps`. [Security](page:concepts/security) shows the permissions.
 
 The full contract is the [AsyncAPI document](asset:api/asyncapi.yaml). Every message is also described in the [Events reference](page:reference/events).

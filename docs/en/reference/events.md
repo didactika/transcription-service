@@ -20,6 +20,7 @@ The service takes two orders and publishes six events on a topic exchange of Rab
 | Size | No message is larger than `EVENT_MAX_BYTES`, 1048576 bytes by default |
 | Order | No order between messages is agreed. Consumers compare `fired_at` |
 | Identifiers | No identifier of the database ever travels |
+| Signature | Optional, in the headers `x-signature-key` and `x-signature` |
 
 ## Messages at a glance
 
@@ -41,6 +42,24 @@ The service takes two orders and publishes six events on a topic exchange of Rab
 | `uuid` | uuid | Identifier of this message |
 | `fired_at` | Time, ISO 8601 UTC with milliseconds | When it happened |
 
+## Optional headers
+
+Every message, order or event, may carry two AMQP headers with its signature. They are present only when the sender signs its messages: this service does when `EVENT_SIGNING_KEY_FILE` is set.
+
+| Header | Type | Meaning |
+|---|---|---|
+| `x-signature-key` | 32 hexadecimal characters | Fingerprint of the signing key: the first 16 bytes of the SHA-256 of its raw public key |
+| `x-signature` | Text in base64url | Ed25519 signature over the canonical JSON (keys sorted, no spaces) of `{"message_id", "payload", "type"}`: the AMQP `message_id`, the whole body and the AMQP `type` |
+
+```json
+{
+  "x-signature-key": "a8d36fd8040a341c152ad0cc1e4657c0",
+  "x-signature": "Wm9tZS1leGFtcGxlLXNpZ25hdHVyZS1vZi02NC1ieXRlcy1pbi1iYXNlNjR1cmwtZm9ybWF0LWZvci1kb2NzLW9ubHk"
+}
+```
+
+The service checks the headers of the orders it takes as `EVENT_SIGNATURE_CHECK` says; whoever consumes its events checks them with its public key. A field may also come sealed for its receiver, as `sealed:v1:<fingerprint>:<data>`. The only such field is `media.url` of `transcribe_media`; the events of the service carry none. [Security](page:concepts/security) explains both.
+
 ## Orders
 
 ### `transcribe_media`
@@ -52,7 +71,7 @@ Stores the request and queues its plan.
 | `request.uuid` | Yes | uuid | Chosen by the requester. It recognises the answer and makes a repeated order create no new work |
 | `request.reference` | No | Text, at most 200 characters | Opaque text of the requester, given back unchanged. No secrets or personal data |
 | `request.priority` | No | `high`, `normal`, `low` | Orders the queue. Default `normal` |
-| `media.url` | Yes | HTTPS address | Where the medium is. Only hosts of `MEDIA_ALLOWED_HOSTS` are read |
+| `media.url` | Yes | HTTPS address, or that address sealed (`sealed:v1:…`) | Where the medium is. Only hosts of `MEDIA_ALLOWED_HOSTS` are read. A sealed address is opened with `EVENT_ENCRYPTION_KEY_FILE`; with `EVENT_ENCRYPTION_CHECK=require` it must come sealed |
 | `media.content_type` | No | Text | Media type, when known |
 | `media.duration_seconds` | No | Number | A hint; the service measures the medium |
 | `options.languages` | No | List of language codes | Empty: detect among all. One: taken as given. Several: detection chooses among them |
@@ -86,6 +105,7 @@ With two languages expected:
 | A repeated `request.uuid` | No new work |
 | An address that may not be read | The request fails at once with `transcription_failed` |
 | A body that does not follow the schema | Acknowledged and logged, never retried |
+| A signature or a sealed address that does not pass the checks | Acknowledged and logged as rejected, never retried; no event answers it |
 
 ### `cancel_transcription`
 
