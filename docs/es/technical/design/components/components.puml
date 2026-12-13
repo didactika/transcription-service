@@ -1,0 +1,35 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam componentStyle rectangle
+
+package "Control plane (one image)" {
+  [api] as api
+  [subscriber] as subscriber
+  [worker] as worker
+  [publisher] as publisher
+  [keys] as keys
+}
+package "Speech engine (own image)" {
+  [engine/v1 server] as server
+  [media, vad, regions] as media
+  [catalogue, models] as models
+  [capacity, admission, cache] as capacity
+}
+database "PostgreSQL" as db
+queue "RabbitMQ" as bus
+cloud "Media host" as host
+
+api --> db
+subscriber --> db
+worker --> db
+publisher --> db
+subscriber <-- bus : orders
+publisher --> bus : events
+worker --> server : engine/v1, token
+api --> server : capacity
+server --> media
+server --> models
+server --> capacity
+media --> host : audio only
+@enduml

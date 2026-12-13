@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Operator" as O
+participant "OperationsController" as C
+participant "OperationsService" as S
+participant "ServiceWorker" as W
+participant "RetentionRunner" as RR
+database "PostgreSQL" as D
+
+O -> C : GET /health/ready
+C -> S : databaseReady()
+C --> O : 200 or 503
+O -> C : GET /v1/operations/queue, /metrics
+C -> S : queue(), metrics() or prometheus()
+S -> D : jobs by type and status, last hour
+C --> O : JSON or Prometheus text
+W -> D : queue RETENTION_CLEANUP for each target
+W -> RR : run(target)
+RR -> D : delete past retention, in batches of 5000
+
+@enduml

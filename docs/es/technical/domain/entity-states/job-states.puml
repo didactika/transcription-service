@@ -1,0 +1,22 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+[*] --> PENDING : queued with a priority
+PENDING --> PROCESSING : a worker claims it and holds a lease
+RETRYING --> PROCESSING : available again
+PROCESSING --> COMPLETED : done
+PROCESSING --> RETRYING : retry later, one attempt spent
+PROCESSING --> PENDING : the engine is full, no attempt spent
+PROCESSING --> PROCESSING : the lease expired, another worker takes it
+PROCESSING --> FAILED : attempts run out, or a failure that cannot pass
+PROCESSING --> SKIPPED : the request was canceled or closed
+PROCESSING --> MISSING_INFORMATION : the request is gone
+PENDING --> CANCELED : superseded
+COMPLETED --> [*]
+FAILED --> [*]
+SKIPPED --> [*]
+CANCELED --> [*]
+MISSING_INFORMATION --> [*]
+@enduml

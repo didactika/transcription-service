@@ -326,8 +326,8 @@ and Spanish, from `docs/en` and `docs/es`:
   environment variable.
 - [Studies](docs/en/studies/overview.md): every speech model, batching and language
   identification measurement behind the defaults.
-- [Technical documentation](docs/en/technical/README.md): requirements, architecture,
-  data, decisions and traceability.
+- [Technical documentation](docs/en/technical/README.md): the RUP model of the service
+  (domain, requirements, analysis, design and implementation), one card per use case.
 - [OpenAPI](docs/api/openapi.yaml) and [AsyncAPI](docs/api/asyncapi.yaml): the contracts,
   with examples; the tests check the service against both.
 - [Changelog](CHANGELOG.md).

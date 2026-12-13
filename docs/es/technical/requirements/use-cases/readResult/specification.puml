@@ -1,0 +1,26 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "readResult" as readResult {
+  state " " as Start
+  state " " as Given
+  state " " as NotReady
+  state " " as Expired
+
+  [*] --> Start
+  Start --> NotReady : System answers 409 while the request is not completed
+  Start --> Expired : System answers 410 past the retention of the result
+  Start --> Given : Requester asks for JSON, WebVTT, SubRip or text
+  Given --> [*]
+  NotReady --> [*]
+  Expired --> [*]
+
+  note on link
+    Requester: GET /v1/transcriptions/{uuid}/result
+    System: the format asked for
+  end note
+}
+
+@enduml

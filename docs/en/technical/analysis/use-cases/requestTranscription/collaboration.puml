@@ -1,0 +1,22 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+top to bottom direction
+
+class "Requester" as user <<actor>>
+class "Transcriptions API" as api <<boundary>>
+class "Request intake" as intake <<control>>
+class "Address check" as address <<control>>
+class "Request ledger" as ledger <<control>>
+class "Request" as request <<entity>>
+class "Job" as job <<entity>>
+
+user --> api : 1: asks with address and options
+api --> intake : 2: submit(requester, body)
+intake --> address : 3: may this address be read?
+intake --> request : 4: stores it, or finds the same uuid
+intake --> job : 5: queues TRANSCRIPTION_PLAN
+intake --> ledger : 6: a refused address fails the order
+
+@enduml

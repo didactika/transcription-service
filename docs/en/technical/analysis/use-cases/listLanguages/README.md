@@ -1,0 +1,33 @@
+---
+id: UC-007
+name: listLanguages
+title: List the languages
+status: draft
+origin: code
+sourceOfTruth: code
+---
+
+# UC-007 List the languages — analysis realization
+
+| Overview | Requirements | Analysis | Design | Implementation | Tests |
+| --- | --- | --- | --- | --- | --- |
+| [Use cases](../../../requirements/use-case-overview.svg) | [Requirements](../../../requirements/use-cases/listLanguages/README.md) | **Analysis** | [Design](../../../design/use-cases/listLanguages/README.md) | [Implementation](../../../implementation/use-cases/listLanguages/README.md) | [Tests](../../../implementation/use-cases/listLanguages/README.md#tests) |
+
+Requirements: [README](../../../requirements/use-cases/listLanguages/README.md)
+
+## Participating classes
+
+| Class | Stereotype | Responsibility |
+| --- | --- | --- |
+| Languages API | boundary | Answers the list. |
+| Engine client | control | Calls the engine. |
+| Speech engine | boundary | Knows its models. |
+| Model | entity | A model of the catalogue and its languages. |
+
+## Collaboration
+
+![Collaboration](./collaboration.svg)
+
+## Notes
+
+The list is read from the engine on every call, so it always matches the models the engine runs.

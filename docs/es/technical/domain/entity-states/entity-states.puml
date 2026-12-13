@@ -1,0 +1,22 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+[*] --> queued : accepted
+queued --> planning : a worker takes the plan
+planning --> transcribing : windows queued
+planning --> failed : medium unreadable,\nno language with a model
+transcribing --> assembling : last window done,\nor no speech
+transcribing --> failed : attempts run out
+assembling --> completed : transcription_completed
+queued --> canceled
+planning --> canceled
+transcribing --> canceled
+assembling --> canceled
+completed --> canceled : result erased
+failed --> canceled
+completed --> [*]
+failed --> [*]
+canceled --> [*]
+@enduml

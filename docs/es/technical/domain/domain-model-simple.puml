@@ -1,0 +1,39 @@
+@startuml
+!theme plain
+hide empty members
+hide circle
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 70
+top to bottom direction
+
+package "Level 1 - Core" <<level1>> {
+  class Request
+}
+package "Level 2 - Structural" <<level2>> {
+  class Medium
+  class Window
+  class Transcript
+}
+package "Level 3 - Detail" <<level3>> {
+  class Region
+  class Segment
+  class Job
+}
+package "Level 4 - Support" <<level4>> {
+  class Model
+  class Credential
+  class Message
+}
+
+Credential -down- Request
+Request -down- Medium
+Request *-down- Window
+Request *-down- Transcript
+Request o-down- Job
+Medium o-down- Region
+Window o-down- Region
+Transcript *-down- Segment
+Region -down- Model
+Request .down. Message
+@enduml

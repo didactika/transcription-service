@@ -1,0 +1,16 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Operator" as O
+participant "main.keys" as K
+participant "service-key.format" as F
+
+O -> K : --id ingest --scopes transcriptions:read,transcriptions:write
+K -> F : new secret and its Argon2id hash
+K --> O : the key to give the client, the entry for AUTH_KEYS_FILE
+O -> K : --event-keys --namespace transcription
+K --> O : signing key, encryption key, the entries of the trusted\nand recipient key files of the other services
+
+@enduml

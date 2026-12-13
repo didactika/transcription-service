@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+top to bottom direction
+
+class "Worker" as worker <<boundary>>
+class "Plan runner" as plan <<control>>
+class "Window planner" as planner <<control>>
+class "Window runner" as window <<control>>
+class "Assembly runner" as assembly <<control>>
+class "Segment builder" as builder <<control>>
+class "Speech engine" as engine <<boundary>>
+class "Request" as request <<entity>>
+class "Window" as win <<entity>>
+class "Transcript" as transcript <<entity>>
+
+worker --> plan : 1: TRANSCRIPTION_PLAN
+plan --> engine : 2: prepare the medium, regions and languages
+plan --> planner : 3: cut into windows
+plan --> win : 4: one window per job
+worker --> window : 5: TRANSCRIPTION_WINDOW
+window --> engine : 6: transcribe the regions of a window
+window --> win : 7: words saved
+worker --> assembly : 8: TRANSCRIPTION_ASSEMBLY
+assembly --> builder : 9: words to segments
+assembly --> transcript : 10: result and fingerprint
+assembly --> request : 11: completed
+
+@enduml

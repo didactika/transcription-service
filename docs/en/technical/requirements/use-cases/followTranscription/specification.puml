@@ -1,0 +1,27 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "followTranscription" as followTranscription {
+  state " " as Start
+  state " " as Shown
+  state " " as Listed
+  state " " as Hidden
+
+  [*] --> Start
+  Start --> Shown : Requester reads one request by its uuid
+  Start --> Listed : Requester lists its requests by status or reference
+  Shown --> Hidden : System answers 404 for a request of another requester
+  Listed --> Listed : Requester asks for the next page with the cursor
+  Shown --> [*]
+  Listed --> [*]
+  Hidden --> [*]
+
+  note on link
+    Requester: GET /v1/transcriptions
+    System: own requests only
+  end note
+}
+
+@enduml

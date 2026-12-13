@@ -1,0 +1,26 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "cancelTranscription" as cancelTranscription {
+  state " " as Start
+  state " " as Canceled
+  state " " as Unchanged
+  state " " as Waiting
+
+  [*] --> Start
+  Start --> Canceled : Requester or ordering service cancels a request that is not canceled yet
+  Start --> Unchanged : System leaves a request already canceled as it is
+  Start --> Waiting : System records a cancel_transcription that arrives before its order
+  Waiting --> Canceled : System stores the late order as canceled, with no work
+  Canceled --> [*]
+  Unchanged --> [*]
+
+  note on link
+    Requester: DELETE /v1/transcriptions/{uuid}
+    Ordering service: cancel_transcription
+  end note
+}
+
+@enduml

@@ -1,0 +1,90 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+left to right direction
+
+class TranscriptionsController {
+  create()
+  list()
+  get()
+  result()
+  cancel()
+}
+class EngineInfoController {
+  languages()
+  capacity()
+}
+class OperationsController {
+  queue()
+  metrics()
+  live()
+  ready()
+}
+class OrderSubscriberService {
+  start()
+  handlers()
+}
+class RequestsService {
+  submit()
+  submitOrder()
+  cancel()
+  cancelOrder()
+  get()
+  list()
+  result()
+}
+class RequestLedger {
+  move()
+  fail()
+  cancel()
+  forgetWork()
+}
+class MediaAddress {
+  check()
+}
+class ServiceWorker
+class PlanRunner
+class WindowRunner
+class AssemblyRunner
+class MediaReleaseRunner
+class RetentionRunner
+class WindowPlanner
+class SegmentBuilder
+class SubtitleFormats
+class TranscriptParts
+class EngineClient
+class EventOutbox {
+  record()
+}
+class EventPublisherService
+class MessageGuard
+class MessageSigner
+class FieldSealer
+class ProcessQueueService
+
+TranscriptionsController --> RequestsService
+OrderSubscriberService --> RequestsService
+OrderSubscriberService --> MessageGuard
+RequestsService --> MediaAddress
+RequestsService --> RequestLedger
+RequestsService --> SubtitleFormats
+RequestsService --> ProcessQueueService
+RequestLedger --> EventOutbox
+EngineInfoController --> EngineClient
+ServiceWorker --> PlanRunner
+ServiceWorker --> WindowRunner
+ServiceWorker --> AssemblyRunner
+ServiceWorker --> MediaReleaseRunner
+ServiceWorker --> RetentionRunner
+PlanRunner --> EngineClient
+PlanRunner --> WindowPlanner
+WindowRunner --> EngineClient
+AssemblyRunner --> SegmentBuilder
+AssemblyRunner --> TranscriptParts
+AssemblyRunner --> EventOutbox
+MediaReleaseRunner --> EngineClient
+EventOutbox --> MessageSigner
+EventPublisherService ..> EventOutbox : sends what it saved
+MessageGuard --> FieldSealer
+@enduml

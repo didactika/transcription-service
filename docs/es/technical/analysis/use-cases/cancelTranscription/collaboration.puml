@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+top to bottom direction
+
+class "Requester" as user <<actor>>
+class "Ordering service" as orderer <<actor>>
+class "Transcriptions API" as api <<boundary>>
+class "Order consumer" as consumer <<boundary>>
+class "Request ledger" as ledger <<control>>
+class "Request" as request <<entity>>
+class "Transcript" as transcript <<entity>>
+class "Job" as job <<entity>>
+
+user --> api : 1: DELETE
+orderer --> consumer : 1: cancel_transcription
+api --> ledger : 2: cancel(uuid)
+consumer --> ledger : 2: cancelOrder(order)
+ledger --> request : 3: CANCELED, with history
+ledger --> transcript : 4: erased
+ledger --> job : 5: release of the audio queued
+
+@enduml

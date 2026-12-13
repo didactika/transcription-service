@@ -1,0 +1,23 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "listLanguages" as listLanguages {
+  state " " as Start
+  state " " as Listed
+  state " " as Unavailable
+
+  [*] --> Start
+  Start --> Listed : Requester asks which languages are transcribed
+  Start --> Unavailable : System answers 503 when the engine does not answer
+  Listed --> [*]
+  Unavailable --> [*]
+
+  note on link
+    Requester: GET /v1/languages
+    System: languages and their models
+  end note
+}
+
+@enduml

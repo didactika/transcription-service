@@ -1,0 +1,21 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Requester" as R
+participant "EngineInfoController" as C
+participant "EngineClient" as EC
+participant "speech engine" as E
+
+R -> C : GET /v1/languages
+C -> EC : capacity()
+EC -> E : GET /engine/v1/capacity
+alt engine does not answer
+  C --> R : 503 engine_unavailable
+else
+  E --> EC : models, languages, slots
+  C --> R : 200 items: code and model
+end
+
+@enduml

@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "transcribeMedium" as transcribeMedium {
+  state " " as Queued
+  state " " as Planned
+  state " " as Windows
+  state " " as Assembled
+  state " " as Failed
+
+  [*] --> Queued
+  Queued --> Failed : System cannot read the medium or no language has a model
+  Queued --> Planned : System finds the regions of speech and their languages
+  Planned --> Assembled : System completes a medium without speech with no segments
+  Planned --> Windows : System cuts the speech into windows and queues one job per window
+  Windows --> Windows : System waits while the engine is full, prepares a lost medium again
+  Windows --> Failed : System runs out of attempts
+  Windows --> Assembled : System joins the words of every window into segments
+  Assembled --> [*]
+  Failed --> [*]
+
+  note on link
+    Worker: TRANSCRIPTION_PLAN, WINDOW, ASSEMBLY
+    Engine: prepare, transcribe, release
+  end note
+}
+
+@enduml

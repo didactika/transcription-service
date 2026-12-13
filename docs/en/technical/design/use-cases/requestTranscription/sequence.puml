@@ -1,0 +1,33 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Requester" as R
+participant "TranscriptionsController" as C
+participant "AuthGuard" as G
+participant "RequestsService" as S
+participant "MediaAddress" as M
+database "PostgreSQL" as D
+
+R -> C : POST /v1/transcriptions
+C -> G : scope transcriptions:write
+C -> S : submit(requester, body)
+S -> M : check(url)
+alt address not allowed
+  M --> S : failure
+  S --> C : 422 media_host_not_allowed
+else allowed
+  S -> D : find request.uuid
+  alt same uuid, same requester
+    S --> C : 200 the stored request
+  else same uuid, another requester
+    S --> C : 409 request_uuid_taken
+  else new
+    S -> D : insert request QUEUED and TRANSCRIPTION_PLAN (one transaction)
+    S --> C : 201 the new request
+  end
+end
+C --> R : the request as JSON
+
+@enduml

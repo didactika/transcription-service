@@ -1,0 +1,26 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Requester" as R
+participant "TranscriptionsController" as C
+participant "RequestsService" as S
+participant "RequestViews" as V
+database "PostgreSQL" as D
+
+R -> C : GET /v1/transcriptions/{uuid}
+C -> S : get(requester, uuid)
+S -> D : request by uuid
+alt not found or of another requester
+  S --> C : 404
+else visible
+  S -> V : transcription(request)
+  C --> R : 200 status, history, languages, progress
+end
+R -> C : GET /v1/transcriptions?status=&reference=&cursor=
+C -> S : list(requester, query)
+S -> D : newest first, one page past the cursor
+C --> R : 200 items and next_cursor
+
+@enduml
