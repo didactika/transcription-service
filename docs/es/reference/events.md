@@ -1,5 +1,5 @@
 ---
-title: Eventos y órdenes
+title: Eventos
 summary: Todas las órdenes que acepta el servicio y todos los eventos que publica, con su clave de enrutamiento, cuándo se envían, sus campos y un ejemplo, y el enlace al documento AsyncAPI.
 order: 30
 ---
