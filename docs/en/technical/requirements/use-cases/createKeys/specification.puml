@@ -1,0 +1,26 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "createKeys" as createKeys {
+  state " " as Start
+  state " " as ServiceKey
+  state " " as EventKeys
+  state " " as Refused
+
+  [*] --> Start
+  Start --> ServiceKey : Operator runs keys with an id, scopes and an optional expiry
+  Start --> EventKeys : Operator runs keys --event-keys with the namespace
+  Start --> Refused : System refuses a missing id, an unknown scope or a bad date
+  ServiceKey --> [*]
+  EventKeys --> [*]
+  Refused --> [*]
+
+  note on link
+    Operator: node dist/main.keys.js
+    System: prints the keys and exits
+  end note
+}
+
+@enduml

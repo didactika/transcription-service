@@ -1,0 +1,90 @@
+@startuml
+!theme plain
+hide circle
+skinparam linetype polyline
+
+package "transcription" {
+  entity request {
+    * uuid : uuid
+    --
+    reference : varchar(200)
+    priority : high | normal | low
+    source : api | order
+    owner : varchar(255)
+    media_url : text
+    media_host : varchar(255)
+    media_content_type : varchar(255)
+    options : jsonb
+    status : RequestStatus
+    history : jsonb
+    language : varchar(16)
+    languages : jsonb
+    media_id : varchar(64)
+    duration_ms : int
+    speech_ms : int
+    windows_total : int
+    windows_done : int
+    failure : jsonb
+    started_at : timestamptz
+    finished_at : timestamptz
+    created_at : timestamptz
+    updated_at : timestamptz
+  }
+  entity media_window {
+    * request_uuid : uuid
+    * index : int
+    --
+    start_ms : int
+    end_ms : int
+    regions : jsonb
+    status : PENDING | DONE
+    words : jsonb
+    models : jsonb
+    compute_ms : int
+    done_at : timestamptz
+  }
+  entity transcript {
+    * request_uuid : uuid
+    --
+    language : varchar(16)
+    languages : jsonb
+    duration_ms : int
+    segments : jsonb
+    words : jsonb
+    segment_count : int
+    sha256 : char(64)
+    bytes : int
+    models : jsonb
+    compute_ms : int
+    created_at : timestamptz
+    expires_at : timestamptz
+  }
+}
+package "operations" {
+  entity process_queue {
+    * id : int
+    --
+    type : ProcessType
+    status : ProcessStatus
+    details : jsonb
+    priority : int
+    attempts : int
+    dedupe_key : varchar(255)
+    available_at : timestamptz
+    locked_by : varchar(100)
+    locked_at : timestamptz
+    last_error : text
+  }
+  entity webservice_log
+  entity audit_log
+  entity deleted_record
+}
+package "resilientmq" {
+  entity inbox_events
+  entity outbox_events
+  entity metric_events
+}
+
+request ||--o{ media_window
+request ||--o| transcript
+@enduml

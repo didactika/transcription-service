@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+participant "ServiceWorker" as W
+participant "PlanRunner" as PL
+participant "WindowRunner" as WI
+participant "AssemblyRunner" as AS
+participant "EngineClient" as EC
+participant "speech engine" as E
+database "PostgreSQL" as D
+
+W -> PL : TRANSCRIPTION_PLAN
+PL -> EC : prepare(url, languages)
+EC -> E : POST /engine/v1/media
+E --> EC : media_id, regions with languages
+PL -> D : request TRANSCRIBING, windows, one job per window,\nlanguage_detected (one transaction)
+loop every window, in any order, on any worker
+  W -> WI : TRANSCRIPTION_WINDOW n
+  WI -> EC : transcribe(media_id, regions)
+  EC -> E : POST /engine/v1/media/{id}/windows
+  alt engine full
+    E --> EC : 429 Retry-After
+    WI --> W : wait, no attempt spent
+  else medium lost
+    E --> EC : 404 media_not_found
+    WI -> EC : prepare again, then transcribe
+  end
+  WI -> D : words of the window; the last one queues the assembly
+end
+W -> AS : TRANSCRIPTION_ASSEMBLY
+AS -> D : transcript, request COMPLETED, MEDIA_RELEASE,\ntranscription_completed in parts (one transaction)
+W -> EC : release(media_id)
+EC -> E : DELETE /engine/v1/media/{id}
+
+@enduml

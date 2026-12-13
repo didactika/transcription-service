@@ -1,0 +1,82 @@
+@startuml
+!theme plain
+hide empty members
+hide circle
+skinparam linetype polyline
+skinparam nodesep 60
+skinparam ranksep 70
+top to bottom direction
+
+package "Level 1 - Core" <<level1>> {
+  class Request {
+    uuid
+    reference
+    priority
+    status
+    history
+    languages
+  }
+}
+
+package "Level 2 - Structural" <<level2>> {
+  class Medium {
+    url
+    host
+    duration
+  }
+  class Window {
+    index
+    start, end
+    words
+  }
+  class Transcript {
+    segments
+    words
+    sha256
+    expires_at
+  }
+}
+
+package "Level 3 - Detail" <<level3>> {
+  class Region {
+    start, end
+    language
+  }
+  class Segment {
+    start, end
+    text
+    language
+  }
+  class Job {
+    type
+    status
+    attempts
+  }
+}
+
+package "Level 4 - Support" <<level4>> {
+  class Model {
+    name
+    languages
+  }
+  class Credential {
+    id
+    scopes
+  }
+  class Message {
+    type
+    fired_at
+  }
+}
+
+Credential "1" -down- "0..*" Request : owns
+Request "1" -down- "1" Medium : reads
+Request "1" *-down- "0..*" Window : is split into
+Request "1" *-down- "0..1" Transcript : produces
+Request "1" o-down- "0..*" Job : is worked by
+Medium "1" o-down- "0..*" Region : holds speech in
+Window "1" o-down- "1..*" Region : covers
+Transcript "1" *-down- "0..*" Segment : is made of
+Region "0..*" -down- "1" Model : is transcribed by
+Request "1" .down. "0..*" Message : is announced by
+@enduml

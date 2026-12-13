@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Requester" as R
+participant "TranscriptionsController" as C
+participant "RequestsService" as S
+participant "SubtitleFormats" as F
+database "PostgreSQL" as D
+
+R -> C : GET /v1/transcriptions/{uuid}/result?format=vtt
+C -> S : result(requester, uuid, query)
+S -> D : request and its transcript
+alt not completed
+  S --> C : 409 result_not_ready
+else past its retention
+  S --> C : 410 result_expired
+else ready
+  S -> F : write the segments in the format
+  C --> R : 200 text/vtt
+end
+
+@enduml

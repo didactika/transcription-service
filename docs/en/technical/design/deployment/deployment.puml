@@ -1,0 +1,43 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+
+node "Container platform (Compose or Kubernetes)" {
+  node "api pod" {
+    artifact "main.api" as api
+  }
+  node "subscriber pod" {
+    artifact "main.subscriber" as subscriber
+  }
+  node "worker pods" {
+    artifact "main.worker" as worker
+  }
+  node "publisher pod" {
+    artifact "main.publisher" as publisher
+  }
+  node "engine pod (no public port)" {
+    artifact "speech_engine" as engine
+    folder "/models" as models
+    folder "/tmp/speech-engine" as cache
+  }
+  node "migrate job" {
+    artifact "prisma migrate deploy" as migrate
+  }
+}
+database "PostgreSQL" as db
+queue "RabbitMQ" as bus
+actor "Requester" as requester
+
+requester --> api : HTTPS
+api --> db
+subscriber --> db
+worker --> db
+publisher --> db
+migrate --> db
+bus --> subscriber
+publisher --> bus
+worker --> engine
+api --> engine
+engine --> models
+engine --> cache
+@enduml

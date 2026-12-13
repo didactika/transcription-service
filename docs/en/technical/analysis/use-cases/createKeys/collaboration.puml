@@ -1,0 +1,18 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+top to bottom direction
+
+class "Operator" as user <<actor>>
+class "keys command" as cli <<boundary>>
+class "Key factory" as factory <<control>>
+class "Service key" as key <<entity>>
+class "Message keys" as mkeys <<entity>>
+
+user --> cli : 1: id, scopes, expiry or --event-keys
+cli --> factory : 2: validates the arguments
+factory --> key : 3: secret, Argon2id hash and file entry
+factory --> mkeys : 4: Ed25519 and X25519 pairs, fingerprints
+
+@enduml

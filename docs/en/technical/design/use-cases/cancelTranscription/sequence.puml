@@ -1,0 +1,22 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Requester" as R
+participant "TranscriptionsController" as C
+participant "RequestsService" as S
+participant "RequestLedger" as L
+database "PostgreSQL" as D
+
+R -> C : DELETE /v1/transcriptions/{uuid}
+C -> S : cancel(requester, uuid)
+S -> L : cancel(uuid)
+L -> D : move to CANCELED unless already canceled;\nerase windows and transcript; queue MEDIA_RELEASE;\ntranscription_canceled (one transaction)
+C --> R : 202 the request
+note over S, D
+  cancel_transcription before its order:
+  the request is stored CANCELED and creates no work
+end note
+
+@enduml

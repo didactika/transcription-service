@@ -1,0 +1,18 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+top to bottom direction
+
+class "Requester" as user <<actor>>
+class "Languages API" as api <<boundary>>
+class "Engine client" as client <<control>>
+class "Speech engine" as engine <<boundary>>
+class "Model" as model <<entity>>
+
+user --> api : 1: asks for the languages
+api --> client : 2: capacity()
+client --> engine : 3: GET /engine/v1/capacity
+engine --> model : 4: languages of the models loaded and routed
+
+@enduml

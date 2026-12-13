@@ -1,0 +1,25 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "requestTranscription" as requestTranscription {
+  state " " as Start
+  state " " as Checked
+  state " " as Stored
+  state " " as Refused
+
+  [*] --> Start
+  Start --> Checked : Requester sends the address of a medium and the options
+  Checked --> Refused : System refuses a body off the schema or an address it may not read
+  Checked --> Stored : System stores the request and queues its plan, or returns the one already stored
+  Refused --> [*]
+  Stored --> [*]
+
+  note on link
+    Requester: POST /v1/transcriptions
+    System: 201 new, 200 repeated
+  end note
+}
+
+@enduml

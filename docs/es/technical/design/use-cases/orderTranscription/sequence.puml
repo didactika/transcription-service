@@ -1,0 +1,29 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+autonumber
+
+actor "Ordering service" as O
+queue "RabbitMQ" as B
+participant "OrderSubscriberService" as SUB
+participant "MessageGuard" as G
+participant "RequestsService" as S
+database "PostgreSQL" as D
+participant "EventPublisherService" as P
+
+O -> B : transcribe_media
+B -> SUB : deliver
+SUB -> D : inbox: seen before?
+SUB -> G : signature and sealed media.url
+alt off schema, bad signature or seen
+  SUB --> B : acknowledge, no retry
+else valid
+  SUB -> S : submitOrder(order)
+  S -> D : request QUEUED and TRANSCRIPTION_PLAN, or transcription_failed (one transaction)
+  SUB --> B : acknowledge
+end
+P -> D : claim outbox rows
+P -> B : events with their routing key, signed when configured
+B -> O : transcription_* events
+
+@enduml

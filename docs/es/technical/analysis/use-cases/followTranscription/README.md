@@ -1,0 +1,33 @@
+---
+id: UC-004
+name: followTranscription
+title: Seguir las transcripciones
+status: draft
+origin: code
+sourceOfTruth: code
+---
+
+# UC-004 Seguir las transcripciones — realización de análisis
+
+| Resumen | Requisitos | Análisis | Diseño | Implementación | Pruebas |
+| --- | --- | --- | --- | --- | --- |
+| [Casos de uso](../../../requirements/use-case-overview.svg) | [Requisitos](../../../requirements/use-cases/followTranscription/README.md) | **Análisis** | [Diseño](../../../design/use-cases/followTranscription/README.md) | [Implementación](../../../implementation/use-cases/followTranscription/README.md) | [Pruebas](../../../implementation/use-cases/followTranscription/README.md#pruebas) |
+
+Requisitos: [README](../../../requirements/use-cases/followTranscription/README.md)
+
+## Clases participantes
+
+| Clase | Estereotipo | Responsabilidad |
+| --- | --- | --- |
+| Transcriptions API | boundary | Lee una solicitud o una página. |
+| Request reader | control | Aplica la visibilidad y la paginación. |
+| Request views | control | Convierte una solicitud guardada en lo que muestra la API. |
+| Request | entity | La solicitud guardada. |
+
+## Colaboración
+
+![Colaboración](./collaboration.svg)
+
+## Notas
+
+En la API el estado va en minúsculas; en la base de datos es el enumerado `RequestStatus`. El historial se escribe en la misma sentencia que cada cambio de estado.

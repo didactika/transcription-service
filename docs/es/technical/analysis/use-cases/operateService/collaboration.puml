@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+top to bottom direction
+
+class "Operator" as user <<actor>>
+class "Operations API" as api <<boundary>>
+class "Operations reader" as ops <<control>>
+class "Service worker" as worker <<control>>
+class "Retention runner" as retention <<control>>
+class "Job" as job <<entity>>
+class "Call log" as calls <<entity>>
+class "Request" as request <<entity>>
+
+user --> api : 1: health, queue, metrics, engine
+api --> ops : 2: counts and durations
+ops --> job : 3: jobs by type and status
+ops --> calls : 4: calls to the engine
+worker --> retention : 5: RETENTION_CLEANUP
+retention --> request : 6: deletes past retention
+worker --> request : 7: fails it when a job is FAILED
+
+@enduml

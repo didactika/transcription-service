@@ -1,0 +1,26 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "operateService" as operateService {
+  state " " as Start
+  state " " as Watched
+  state " " as Cleaned
+  state " " as Alerted
+
+  [*] --> Start
+  Start --> Watched : Operator reads health, queue, metrics and engine capacity
+  Start --> Cleaned : System deletes what passed its retention, every RETENTION_INTERVAL_MS
+  Start --> Alerted : System fails a request whose job ran out of attempts and publishes notification_generated
+  Watched --> [*]
+  Cleaned --> [*]
+  Alerted --> [*]
+
+  note on link
+    Operator: /health, /v1/operations/*
+    System: retention and alerts
+  end note
+}
+
+@enduml
