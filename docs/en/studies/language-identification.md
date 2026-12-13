@@ -4,7 +4,7 @@ summary: The language detectors the study compared, how often each is right with
 order: 40
 ---
 
-A recording may arrive without its language, and the model has to be told which language to write. The study compared several ways of telling the language from the sound, and chose the one that adds no second model. This page holds those results.
+A recording may arrive without its language, and the model has to be told which language to write. The study compared several ways of telling the language from the sound, including one that adds no second model. This page holds those results.
 
 The conditions are those of the [Overview of the study](page:studies/overview): a workstation with an Intel Core i9-14900KF processor, no graphics card, and 8 threads for each detector.
 
@@ -88,9 +88,9 @@ Parakeet needs no language to transcribe. The study checked whether the language
 
 Five words are enough for nine of the ten real recordings, and ten words for all of them. Reading the text takes 2.2 ms per recording and no core of the transcription.
 
-## The decision of the study
+## What the figures support
 
-The study chose the language marks of the transcription model itself:
+The figures support the language marks of the transcription model itself:
 
 - They agreed with Whisper tiny on the 22 test clips on which they were checked.
 - They are scored while the model is already loaded, so no second model has to be held in memory and no core is taken from the transcription.

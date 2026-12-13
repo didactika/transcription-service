@@ -476,9 +476,9 @@ A esas velocidades, una hora de audio ocupa una hora de máquina o más.
 
 ## Modelos y ajustes no medidos
 
-### Aplazados
+### Variantes más lentas
 
-Son variantes más lentas de modelos que sí se midieron. El estudio las dejó fuera porque no cambiarían la elección.
+Son variantes más lentas de modelos que sí se midieron. No se ejecutaron: una variante más lenta de un modelo ya medido no cambia el orden de los resultados.
 
 | Modelo | Entorno de ejecución y ajustes |
 |---|---|

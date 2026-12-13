@@ -179,7 +179,7 @@ All the variables of this part are read by the engine only.
 | `ENGINE_THREADS_PER_SLOT` | `0` | Whole number; `0` means planned | Threads of each piece of work. Planned as 4, or the number of cores when there are fewer |
 | `ENGINE_BATCH_SIZE` | `0` | Whole number; `0` means planned | Regions given to a model together. Planned as twice the threads per slot, at most 16 |
 
-The study chose 3 slots, 6 threads per slot and batches of 4 for the default model in a container of 20 cores and 8 GB. See [Deployment and sizing](page:guides/deployment-and-sizing#reproducing-the-studys-operating-point).
+The operating point of the study is 3 slots, 6 threads per slot and batches of 4 for the default model in a container of 20 cores and 8 GB. See [Deployment and sizing](page:guides/deployment-and-sizing#reproducing-the-studys-operating-point).
 
 ### Speech and languages
 

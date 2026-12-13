@@ -100,6 +100,4 @@ Una *reserva* (lease) es el tiempo durante el cual un trabajo pertenece al worke
 
 ## Documentos relacionados
 
-- [Datos](./data.md) describe las tablas que leen y escriben estos procesos.
-- [Decisiones](./decisions.md) da el motivo de cada elección que se muestra aquí.
-- [Casos de uso](../requirements/use-cases.md) enumera lo que deben lograr los procesos.
+- [Datos](./data.md) describe las tablas que leen y escriben estos procesos.- [Casos de uso](../requirements/use-cases.md) enumera lo que deben lograr los procesos.

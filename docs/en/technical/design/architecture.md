@@ -100,6 +100,4 @@ A *lease* is the time for which a job belongs to the worker that took it. The wo
 
 ## Related documents
 
-- [Data](./data.md) describes the tables these processes read and write.
-- [Decisions](./decisions.md) gives the reason for each choice shown here.
-- [Use cases](../requirements/use-cases.md) lists what the processes must achieve.
+- [Data](./data.md) describes the tables these processes read and write.- [Use cases](../requirements/use-cases.md) lists what the processes must achieve.

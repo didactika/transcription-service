@@ -304,4 +304,4 @@ Rumble 2 Flash, un modelo de 509 millones de parámetros al que se le pide el tr
 
 ## Modelos del estudio que no están en el catálogo
 
-El estudio midió también modelos que el motor no incluye. [Decisión](page:studies/decision) enumera cada uno con el motivo.
+El estudio midió también modelos que el motor no incluye. [Configuración recomendada](page:studies/recommended-configuration) enumera cada uno con el motivo.

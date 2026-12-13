@@ -44,13 +44,11 @@ Paths are given from `src/` for the control plane and from `tests/` for its test
 | Configuration per process | `config` | `unit/shared.spec.ts`, `unit/environment-example.spec.ts` |
 | Service keys and tokens | `modules/auth` | `unit/auth.spec.ts` |
 | Windows, segments and formats | `modules/planning/window-planner.ts`, `modules/assembly` | `unit/domain.spec.ts` |
-| Catalogue of models, language model and routes (DEC-16, DEC-18, DEC-19) | `engine/speech_engine/library.py`, `catalogue.py` | `engine/tests/test_catalogue.py` |
+| Catalogue of models, language model and routes | `engine/speech_engine/library.py`, `catalogue.py` | `engine/tests/test_catalogue.py` |
 | Adapters of the models and their weights | `engine/speech_engine/models` | `engine/tests/test_models.py` |
-| Slots, threads and batch size (DEC-5) | `engine/speech_engine/capacity.py`, `admission.py` | `engine/tests/test_capacity.py` |
+| Slots, threads and batch size | `engine/speech_engine/capacity.py`, `admission.py` | `engine/tests/test_capacity.py` |
 | The API of the engine | `engine/speech_engine/server.py` | `engine/tests/test_server.py` |
 
 ## Related documents
 
-- [Use cases](../requirements/use-cases.md) states each case and rule.
-- [Decisions](../design/decisions.md) states the decisions named in the last table.
-- [Architecture](../design/architecture.md) describes the modules and the parts of the engine.
+- [Use cases](../requirements/use-cases.md) states each case and rule.- [Architecture](../design/architecture.md) describes the modules and the parts of the engine.

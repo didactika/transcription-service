@@ -4,7 +4,7 @@ summary: Why the study behind the defaults of the service was made, the machine 
 order: 10
 ---
 
-The default model of the service, the way it batches the audio, the way it tells languages and the absence of any audio cleaning were not chosen by intuition. They come from one study that compared speech models on processors, without a graphics card. This section presents that study: what was measured, how, every figure it produced and the decision taken from it.
+The default model of the service, the way it batches the audio, the way it tells languages and the absence of any audio cleaning were not chosen by intuition. They come from one study that compared speech models on processors, without a graphics card. This section presents that study: what was measured, how, every figure it produced and the configuration the service uses by default as a result.
 
 This page explains the conditions and the vocabulary that the other pages of the section use.
 
@@ -18,7 +18,7 @@ The service has to run on machines without a graphics card and with a fixed amou
 | How the audio should be given to the model, and how many transcriptions should run at once | [Batching and parallelism](page:studies/batching-and-parallelism) |
 | How to tell the language of a recording that arrives without one | [Language identification](page:studies/language-identification) |
 | Whether cleaning the audio before transcribing it lowers the errors | [Audio cleaning](page:studies/audio-cleaning) |
-| What configuration follows from all of it, and what it costs | [Decision](page:studies/decision) |
+| What configuration follows from all of it, and what it costs | [Recommended configuration](page:studies/recommended-configuration) |
 
 The study had a starting point to compare against, called the *reference setup* on these pages: the Whisper medium model run with the `faster-whisper` library, 8-bit weights, a beam of 5 and one piece of audio at a time. It is the configuration that was in use before the study.
 
@@ -132,7 +132,7 @@ The first table compares the configuration the study recommends with the referen
 
 The second table gives the answer to each question, with the page that holds the figures.
 
-| Question | Result | Decision | Page |
+| Question | Result | Default of the service | Page |
 |---|---|---|---|
 | Model | Of 39 combinations of model, runtime and settings, Cohere Transcribe 2.0 nano had the lowest WER, 3.38 %, and was among the fastest | Cohere Transcribe 2.0 nano is the default model | [Speech models](page:studies/speech-models) |
 | Batching | Giving the pieces in batches does not change the text. Sorting them by length first raises the speed from 22.3× to 31.8× with one transcription on 8 threads | Pieces go to the model in batches, sorted by length | [Batching and parallelism](page:studies/batching-and-parallelism) |

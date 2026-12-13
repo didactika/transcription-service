@@ -30,7 +30,8 @@ Notes:
 - Windows and results go with their request: both reference it with `ON DELETE CASCADE`.
 - The key of `media_window` is the request and the position of the window (`request_uuid`, `index`). A request has at most one `transcript`.
 - `status` of a request is one of `QUEUED`, `PLANNING`, `TRANSCRIBING`, `ASSEMBLING`, `COMPLETED`, `FAILED` and `CANCELED`. The API shows them in lower case.
-- `sha256` and `bytes` of a result are the fingerprint and the size of the canonical JSON of its segments.
+- `sha256` and `bytes` of a result are the fingerprint and the size of the canonical JSON of its segments. PostgreSQL reorders the keys of a `jsonb`, so the canonical form gives the same fingerprint to every reader.
+- `RequestLedger` is the only code that changes the status of a request: each change is conditional on the status seen and writes the history in the same statement.
 
 ## The `operations` schema
 
@@ -50,4 +51,3 @@ The tables of the messaging library: `inbox_events` for the orders received, `ou
 ## Related documents
 
 - [Architecture](./architecture.md) shows which process writes each table.
-- [Decisions](./decisions.md) explains the fingerprint (DEC-9) and the single place that changes a status (DEC-10).

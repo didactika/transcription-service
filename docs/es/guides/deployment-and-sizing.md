@@ -75,11 +75,11 @@ Otros dos resultados del estudio importan para el dimensionamiento. Proceden de 
 - **A partir de cierto punto, más hilos para una transcripción no ayudan.** Una transcripción avanzó a 22.0 horas por hora con 4 hilos, a 31.8 con 8, a 20.5 con 12 y a 17.7 con 20. Los núcleos rinden más dedicados a más transcripciones a la vez que a más hilos para cada una.
 - **Más transcripciones a la vez necesitan memoria, y demasiadas lo ralentizan todo.** En los 20 núcleos, 3 a la vez con 6 hilos dieron 38.6 horas por hora con 4.5 GB, 4 con 5 hilos dieron 38.9 con 5.9 GB, y 5 con 4 hilos dieron 26.1 con 6.5 GB.
 
-El estudio eligió 3 transcripciones a la vez con 6 hilos cada una y lotes de 4, porque los lotes de 8 se acercaban demasiado al límite de 8 GB. También señala que con tres transcripciones a la vez se observaron picos de 6.4 GB, por encima de los 5.0 GB muestreados. Los detalles están en [Lotes y paralelismo](page:studies/batching-and-parallelism).
+El punto de trabajo del estudio es de 3 transcripciones a la vez con 6 hilos cada una y lotes de 4: los lotes de 8 se acercaban demasiado al límite de 8 GB. También señala que con tres transcripciones a la vez se observaron picos de 6.4 GB, por encima de los 5.0 GB muestreados. Los detalles están en [Lotes y paralelismo](page:studies/batching-and-parallelism).
 
 ### Reproducir el punto de trabajo del estudio
 
-El plan predeterminado del motor es de 4 hilos por ranura y lotes de 8, que no es el punto que eligió el estudio. Para trabajar exactamente en ese punto, en un contenedor de 20 núcleos y 8 GB, defina:
+El plan predeterminado del motor es de 4 hilos por ranura y lotes de 8, que no es el punto de trabajo del estudio. Para trabajar exactamente en ese punto, en un contenedor de 20 núcleos y 8 GB, defina:
 
 ```bash
 ENGINE_SLOTS=3

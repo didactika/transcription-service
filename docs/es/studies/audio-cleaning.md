@@ -80,9 +80,9 @@ Segundos de proceso por cada hora de audio, en los 20 núcleos.
 | Realce de voz con red neuronal · MetricGAN+ | 16.5 |
 | Separar la voz de la música · Demucs | 757.4 |
 
-Extraer el audio, que el servicio tiene que hacer en cualquier caso, cuesta 4.8 segundos por hora. Demucs añade 757.4 segundos, 12.6 minutos, a cada hora de audio: varias veces lo que tarda la propia transcripción con el modelo elegido, 1.9 minutos.
+Extraer el audio, que el servicio tiene que hacer en cualquier caso, cuesta 4.8 segundos por hora. Demucs añade 757.4 segundos, 12.6 minutos, a cada hora de audio: varias veces lo que tarda la propia transcripción con el modelo predeterminado, 1.9 minutos.
 
-## La decisión
+## Qué hace el servicio
 
 El servicio no limpia el audio. Solo lo extrae como un canal a 16 kHz.
 

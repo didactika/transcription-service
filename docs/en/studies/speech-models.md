@@ -476,9 +476,9 @@ At those speeds one hour of audio takes an hour or more of machine.
 
 ## Models and settings not measured
 
-### Left for later
+### Slower variants
 
-These are slower variants of models that were measured. The study left them out because they would not change the choice.
+These are slower variants of models that were measured. They were not run: a slower variant of a model already measured does not change the order of the results.
 
 | Model | Runtime and settings |
 |---|---|

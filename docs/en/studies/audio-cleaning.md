@@ -80,9 +80,9 @@ Seconds of processing for one hour of audio, on the 20 cores.
 | Neural speech enhancement · MetricGAN+ | 16.5 |
 | Voice and music separation · Demucs | 757.4 |
 
-Extracting the audio, which the service has to do in any case, costs 4.8 seconds per hour. Demucs adds 757.4 seconds, 12.6 minutes, to each hour of audio: several times what the transcription itself takes with the chosen model, 1.9 minutes.
+Extracting the audio, which the service has to do in any case, costs 4.8 seconds per hour. Demucs adds 757.4 seconds, 12.6 minutes, to each hour of audio: several times what the transcription itself takes with the default model, 1.9 minutes.
 
-## The decision
+## What the service does
 
 The service does not clean the audio. It only extracts it as one channel at 16 kHz.
 

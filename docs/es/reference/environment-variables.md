@@ -179,7 +179,7 @@ Todas las variables de esta parte las lee solo el motor.
 | `ENGINE_THREADS_PER_SLOT` | `0` | Número entero; `0` significa planificado | Hilos de cada tarea. Se planifica en 4, o en el número de núcleos cuando hay menos |
 | `ENGINE_BATCH_SIZE` | `0` | Número entero; `0` significa planificado | Regiones que se entregan juntas a un modelo. Se planifica en el doble de los hilos por ranura, como máximo 16 |
 
-El estudio eligió 3 ranuras, 6 hilos por ranura y lotes de 4 para el modelo predeterminado en un contenedor de 20 núcleos y 8 GB. Véase [Despliegue y dimensionamiento](page:guides/deployment-and-sizing#reproducir-el-punto-de-trabajo-del-estudio).
+El punto de trabajo del estudio es de 3 ranuras, 6 hilos por ranura y lotes de 4 para el modelo predeterminado en un contenedor de 20 núcleos y 8 GB. Véase [Despliegue y dimensionamiento](page:guides/deployment-and-sizing#reproducir-el-punto-de-trabajo-del-estudio).
 
 ### Habla e idiomas
 

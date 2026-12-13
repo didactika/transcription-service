@@ -23,7 +23,6 @@ The other sections explain how to use and run the service. This one explains why
 |---|---|
 | [Architecture](./design/architecture.md) | The processes, the modules, the engine, the life of a request and what happens when a part fails |
 | [Data](./design/data.md) | The schemas and tables, what each one keeps and for how long |
-| [Decisions](./design/decisions.md) | The decisions taken, the alternatives and why |
 
 ## Implementation
 
@@ -34,5 +33,5 @@ The other sections explain how to use and run the service. This one explains why
 ## Conventions
 
 - The diagrams are written in PlantUML. Each one is a `.puml` file next to the page that shows it.
-- Use cases are numbered `UC-1` to `UC-6`, the rules that govern them `BR-1` to `BR-12`, and the decisions `DEC-1` to `DEC-20`. The same identifiers are used in every document of this part.
+- Use cases are numbered `UC-1` to `UC-6`, and the rules that govern them `BR-1` to `BR-12`. The same identifiers are used in every document of this part.
 - File names are given from `src/` for the control plane, from `engine/` for the speech engine and from `tests/` for the tests.

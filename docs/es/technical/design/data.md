@@ -30,7 +30,8 @@ Notas:
 - Las ventanas y los resultados desaparecen con su solicitud: ambos la referencian con `ON DELETE CASCADE`.
 - La clave de `media_window` es la solicitud y la posición de la ventana (`request_uuid`, `index`). Una solicitud tiene como máximo un `transcript`.
 - `status` de una solicitud es uno de `QUEUED`, `PLANNING`, `TRANSCRIBING`, `ASSEMBLING`, `COMPLETED`, `FAILED` y `CANCELED`. La API los muestra en minúsculas.
-- `sha256` y `bytes` de un resultado son la huella y el tamaño del JSON canónico de sus segmentos.
+- `sha256` y `bytes` de un resultado son la huella y el tamaño del JSON canónico de sus segmentos. PostgreSQL reordena las claves de un `jsonb`, así que la forma canónica da la misma huella a todos los lectores.
+- `RequestLedger` es el único código que cambia el estado de una solicitud: cada cambio está condicionado al estado observado y escribe el historial en la misma sentencia.
 
 ## El esquema `operations`
 
@@ -50,4 +51,3 @@ Las tablas de la biblioteca de mensajería: `inbox_events` para las órdenes rec
 ## Documentos relacionados
 
 - [Arquitectura](./architecture.md) muestra qué proceso escribe cada tabla.
-- [Decisiones](./decisions.md) explica la huella (DEC-9) y el lugar único que cambia un estado (DEC-10).

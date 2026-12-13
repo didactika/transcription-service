@@ -75,11 +75,11 @@ Two more findings of the study matter for sizing. They come from other runs, in 
 - **More threads for one transcription do not help beyond a point.** One transcription ran at 22.0 hours per hour with 4 threads, 31.8 with 8, 20.5 with 12 and 17.7 with 20. Cores are better spent on more transcriptions at once than on more threads each.
 - **More transcriptions at once need memory, and too many slow everything down.** On the 20 cores, 3 at once with 6 threads gave 38.6 hours per hour with 4.5 GB, 4 with 5 threads gave 38.9 with 5.9 GB, and 5 with 4 threads gave 26.1 with 6.5 GB.
 
-The study chose 3 transcriptions at once with 6 threads each and batches of 4, because batches of 8 came too close to the 8 GB limit. It also notes that peaks of 6.4 GB were seen with three transcriptions at once, above the sampled 5.0 GB. The details are in [Batching and parallelism](page:studies/batching-and-parallelism).
+The operating point of the study is 3 transcriptions at once with 6 threads each and batches of 4: batches of 8 came too close to the 8 GB limit. It also notes that peaks of 6.4 GB were seen with three transcriptions at once, above the sampled 5.0 GB. The details are in [Batching and parallelism](page:studies/batching-and-parallelism).
 
 ### Reproducing the study's operating point
 
-The plan of the engine by default is 4 threads per slot and batches of 8, which is not the point the study chose. To run exactly that point, in a container of 20 cores and 8 GB, set:
+The plan of the engine by default is 4 threads per slot and batches of 8, which is not the operating point of the study. To run exactly that point, in a container of 20 cores and 8 GB, set:
 
 ```bash
 ENGINE_SLOTS=3

@@ -4,7 +4,7 @@ summary: Por qué se hizo el estudio en el que se basan los valores predetermina
 order: 10
 ---
 
-El modelo predeterminado del servicio, la forma en que agrupa el audio en lotes, la forma en que identifica los idiomas y la ausencia de cualquier limpieza del audio no se eligieron por intuición. Proceden de un estudio que comparó modelos de voz en procesadores, sin tarjeta gráfica. Esta sección presenta ese estudio: qué se midió, cómo, todas las cifras que produjo y la decisión que se tomó a partir de él.
+El modelo predeterminado del servicio, la forma en que agrupa el audio en lotes, la forma en que identifica los idiomas y la ausencia de cualquier limpieza del audio no se eligieron por intuición. Proceden de un estudio que comparó modelos de voz en procesadores, sin tarjeta gráfica. Esta sección presenta ese estudio: qué se midió, cómo, todas las cifras que produjo y la configuración que el servicio usa por defecto a partir de ellas.
 
 Esta página explica las condiciones y el vocabulario que usan las demás páginas de la sección.
 
@@ -18,7 +18,7 @@ El servicio tiene que funcionar en máquinas sin tarjeta gráfica y con una cant
 | Cómo debe entregarse el audio al modelo y cuántas transcripciones deben ejecutarse a la vez | [Lotes y paralelismo](page:studies/batching-and-parallelism) |
 | Cómo identificar el idioma de una grabación que llega sin indicarlo | [Identificación del idioma](page:studies/language-identification) |
 | Si limpiar el audio antes de transcribirlo reduce los errores | [Limpieza del audio](page:studies/audio-cleaning) |
-| Qué configuración se deriva de todo ello y qué cuesta | [Decisión](page:studies/decision) |
+| Qué configuración se deriva de todo ello y qué cuesta | [Configuración recomendada](page:studies/recommended-configuration) |
 
 El estudio tenía un punto de partida con el que comparar, al que estas páginas llaman *configuración de referencia*: el modelo Whisper medium ejecutado con la biblioteca `faster-whisper`, pesos de 8 bits, un beam de 5 y un tramo de audio cada vez. Es la configuración que se usaba antes del estudio.
 
@@ -132,7 +132,7 @@ La primera tabla compara la configuración que recomienda el estudio con la conf
 
 La segunda tabla da la respuesta a cada pregunta, con la página que contiene las cifras.
 
-| Pregunta | Resultado | Decisión | Página |
+| Pregunta | Resultado | Valor predeterminado del servicio | Página |
 |---|---|---|---|
 | Modelo | De 39 combinaciones de modelo, entorno de ejecución y ajustes, Cohere Transcribe 2.0 nano obtuvo la WER más baja, 3.38 %, y estuvo entre los más rápidos | Cohere Transcribe 2.0 nano es el modelo predeterminado | [Modelos de voz](page:studies/speech-models) |
 | Lotes | Entregar los tramos en lotes no cambia el texto. Ordenarlos antes por duración eleva la velocidad de 22.3× a 31.8× con una transcripción en 8 hilos | Los tramos llegan al modelo en lotes, ordenados por duración | [Lotes y paralelismo](page:studies/batching-and-parallelism) |

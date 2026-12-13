@@ -4,7 +4,7 @@ summary: Los detectores de idioma que comparó el estudio, con qué frecuencia a
 order: 40
 ---
 
-Una grabación puede llegar sin su idioma, y al modelo hay que indicarle en qué idioma escribir. El estudio comparó varias formas de identificar el idioma a partir del sonido y eligió la que no añade un segundo modelo. Esta página recoge esos resultados.
+Una grabación puede llegar sin su idioma, y al modelo hay que indicarle en qué idioma escribir. El estudio comparó varias formas de identificar el idioma a partir del sonido entre ellas una que no añade un segundo modelo. Esta página recoge esos resultados.
 
 Las condiciones son las de la [Visión general del estudio](page:studies/overview): una estación de trabajo con un procesador Intel Core i9-14900KF, sin tarjeta gráfica, y 8 hilos para cada detector.
 
@@ -88,9 +88,9 @@ Parakeet no necesita el idioma para transcribir. El estudio comprobó si el idio
 
 Cinco palabras bastan para nueve de las diez grabaciones reales, y diez palabras para todas. Leer el texto lleva 2.2 ms por grabación y no ocupa ningún núcleo de la transcripción.
 
-## La decisión del estudio
+## Lo que respaldan las cifras
 
-El estudio eligió las marcas de idioma del propio modelo de transcripción:
+Las cifras respaldan las marcas de idioma del propio modelo de transcripción:
 
 - Coincidieron con Whisper tiny en los 22 fragmentos de prueba en los que se comprobaron.
 - Se puntúan mientras el modelo ya está cargado, así que no hay que mantener un segundo modelo en memoria ni se quita ningún núcleo a la transcripción.

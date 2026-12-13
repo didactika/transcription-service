@@ -304,4 +304,4 @@ Rumble 2 Flash, a model of 509 million parameters that is asked in words: the en
 
 ## Models of the study that are not in the catalogue
 
-The study also measured models that the engine does not ship. [Decision](page:studies/decision) lists each one with the reason.
+The study also measured models that the engine does not ship. [Recommended configuration](page:studies/recommended-configuration) lists each one with the reason.

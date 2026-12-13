@@ -44,13 +44,11 @@ Las rutas se dan a partir de `src/` para el plano de control y de `tests/` para 
 | Configuración por proceso | `config` | `unit/shared.spec.ts`, `unit/environment-example.spec.ts` |
 | Claves de servicio y tokens | `modules/auth` | `unit/auth.spec.ts` |
 | Ventanas, segmentos y formatos | `modules/planning/window-planner.ts`, `modules/assembly` | `unit/domain.spec.ts` |
-| Catálogo de modelos, modelo de idiomas y rutas (DEC-16, DEC-18, DEC-19) | `engine/speech_engine/library.py`, `catalogue.py` | `engine/tests/test_catalogue.py` |
+| Catálogo de modelos, modelo de idiomas y rutas | `engine/speech_engine/library.py`, `catalogue.py` | `engine/tests/test_catalogue.py` |
 | Adaptadores de los modelos y sus pesos | `engine/speech_engine/models` | `engine/tests/test_models.py` |
-| Ranuras, hilos y tamaño de lote (DEC-5) | `engine/speech_engine/capacity.py`, `admission.py` | `engine/tests/test_capacity.py` |
+| Ranuras, hilos y tamaño de lote | `engine/speech_engine/capacity.py`, `admission.py` | `engine/tests/test_capacity.py` |
 | La API del motor | `engine/speech_engine/server.py` | `engine/tests/test_server.py` |
 
 ## Documentos relacionados
 
-- [Casos de uso](../requirements/use-cases.md) enuncia cada caso y cada regla.
-- [Decisiones](../design/decisions.md) enuncia las decisiones que se nombran en la última tabla.
-- [Arquitectura](../design/architecture.md) describe los módulos y las partes del motor.
+- [Casos de uso](../requirements/use-cases.md) enuncia cada caso y cada regla.- [Arquitectura](../design/architecture.md) describe los módulos y las partes del motor.
