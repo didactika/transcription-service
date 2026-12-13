@@ -5,6 +5,7 @@ import { BrokerEnvironmentSchema } from "./broker.schema";
 import { DatabaseEnvironmentSchema } from "./database.schema";
 import { EngineEnvironmentSchema } from "./engine.schema";
 import { EventsEnvironmentSchema } from "./events.schema";
+import { MessageSecurityEnvironmentSchema } from "./message-security.schema";
 import { ServiceEnvironmentSchema } from "./service.schema";
 import { SubscriberEnvironmentSchema } from "./subscriber.schema";
 import { TranscriptionEnvironmentSchema } from "./transcription.schema";
@@ -20,10 +21,10 @@ const BASE: readonly EnvironmentSection[] = [ServiceEnvironmentSchema, DatabaseE
  * broker, and only the worker and the API talk to the engine.
  */
 const SECTIONS: Record<RuntimeName, readonly EnvironmentSection[]> = {
-    api: [...BASE, ApiEnvironmentSchema, AuthEnvironmentSchema, EventsEnvironmentSchema, TranscriptionEnvironmentSchema, EngineEnvironmentSchema],
-    worker: [...BASE, EventsEnvironmentSchema, WorkerEnvironmentSchema, TranscriptionEnvironmentSchema, EngineEnvironmentSchema],
+    api: [...BASE, ApiEnvironmentSchema, AuthEnvironmentSchema, EventsEnvironmentSchema, MessageSecurityEnvironmentSchema, TranscriptionEnvironmentSchema, EngineEnvironmentSchema],
+    worker: [...BASE, EventsEnvironmentSchema, MessageSecurityEnvironmentSchema, WorkerEnvironmentSchema, TranscriptionEnvironmentSchema, EngineEnvironmentSchema],
     publisher: [...BASE, EventsEnvironmentSchema, BrokerEnvironmentSchema],
-    subscriber: [...BASE, EventsEnvironmentSchema, BrokerEnvironmentSchema, SubscriberEnvironmentSchema, TranscriptionEnvironmentSchema],
+    subscriber: [...BASE, EventsEnvironmentSchema, MessageSecurityEnvironmentSchema, BrokerEnvironmentSchema, SubscriberEnvironmentSchema, TranscriptionEnvironmentSchema],
     keys: [ServiceEnvironmentSchema],
 };
 
@@ -33,6 +34,7 @@ const EVERY_SECTION: readonly EnvironmentSection[] = [
     ApiEnvironmentSchema,
     AuthEnvironmentSchema,
     EventsEnvironmentSchema,
+    MessageSecurityEnvironmentSchema,
     WorkerEnvironmentSchema,
     TranscriptionEnvironmentSchema,
     EngineEnvironmentSchema,

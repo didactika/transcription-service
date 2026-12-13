@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaService } from "../../src/database/prisma.service";
 import { EventStores } from "../../src/modules/events/event-stores";
+import { MessageGuard } from "../../src/modules/events/security/message-guard";
+import { MessageKeys } from "../../src/modules/events/security/message-keys";
 import { OrderSubscriberService } from "../../src/modules/orders/order-subscriber.service";
 import { RequestsService } from "../../src/modules/requests/requests.service";
 import { createTestApplication, outboxEvents, resetDatabase } from "../support/test-application";
@@ -62,7 +64,7 @@ describe("the orders", () => {
             RESILIENTMQ_METRICS_ENABLED: false,
         });
 
-        subscriber = new OrderSubscriberService(config, new EventStores(config, app.get(PrismaService)), app.get(RequestsService));
+        subscriber = new OrderSubscriberService(config, new EventStores(config, app.get(PrismaService)), new MessageGuard(config, new MessageKeys(config)), app.get(RequestsService));
         await subscriber.start();
         connection = await connect(BROKER);
         channel = await connection.createChannel();

@@ -141,12 +141,21 @@ components:
     event:
       name: event
       description: 'A domain event: a fact that has already happened in the service, published only by it.'
+  messageTraits:
+    Signed:
+      headers:
+        type: object
+        description: 'Present when the sender signs its messages (EVENT_SIGNING_KEY_FILE). The signature is Ed25519 over the canonical JSON (keys sorted, no spaces) of {"message_id", "payload", "type"}. A receiver checks it as EVENT_SIGNATURE_CHECK says. A field may come sealed for its receiver as "sealed:v1:<key fingerprint>:<data>" (X25519, HKDF-SHA256, AES-256-GCM) when the sender has the public key of the receiver in EVENT_RECIPIENT_KEYS_FILE.'
+        properties:
+          x-signature-key: { type: string, pattern: '^[0-9a-f]{32}$', description: 'Fingerprint of the signing key: the first 16 bytes of the SHA-256 of its raw public key, in hexadecimal.', examples: ['a8d36fd8040a341c152ad0cc1e4657c0'] }
+          x-signature: { type: string, description: 'The signature, in base64url.', examples: ['Wm9tZS1leGFtcGxlLXNpZ25hdHVyZS1vZi02NC1ieXRlcy1pbi1iYXNlNjR1cmwtZm9ybWF0LWZvci1kb2NzLW9ubHk'] }
   messages:
     TranscribeMedia:
       name: transcribe_media
       title: Transcribe media
       summary: Order - transcribe the medium at an address.
       tags: [{$ref: '#/components/tags/command'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -182,6 +191,7 @@ components:
         stored are deleted at once. A cancellation that arrives before its request leaves the
         request canceled.
       tags: [{$ref: '#/components/tags/command'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -208,6 +218,7 @@ components:
         language is found region by region, not once for the whole medium. It is not published
         for a medium without speech.
       tags: [{$ref: '#/components/tags/event'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -246,6 +257,7 @@ components:
       title: Transcription started
       summary: A worker has started the first window.
       tags: [{$ref: '#/components/tags/event'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -276,6 +288,7 @@ components:
         `languages` list; it is not a failure. A secondary language without a model does not
         fail the request: its speech is left out and it is listed with `transcribed: false`.
       tags: [{$ref: '#/components/tags/event'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -349,6 +362,7 @@ components:
         with a new address and a new `request.uuid`. `language_unsupported` is used only when no
         language found in the speech has a model.
       tags: [{$ref: '#/components/tags/event'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -375,6 +389,7 @@ components:
       title: Transcription canceled
       summary: The cancellation has been applied.
       tags: [{$ref: '#/components/tags/event'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -392,6 +407,7 @@ components:
       title: Notification generated
       summary: A queued job of the service ended in FAILED.
       tags: [{$ref: '#/components/tags/event'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
@@ -436,7 +452,7 @@ components:
       type: object
       required: [url]
       properties:
-        url: { type: string, format: uri, pattern: '^https://', description: 'An HTTPS address readable for a while. Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
+        url: { type: string, pattern: '^(https://|sealed:v1:)', description: 'An HTTPS address readable for a while, or that address sealed for this service (`sealed:v1:…`, opened with `EVENT_ENCRYPTION_KEY_FILE`; see the Signed trait). Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
         content_type: { type: string, description: 'Media type, when the requester knows it.' }
         duration_seconds: { type: number, description: 'Hint; the service measures the medium itself.' }
     Options:

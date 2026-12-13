@@ -48,3 +48,4 @@ First version.
 - Docker images with a read-only root file system for the control plane and the engine,
   Docker Compose and Kubernetes manifests with network policies, OpenAPI and AsyncAPI
   contracts checked by the tests.
+- Optional security of the messages, each part on its own: Ed25519 signatures of what the service publishes (`EVENT_SIGNING_KEY_FILE`), checks of what it takes (`EVENT_SIGNATURE_CHECK` `off`, `verify` or `require`, `EVENT_TRUSTED_KEYS_FILE`), sensitive fields sealed for their receiver with X25519 and AES-256-GCM (`EVENT_RECIPIENT_KEYS_FILE`, `EVENT_ENCRYPTION_KEY_FILE`, `EVENT_ENCRYPTION_CHECK`), and `keys --event-keys` to create the keys; TLS with `amqps://`. The address of `transcribe_media` may come sealed for the service.

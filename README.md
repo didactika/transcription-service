@@ -135,6 +135,8 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `EVENT_NAMESPACE` | `transcription` | Prefix of the routing keys of orders and events |
 | `EVENT_MAX_BYTES` | 1 MiB | Largest event; a larger result goes in ordered parts |
 | `RABBITMQ_URL`, `EVENT_EXCHANGE` | `events` | Broker and topic exchange |
+| `EVENT_SIGNING_KEY_FILE`, `EVENT_SIGNATURE_CHECK`, `EVENT_TRUSTED_KEYS_FILE` | none, `off`, none | Sign the messages of the service and check those it takes ([Securing the messages](#securing-the-messages)) |
+| `EVENT_ENCRYPTION_KEY_FILE`, `EVENT_ENCRYPTION_CHECK`, `EVENT_RECIPIENT_KEYS_FILE` | none, `off`, none | Open the fields sealed for this service, and seal sensitive fields for their receivers |
 | `ORDER_QUEUE` | `transcription.orders` | Queue of the subscriber; `.retry` and `.dead` are added to it |
 | `ORDER_PREFETCH`, `ORDER_MAX_ATTEMPTS`, `ORDER_RETRY_DELAY_MS` | `16`, `5`, `10000` | How the subscriber reads and retries |
 
@@ -181,6 +183,26 @@ Orders may arrive in any order: a cancellation before its request leaves the req
 canceled. Whoever consumes `transcription_completed` joins the parts by `part.index` and
 checks the joined list against `sha256`, computed on the canonical JSON of the segments
 (keys `start_ms`, `end_ms`, `text`, `language`, in that order, no spaces).
+
+### Securing the messages
+
+Every layer is optional and off by default; each one is turned on by itself.
+
+| Layer | How | Off |
+|---|---|---|
+| TLS to the broker | `RABBITMQ_URL=amqps://…`; `NODE_EXTRA_CA_CERTS` for a private certificate authority | `amqp://` |
+| Sign what the service publishes | `EVENT_SIGNING_KEY_FILE`: an Ed25519 private key in PEM; the signature travels in the headers `x-signature-key` and `x-signature` | leave it empty |
+| Check what the service takes | `EVENT_SIGNATURE_CHECK=verify` rejects wrong signatures and unknown keys and takes unsigned messages; `require` also rejects unsigned ones. `EVENT_TRUSTED_KEYS_FILE` lists the trusted public keys, each optionally limited to some message types | `off` |
+| Seal sensitive fields | `EVENT_RECIPIENT_KEYS_FILE` lists the X25519 public key of each receiver by namespace; a sensitive field is sealed for its receiver when its key is there | leave it empty |
+| Open sealed fields | `EVENT_ENCRYPTION_KEY_FILE`: one or more X25519 private keys in PEM. `EVENT_ENCRYPTION_CHECK=require` rejects a message whose expected sealed fields came in clear | `off` |
+
+The sensitive field this service takes is `media.url` of `transcribe_media`: an address that grants access to a file. A requester seals it when it has the key of this service; with `EVENT_ENCRYPTION_CHECK=require` an order whose address comes in clear is rejected. The API is not affected: it is protected by HTTPS and its keys.
+
+`node dist/main.keys.js --event-keys --namespace <EVENT_NAMESPACE>` prints both private keys
+and the entries the other services add to their files. Keys are named by their fingerprint,
+so a key is rotated by listing the new one next to the old one and restarting. A rejected
+message is acknowledged and logged, never retried. On RabbitMQ, give every service its own
+user, with write permission on the exchange and read permission only on its own queues.
 
 ## The speech engine
 

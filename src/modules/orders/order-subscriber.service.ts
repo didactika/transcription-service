@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { IgnoredEventError, ResilientConsumer, type EventMessage, type EventProcessConfig } from "@resilientmq/core";
 import { EventStores } from "../events/event-stores";
+import { MessageGuard } from "../events/security/message-guard";
 import ResilientMqLoggingAdapter from "../events/resilient-mq-logging.adapter";
 import { CancelTranscriptionOrderSchema, TranscribeMediaOrderSchema } from "../requests/request.schemas";
 import { RequestsService } from "../requests/requests.service";
@@ -28,6 +29,7 @@ export class OrderSubscriberService implements OnApplicationShutdown {
     public constructor(
         private readonly config: ConfigService,
         private readonly stores: EventStores,
+        private readonly guard: MessageGuard,
         private readonly requests: RequestsService,
     ) {}
 
@@ -69,6 +71,7 @@ export class OrderSubscriberService implements OnApplicationShutdown {
             processingTimeoutMs: 60_000,
             shutdownTimeoutMs: 15_000,
             ignoreUnknownEvents: true,
+            middleware: [this.guard.middleware({ [`${namespace}.transcribe_media`]: ["media.url"] })],
             ...stores.consumerOptions,
             eventsToProcess: this.handlers(namespace),
         });

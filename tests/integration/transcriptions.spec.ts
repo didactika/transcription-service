@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaService } from "../../src/database/prisma.service";
 import TranscriptParts from "../../src/modules/assembly/transcript-parts";
 import { EventOutbox } from "../../src/modules/events/event-outbox";
+import { MessageSigner } from "../../src/modules/events/security/message-signer";
 import { ProcessQueueService } from "../../src/modules/queue/process-queue.service";
 import { RequestLedger } from "../../src/modules/requests/request-ledger";
 import { AssemblyRunner } from "../../src/modules/transcription/assembly.runner";
@@ -296,7 +297,7 @@ describe("transcriptions", () => {
 
         const config = app.get(ConfigService);
         const small = new ConfigService({ ...Object.fromEntries(["SEGMENT_MAX_CHARS", "SEGMENT_MAX_SECONDS", "RESULT_RETENTION_HOURS"].map((name) => [name, config.getOrThrow(name)])), EVENT_MAX_BYTES: 1500, EVENTS_ENABLED: true, EVENT_NAMESPACE: "transcription" });
-        const assembly = new AssemblyRunner(small, app.get(PrismaService), app.get(RequestLedger), new EventOutbox(small), app.get(ProcessQueueService));
+        const assembly = new AssemblyRunner(small, app.get(PrismaService), app.get(RequestLedger), new EventOutbox(small, app.get(MessageSigner)), app.get(ProcessQueueService));
         const job = await app.get(PrismaService).processQueue.findFirstOrThrow({ where: { type: ProcessType.TRANSCRIPTION_ASSEMBLY } });
 
         expect((await assembly.run(job)).result).toBe("succeeded");
