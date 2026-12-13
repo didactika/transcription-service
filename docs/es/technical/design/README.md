@@ -21,7 +21,7 @@ El plano de control es una sola imagen que se ejecuta como procesos separados. C
 | `publisher` | `src/main.publisher.ts` | Envía al bus los eventos guardados en la bandeja de salida. |
 | `keys` | `src/main.keys.ts` | Crea claves, las imprime y termina. |
 
-Tres rasgos dan forma al diseño. Primera, el trabajo de una solicitud **se divide en trabajos** guardados en la base de datos, así que un fallo repite una ventana, las ventanas de un medio se ejecutan en paralelo en cada hueco libre y cualquier worker puede tomar cualquier trabajo. Segunda, **los eventos se guardan en la transacción de su cambio** (la bandeja de salida) y se envían después, así que un evento nunca anuncia un cambio deshecho y un bus caído no pierde nada. Tercera, **el motor admite trabajo por huecos y por un presupuesto de memoria** y responde `429` cuando está lleno, así que el plano de control espera en lugar de que el motor se quede sin memoria.
+Tres rasgos dan forma al diseño. Primero, el trabajo de una solicitud **se divide en trabajos** guardados en la base de datos, así que un fallo repite una ventana, las ventanas de un medio se ejecutan en paralelo en cada hueco libre y cualquier worker puede tomar cualquier trabajo. Segundo, **los eventos se guardan en la transacción de su cambio** (la bandeja de salida) y se envían después, así que un evento nunca anuncia un cambio deshecho y un bus caído no pierde nada. Tercero, **el motor admite trabajo por huecos y por un presupuesto de memoria** y responde `429` cuando está lleno, así que el plano de control espera en lugar de que el motor se quede sin memoria.
 
 El código se organiza por funcionalidad en `src/modules`, y cada `interface` y `type` vive en `src/types/<funcionalidad>/`.
 
