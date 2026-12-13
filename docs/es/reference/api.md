@@ -1,0 +1,293 @@
+---
+title: API
+summary: Todos los endpoints de la API HTTP, con su método, ruta, ámbito, parámetros y respuestas, agrupados por tema, y el enlace al documento OpenAPI.
+order: 20
+---
+
+El servicio tiene una API HTTP, en su versión 1. Esta página enumera todos sus endpoints. El contrato completo, con todos los esquemas y ejemplos, es el [documento OpenAPI](asset:api/openapi.yaml).
+
+## Convenciones
+
+| Tema | Regla |
+|---|---|
+| Dirección base | El valor de `PUBLIC_BASE_URL`, por ejemplo `https://transcription.example.org` |
+| Credencial | `Authorization: Bearer <service key or token>` en todas las rutas salvo las de estado de salud |
+| Ámbitos | Cada endpoint exige un ámbito; véanse las tablas |
+| Cuerpos | JSON, `content-type: application/json`. Los campos que no están en el contrato se rechazan |
+| Identificadores | Todos los identificadores son `uuid`. Nunca se devuelve ningún identificador de la base de datos |
+| Horas | ISO 8601 en UTC, según el reloj de la base de datos |
+| Listas | Paginadas con un cursor: `limit`, `cursor`, `next_cursor` |
+| Errores | `application/problem+json` con un `code` estable. Véase [Errores](page:reference/errors) |
+| Límite de peticiones | `RATE_LIMIT_PER_MINUTE` peticiones por minuto e identidad; después, `429 rate_limited` |
+| Visibilidad | Un solicitante solo ve sus propias solicitudes, salvo que tenga `transcriptions:read_all` |
+
+Todos los endpoints que necesitan una credencial pueden responder también `401 unauthorized`, `403 insufficient_scope` y `429 rate_limited`. Las tablas siguientes enumeran solo las demás respuestas.
+
+## Resumen de los endpoints
+
+| Método | Ruta | Ámbito | Qué hace |
+|---|---|---|---|
+| `POST` | `/v1/transcriptions` | `transcriptions:write` | Solicita una transcripción |
+| `GET` | `/v1/transcriptions` | `transcriptions:read` | Lista las transcripciones, de la más reciente a la más antigua |
+| `GET` | `/v1/transcriptions/{uuid}` | `transcriptions:read` | Lee una transcripción: estado, historial, idiomas y fallo |
+| `DELETE` | `/v1/transcriptions/{uuid}` | `transcriptions:write` | Cancela una transcripción y borra lo que quede de ella |
+| `GET` | `/v1/transcriptions/{uuid}/result` | `transcriptions:read` | Lee el resultado en JSON, WebVTT, SubRip o texto sin formato |
+| `GET` | `/v1/languages` | `transcriptions:read` | Los idiomas que transcribe el servicio, cada uno con su modelo |
+| `GET` | `/v1/operations/engine` | `operations:read` | La capacidad del motor de voz |
+| `GET` | `/v1/operations/queue` | `operations:read` | El trabajo en espera y en curso, por tipo de trabajo |
+| `GET` | `/v1/operations/metrics` | `operations:read` | Las métricas del servicio |
+| `GET` | `/health/live` | Ninguno | El proceso está en marcha |
+| `GET` | `/health/ready` | Ninguno | El proceso puede atender peticiones |
+
+## Transcripciones
+
+### Solicitar una transcripción
+
+```http
+POST /v1/transcriptions
+```
+
+Guarda la solicitud y pone en cola su plan en una sola transacción. El cuerpo es el mismo que el de la orden `transcribe_media`, sin su sobre.
+
+| Campo del cuerpo | Obligatorio | Tipo | Significado |
+|---|---|---|---|
+| `request.uuid` | No | uuid | Lo elige el solicitante; si se omite, el servicio crea uno |
+| `request.reference` | No | Texto, como máximo 200 caracteres | Texto opaco del solicitante, que se devuelve sin cambios. Sin secretos ni datos personales |
+| `request.priority` | No | `high`, `normal`, `low` | Valor predeterminado: `normal` |
+| `media.url` | Sí | Dirección, como máximo 4096 caracteres | Una dirección HTTPS que pueda leerse durante un tiempo |
+| `media.content_type` | No | Texto, como máximo 255 caracteres | Tipo de medio, cuando se conoce |
+| `media.duration_seconds` | No | Número mayor que 0 | Una indicación; el servicio mide el medio |
+| `options.languages` | No | Lista de como máximo 16 códigos de idioma | Vacía: detecta entre todos. Uno: se toma tal cual. Varios: la detección elige entre ellos |
+| `options.word_timestamps` | No | Booleano | Conserva el tiempo de cada palabra. Valor predeterminado: `false` |
+| `options.segmentation.max_chars` | No | Número entero, de 10 a 1000 | Valor predeterminado: `SEGMENT_MAX_CHARS` |
+| `options.segmentation.max_seconds` | No | Número mayor que 0, hasta 60 | Valor predeterminado: `SEGMENT_MAX_SECONDS` |
+
+```json
+{
+  "request": { "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", "reference": "batch-2026-12/item-0042", "priority": "normal" },
+  "media": { "url": "https://media.example.org/audio/lesson-01.m4a", "content_type": "audio/mp4" },
+  "options": { "languages": [], "word_timestamps": false, "segmentation": { "max_chars": 84, "max_seconds": 6 } }
+}
+```
+
+| Respuesta | Significado |
+|---|---|
+| `201` | La transcripción, en `queued` |
+| `200` | El `request.uuid` ya existía: la transcripción tal como está, sin trabajo nuevo |
+| `400 invalid_request` | El cuerpo no se ajusta al contrato |
+| `409 request_uuid_taken` | Otro solicitante ya usó este `request.uuid` |
+| `422 media_host_not_allowed` | No está permitido leer la dirección del medio |
+
+Guía: [Transcribir un medio](page:guides/transcribe-a-medium).
+
+### Listar las transcripciones
+
+```http
+GET /v1/transcriptions?limit=50&cursor=…&status=completed&reference=batch-2026-12/item-0042
+```
+
+| Parámetro de consulta | Tipo | Significado |
+|---|---|---|
+| `limit` | Número entero, de 1 a 200, 50 por defecto | Tamaño de la página |
+| `cursor` | Texto | El `next_cursor` de la página anterior |
+| `status` | Uno de los estados | Solo las transcripciones en este estado |
+| `reference` | Texto, como máximo 200 caracteres | Solo las transcripciones con este `request.reference` |
+
+| Respuesta | Significado |
+|---|---|
+| `200` | `items`, una lista de transcripciones de la más reciente a la más antigua, y `next_cursor`, que es `null` en la última página |
+| `400 invalid_request` | Un parámetro no es válido |
+
+### Leer una transcripción
+
+```http
+GET /v1/transcriptions/{uuid}
+```
+
+| Respuesta | Significado |
+|---|---|
+| `200` | La transcripción |
+| `400 invalid_request` | `uuid` no es un uuid |
+| `404 not_found` | No existe, o pertenece a otro solicitante |
+
+El objeto transcripción:
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `uuid` | uuid | El `request.uuid` |
+| `reference` | Texto o `null` | El texto del solicitante |
+| `priority` | `high`, `normal`, `low` | Orden en la cola |
+| `source` | `api`, `order` | Cómo llegó la solicitud |
+| `status` | `queued`, `planning`, `transcribing`, `assembling`, `completed`, `failed`, `canceled` | En qué punto está la solicitud |
+| `media.host` | Texto | El host de la dirección. La dirección nunca se muestra |
+| `media.content_type` | Texto o `null` | El tipo de medio indicado |
+| `options` | Objeto | Las opciones de la solicitud |
+| `language` | Texto o `null` | El idioma principal, una vez que el plan lo ha encontrado |
+| `languages` | Lista | Cada uno con `language`, `speech_seconds`, `share`, `confidence`, `transcribed` |
+| `duration_seconds` | Número o `null` | Duración del medio |
+| `speech_seconds` | Número o `null` | Segundos de habla |
+| `windows.total`, `windows.done` | Números enteros | Avance |
+| `failure` | Objeto o `null` | `reason_code`, `message`, `retryable`, `attempts` |
+| `history` | Lista | Cada estado con `at` y, cuando lo hay, `reason` |
+| `created_at` | Hora | Cuándo se guardó la solicitud |
+| `started_at` | Hora o `null` | Cuándo empezó la primera ventana |
+| `finished_at` | Hora o `null` | Cuándo se completó, falló o se canceló |
+
+Guía: [Seguir y cancelar](page:guides/follow-and-cancel).
+
+### Cancelar una transcripción
+
+```http
+DELETE /v1/transcriptions/{uuid}
+```
+
+Equivale a la orden `cancel_transcription`. Las ventanas que no han empezado se omiten; se eliminan el audio en caché y cualquier resultado guardado. Cancelar una transcripción ya cancelada no cambia nada.
+
+| Respuesta | Significado |
+|---|---|
+| `202` | La transcripción, en `canceled` |
+| `400 invalid_request` | `uuid` no es un uuid |
+| `404 not_found` | No existe, o pertenece a otro solicitante |
+
+### Leer el resultado
+
+```http
+GET /v1/transcriptions/{uuid}/result?format=vtt&words=false
+```
+
+| Parámetro de consulta | Valores | Valor predeterminado | Significado |
+|---|---|---|---|
+| `format` | `json`, `vtt`, `srt`, `text` | `json` | Formato de la respuesta |
+| `words` | `true`, `false` | `false` | Añade las palabras con sus tiempos al resultado JSON |
+
+| Respuesta | Tipo de contenido | Significado |
+|---|---|---|
+| `200` | `application/json`, `text/vtt`, `application/x-subrip` o `text/plain` | El resultado |
+| `400 invalid_request` | | Un parámetro no es válido |
+| `404 not_found` | | La transcripción no existe, o pertenece a otro solicitante |
+| `409 result_not_ready` | | La transcripción no se ha completado |
+| `410 result_expired` | | El resultado superó su retención y se eliminó |
+
+El resultado JSON:
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `request.uuid`, `request.reference` | uuid, texto o `null` | La solicitud |
+| `transcript.language` | Texto o `null` | Idioma principal; `null` cuando el medio no contiene habla |
+| `transcript.languages` | Lista | Los idiomas encontrados |
+| `transcript.duration_seconds` | Número | Duración del medio |
+| `transcript.segment_count` | Número entero | Número de segmentos |
+| `transcript.sha256` | 64 caracteres hexadecimales | SHA-256 del JSON canónico de los segmentos |
+| `transcript.bytes` | Número entero | Tamaño de ese JSON canónico |
+| `transcript.segments` | Lista | Cada uno con `start_ms`, `end_ms`, `text` y, cuando no es el idioma principal, `language` |
+| `transcript.words` | Lista | Con `words=true`: cada una con `start_ms`, `end_ms`, `text`, `language` |
+| `metrics.compute_ms` | Número entero | Tiempo que el motor dedicó a las ventanas |
+| `metrics.models` | Objeto | El modelo de cada idioma |
+| `expires_at` | Hora | Cuándo se elimina el resultado |
+
+Guía: [Leer el resultado](page:guides/read-the-result).
+
+## Motor
+
+### Listar los idiomas
+
+```http
+GET /v1/languages
+```
+
+```json
+{
+  "items": [
+    { "language": "en", "model": "cohere-transcribe-2.0-nano" },
+    { "language": "es", "model": "cohere-transcribe-2.0-nano" },
+    { "language": "ru", "model": "whisper-large-v3-turbo" }
+  ]
+}
+```
+
+| Respuesta | Significado |
+|---|---|
+| `200` | Los idiomas que transcribe el servicio, en orden alfabético, cada uno con su modelo |
+| `503 engine_unavailable` | El motor no responde en este momento |
+
+### Leer la capacidad del motor
+
+```http
+GET /v1/operations/engine
+```
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `device` | Texto | Dónde se ejecutan los modelos; `cpu` |
+| `cores` | Número entero | Núcleos que cuenta el motor |
+| `slots` | Número entero | Tareas que el motor ejecuta a la vez |
+| `slots_free` | Número entero | Ranuras libres en este momento |
+| `threads_per_slot` | Número entero | Hilos de cada tarea |
+| `batch_size` | Número entero | Regiones que se entregan juntas a un modelo |
+| `memory_budget_bytes` | Número entero | Memoria con la que planifica el motor |
+| `media_prepared` | Número entero | Medios cuyo audio está en la caché |
+| `model` | Texto | El modelo principal |
+| `language_model` | Texto | El modelo que identifica los idiomas |
+| `language_routes` | Objeto | Idiomas que se envían a otro modelo |
+| `models` | Lista | Todos los modelos elegidos, con los idiomas que transcribe cada uno en este motor |
+
+| Respuesta | Significado |
+|---|---|
+| `200` | La capacidad en este momento |
+| `503 engine_unavailable` | El motor no responde en este momento |
+
+## Operación
+
+### Leer la cola
+
+```http
+GET /v1/operations/queue
+```
+
+`200` con `types`, una entrada por tipo de trabajo: `type`, `pending`, `processing`, `retrying`, `failed`, `oldest_pending_seconds`.
+
+### Leer las métricas
+
+```http
+GET /v1/operations/metrics
+```
+
+`200` con las cifras de la última hora: `messaging` (`window_seconds`, `published`, `consumed`, `retried`, `dead_lettered`, `reconnections`), `queue` (`pending`, `processing`, `failed`) y `outbound_calls` (una lista con `target`, `total`, `failed`, `average_ms`).
+
+Con la cabecera `Accept: text/plain`, la respuesta contiene las mismas cifras en el formato de texto de Prometheus.
+
+Guía: [Operación](page:guides/operations).
+
+### Estado de salud
+
+```http
+GET /health/live
+GET /health/ready
+```
+
+| Ruta | `200` | `503` |
+|---|---|---|
+| `/health/live` | `{"status": "ok"}` | No se usa |
+| `/health/ready` | `{"status": "ok", "checks": {"database": "ok"}}` | `{"status": "unavailable", "checks": {"database": "unavailable"}}` |
+
+## Cabeceras de todas las respuestas
+
+| Cabecera | Valor |
+|---|---|
+| `cache-control` | `no-store` |
+| `x-content-type-options` | `nosniff` |
+| `referrer-policy` | `no-referrer` |
+| `content-security-policy` | `default-src 'none'; frame-ancestors 'none'` |
+
+## La interfaz del motor
+
+El motor tiene una interfaz propia, `engine/v1`, que solo usa el plano de control, con el token compartido. No forma parte de la API pública y no es accesible desde fuera. Se enumera aquí para ayudar a leer los registros y las métricas.
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| `GET` | `/engine/v1/health` | `200` cuando el modelo principal y el modelo de idiomas están cargados; `503` mientras se cargan. No necesita token |
+| `GET` | `/engine/v1/capacity` | El plan y los modelos |
+| `POST` | `/engine/v1/media` | Prepara un medio: lee su audio y localiza sus regiones y sus idiomas |
+| `POST` | `/engine/v1/media/{id}/windows` | Transcribe regiones de un medio preparado |
+| `DELETE` | `/engine/v1/media/{id}` | Elimina el audio de un medio |
+| `GET` | `/metrics` | Contadores del motor desde su arranque |

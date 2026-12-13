@@ -1,0 +1,113 @@
+enum RequestStatus {
+  QUEUED
+  PLANNING
+  TRANSCRIBING
+  ASSEMBLING
+  COMPLETED
+  FAILED
+  CANCELED
+
+  @@schema("transcription")
+}
+
+enum RequestPriority {
+  high
+  normal
+  low
+
+  @@schema("transcription")
+}
+
+enum RequestSource {
+  api
+  order
+
+  @@schema("transcription")
+}
+
+enum WindowStatus {
+  PENDING
+  DONE
+
+  @@schema("transcription")
+}
+
+/// One transcription asked for, by an order or through the API. `uuid` is the `request.uuid` of whoever asked.
+model Request {
+  uuid             String          @id @db.Uuid
+  reference        String?         @db.VarChar(200)
+  priority         RequestPriority @default(normal)
+  source           RequestSource
+  owner            String          @db.VarChar(255)
+  mediaUrl         String?         @map("media_url")
+  mediaHost        String          @map("media_host") @db.VarChar(255)
+  mediaContentType String?         @map("media_content_type") @db.VarChar(255)
+  options          Json
+  status           RequestStatus
+  history          Json
+  language         String?         @db.VarChar(16)
+  languages        Json?
+  mediaId          String?         @map("media_id") @db.VarChar(64)
+  durationMs       Int?            @map("duration_ms")
+  speechMs         Int?            @map("speech_ms")
+  windowsTotal     Int             @default(0) @map("windows_total")
+  windowsDone      Int             @default(0) @map("windows_done")
+  failure          Json?
+  startedAt        DateTime?       @map("started_at") @db.Timestamptz(3)
+  finishedAt       DateTime?       @map("finished_at") @db.Timestamptz(3)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  windows    MediaWindow[]
+  transcript Transcript?
+
+  @@index([owner, createdAt, uuid])
+  @@index([createdAt, uuid])
+  @@index([status, finishedAt])
+  @@index([reference])
+  @@map("request")
+  @@schema("transcription")
+}
+
+/// A stretch of a medium, cut between regions of speech, transcribed on its own.
+model MediaWindow {
+  requestUuid String       @map("request_uuid") @db.Uuid
+  index       Int
+  startMs     Int          @map("start_ms")
+  endMs       Int          @map("end_ms")
+  regions     Json
+  status      WindowStatus @default(PENDING)
+  words       Json?
+  models      Json?
+  computeMs   Int?         @map("compute_ms")
+  doneAt      DateTime?    @map("done_at") @db.Timestamptz(3)
+
+  request Request @relation(fields: [requestUuid], references: [uuid], onDelete: Cascade)
+
+  @@id([requestUuid, index])
+  @@map("media_window")
+  @@schema("transcription")
+}
+
+/// The result of a completed request: segments, words and their fingerprint.
+model Transcript {
+  requestUuid  String   @id @map("request_uuid") @db.Uuid
+  language     String?  @db.VarChar(16)
+  languages    Json
+  durationMs   Int      @map("duration_ms")
+  segments     Json
+  words        Json?
+  segmentCount Int      @map("segment_count")
+  sha256       String   @db.Char(64)
+  bytes        Int
+  models       Json
+  computeMs    Int      @map("compute_ms")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+
+  request Request @relation(fields: [requestUuid], references: [uuid], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("transcript")
+  @@schema("transcription")
+}

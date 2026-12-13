@@ -1,0 +1,48 @@
+---
+title: Servicio de transcripción
+summary: Voz a texto para cualquier audio o vídeo situado en una dirección HTTPS, con el idioma detectado región a región y el resultado en JSON, WebVTT, SubRip o texto.
+order: 1
+---
+
+El servicio de transcripción convierte en texto el habla de un archivo de audio o de vídeo, con el tiempo de cada palabra. Recibe la dirección del archivo, lee solo su audio, encuentra dónde se habla y en qué idioma, transcribe el habla en paralelo y devuelve el resultado en JSON, en subtítulos WebVTT o SubRip, o en texto plano. Se le pide a través de una API HTTP o mediante órdenes en un bus de mensajes, y publica un evento cuando una transcripción empieza, termina o falla. Funciona con procesadores, sin tarjeta gráfica.
+
+> [!NOTE]
+> El servicio no guarda los medios. El motor de voz lee solo el audio de la dirección que recibe, lo conserva mientras trabaja con él y lo borra al terminar la transcripción o, como muy tarde, a las seis horas.
+
+## Encuentre su camino
+
+Elija el recorrido que corresponde a lo que quiere hacer. Cada uno indica las páginas que conviene leer, en orden.
+
+<div class="d-paths">
+<Path title="Llamo al servicio" icon="api-rounded" time="20 min" goal="Obtener una clave, pedir una primera transcripción y leer su resultado, con curl o con Postman." pages={['getting-started/overview', 'getting-started/first-request', 'guides/transcribe-a-medium', 'guides/read-the-result', 'guides/postman']} />
+<Path title="Lo despliego y lo opero" icon="admin-panel-settings-rounded" time="40 min" goal="Instalarlo, dimensionar la máquina, elegir el modelo de voz y mantenerlo en marcha." pages={['getting-started/installation', 'guides/deployment-and-sizing', 'guides/choose-a-model', 'reference/environment-variables', 'guides/operations']} />
+<Path title="Lo conecto por el bus de mensajes" icon="hub-rounded" time="20 min" goal="Enviar órdenes y consumir los eventos de cada transcripción." pages={['concepts/how-it-works', 'guides/events-and-orders', 'reference/events']} />
+<Path title="Quiero saber por qué funciona así" icon="science-rounded" time="45 min" goal="Leer las mediciones que hay detrás del modelo y los ajustes por defecto, y el diseño." pages={['studies/overview', 'studies/speech-models', 'studies/engine-validation', 'studies/recommended-configuration', 'technical/index']} />
+</div>
+
+## Cómo está organizada esta documentación
+
+<FeatureGrid>
+  <Feature icon="rocket-launch-rounded" title="Primeros pasos" href="page:getting-started/overview">Qué hace el servicio, cómo instalarlo y una primera solicitud.</Feature>
+  <Feature icon="lightbulb-rounded" title="Conceptos" href="page:concepts/how-it-works">La vida de una solicitud, idiomas y regiones, ventanas y capacidad, modelos y seguridad.</Feature>
+  <Feature icon="task-alt-rounded" title="Guías" href="page:guides/transcribe-a-medium">Una tarea por página: autenticarse, transcribir, seguir, leer, elegir un modelo, desplegar y operar.</Feature>
+  <Feature icon="menu-book-rounded" title="Referencia" href="page:reference/api">Todos los endpoints, eventos, errores, modelos y variables de entorno.</Feature>
+  <Feature icon="science-rounded" title="Estudios" href="page:studies/overview">Las mediciones de modelos de voz, lotes e identificación del idioma que hay detrás de los valores por defecto.</Feature>
+  <Feature icon="schema-rounded" title="Documentación técnica" href="page:technical">Requisitos, arquitectura, datos y trazabilidad.</Feature>
+</FeatureGrid>
+
+## Por qué existe
+
+Las clases y los vídeos grabados necesitan subtítulos y transcripciones para ser accesibles, poder buscarse y traducirse. Escribirlos a mano no escala, y muchas grabaciones cambian de idioma o mezclan varios. El servicio los escribe de forma automática en servidores corrientes, con un modelo de voz elegido por medición y que se puede configurar.
+
+## Qué hace
+
+<FeatureGrid>
+  <Feature icon="language-rounded" title="Varios idiomas en un medio">El idioma se detecta región a región y un segmento nunca mezcla dos idiomas.</Feature>
+  <Feature icon="subtitles-rounded" title="Cuatro formatos">JSON con el tiempo de cada palabra, WebVTT, SubRip y texto plano.</Feature>
+  <Feature icon="speed-rounded" title="Ventanas en paralelo">Un medio largo se corta entre silencios en ventanas de unos diez minutos, que transcribe cualquier número de workers.</Feature>
+  <Feature icon="tune-rounded" title="El modelo que usted elija">Cohere Transcribe 2.0 nano por defecto; Whisper, Parakeet, Canary o Rumble 2 Flash por configuración.</Feature>
+  <Feature icon="hub-rounded" title="API y bus de mensajes">Las mismas solicitudes por HTTP o como órdenes, y un evento por cada cambio.</Feature>
+  <Feature icon="lock-rounded" title="Claves y ámbitos">Claves de servicio o tokens de un emisor de confianza; cada solicitante ve solo sus propias transcripciones.</Feature>
+  <Feature icon="memory-rounded" title="Capacidad planificada">El motor planifica su trabajo a partir de sus núcleos, su memoria y los modelos que carga, y rechaza trabajo de inmediato cuando está lleno.</Feature>
+</FeatureGrid>

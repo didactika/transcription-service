@@ -1,0 +1,188 @@
+"""The HTTP interface of the engine, `engine/v1`, for the control plane only.
+
+Every route but `/engine/v1/health` needs `Authorization: Bearer <ENGINE_TOKEN>`. The
+engine has no public port: it lives in the internal network of the service.
+
+| Route | What |
+|---|---|
+| `GET /engine/v1/health` | 200 once the default model is loaded |
+| `GET /engine/v1/capacity` | Slots, free slots, threads, batch size, memory budget, models |
+| `POST /engine/v1/media` | Prepare a medium: `{url, languages}` |
+| `POST /engine/v1/media/{id}/windows` | Transcribe regions: `{regions: [{start_ms, end_ms, language}]}` |
+| `DELETE /engine/v1/media/{id}` | Release a medium |
+| `GET /metrics` | Counters in the Prometheus format |
+"""
+
+import hmac
+import json
+import re
+import threading
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .engine import SpeechEngine
+from .errors import EngineError
+
+MAX_BODY = 4 * 1024 * 1024
+MEDIA_ROUTE = re.compile(r"^/engine/v1/media/([0-9a-f-]{36})(/windows)?$")
+
+
+def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPRequestHandler]:
+    """The request handler bound to an engine.
+
+    :param engine: The engine.
+    :param ready: Set once the default model is loaded.
+    :returns: The handler class.
+    """
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt: str, *args: object) -> None:
+            """Requests are not logged one by one; the counters say what happened."""
+
+        def do_GET(self) -> None:
+            """Health, capacity and metrics."""
+            if self.path == "/engine/v1/health":
+                self._send(200 if ready.is_set() else 503, {"status": "ok" if ready.is_set() else "loading"})
+            elif not self._authorised():
+                self._send(401, {"code": "unauthorized", "message": "A valid engine token is required"})
+            elif self.path == "/engine/v1/capacity":
+                self._send(200, self._capacity())
+            elif self.path == "/metrics":
+                self._send_text(200, self._metrics())
+            else:
+                self._send(404, {"code": "not_found", "message": "No such route"})
+
+        def do_POST(self) -> None:
+            """Prepare a medium or transcribe its regions."""
+            if not self._authorised():
+                return self._send(401, {"code": "unauthorized", "message": "A valid engine token is required"})
+            try:
+                body = self._body()
+                if self.path == "/engine/v1/media":
+                    url = body.get("url")
+                    languages = body.get("languages") or []
+                    if not isinstance(url, str) or not isinstance(languages, list) or not all(isinstance(one, str) for one in languages):
+                        raise EngineError(400, "invalid_request", "url is required and languages must be a list of codes")
+                    return self._send(200, engine.prepare(url, languages))
+                match = MEDIA_ROUTE.match(self.path)
+                if match and match.group(2):
+                    regions = body.get("regions")
+                    if not isinstance(regions, list) or not regions or not all(_valid_region(one) for one in regions):
+                        raise EngineError(400, "invalid_request", "regions must be a non-empty list of {start_ms, end_ms, language}")
+                    return self._send(200, engine.transcribe(match.group(1), regions))
+                self._send(404, {"code": "not_found", "message": "No such route"})
+            except EngineError as error:
+                self._send_error(error)
+            except Exception:
+                traceback.print_exc()
+                self._send(500, {"code": "engine_error", "message": "The engine failed", "retryable": True})
+
+        def do_DELETE(self) -> None:
+            """Release a medium."""
+            if not self._authorised():
+                return self._send(401, {"code": "unauthorized", "message": "A valid engine token is required"})
+            match = MEDIA_ROUTE.match(self.path)
+            if not match or match.group(2):
+                return self._send(404, {"code": "not_found", "message": "No such route"})
+            engine.release(match.group(1))
+            self._send(204, None)
+
+        def _authorised(self) -> bool:
+            given = self.headers.get("Authorization", "")
+            return hmac.compare_digest(given.encode(), f"Bearer {engine.config.token}".encode())
+
+        def _body(self) -> dict:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > MAX_BODY:
+                raise EngineError(400, "invalid_request", "The body is missing or too large")
+            try:
+                body = json.loads(self.rfile.read(length))
+            except json.JSONDecodeError as error:
+                raise EngineError(400, "invalid_request", "The body is not JSON") from error
+            if not isinstance(body, dict):
+                raise EngineError(400, "invalid_request", "The body must be an object")
+            return body
+
+        def _capacity(self) -> dict:
+            plan = engine.plan
+            return {
+                "device": "cpu",
+                "cores": plan.cores,
+                "slots": plan.slots,
+                "slots_free": engine.slots.free,
+                "threads_per_slot": plan.threads_per_slot,
+                "batch_size": plan.batch_size,
+                "memory_budget_bytes": plan.memory_budget_bytes,
+                "media_prepared": engine.cache.count(),
+                "model": engine.catalogue.default.name,
+                "language_model": engine.catalogue.identifier.name,
+                "language_routes": dict(engine.catalogue.routing),
+                "models": [{"name": name, "languages": languages} for name, languages in engine.catalogue.shares().items()],
+            }
+
+        def _metrics(self) -> str:
+            counters = engine.counters
+            lines = [
+                f"speech_engine_media_prepared_total {counters.prepared}",
+                f"speech_engine_windows_total {counters.windows}",
+                f"speech_engine_refused_full_total {counters.refused_full}",
+                f"speech_engine_failures_total {counters.failed}",
+                f"speech_engine_audio_seconds_total {counters.audio_seconds:.1f}",
+                f"speech_engine_speech_seconds_total {counters.speech_seconds:.1f}",
+                f"speech_engine_compute_seconds_total {counters.compute_seconds:.1f}",
+                f"speech_engine_slots {engine.plan.slots}",
+                f"speech_engine_slots_free {engine.slots.free}",
+                f"speech_engine_media_cached {engine.cache.count()}",
+            ]
+            return "\n".join(lines) + "\n"
+
+        def _send_error(self, error: EngineError) -> None:
+            extra = {"Retry-After": "2"} if error.status == 429 else {}
+            self._send(error.status, {"code": error.code, "message": error.message, "retryable": error.retryable}, extra)
+
+        def _send(self, status: int, body: object, headers: dict | None = None) -> None:
+            data = b"" if body is None else json.dumps(body).encode("utf-8")
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                for name, value in (headers or {}).items():
+                    self.send_header(name, value)
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def _send_text(self, status: int, text: str) -> None:
+            data = text.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    return Handler
+
+
+def _valid_region(region: object) -> bool:
+    """Whether a region of a window request is well formed.
+
+    :param region: The region.
+    :returns: Whether it has integer bounds in order and a language.
+    """
+    return (isinstance(region, dict) and isinstance(region.get("start_ms"), int) and isinstance(region.get("end_ms"), int)
+            and 0 <= region["start_ms"] < region["end_ms"] and isinstance(region.get("language"), str))
+
+
+def serve(engine: SpeechEngine, ready: threading.Event) -> ThreadingHTTPServer:
+    """Builds the server of an engine, not yet serving.
+
+    :param engine: The engine.
+    :param ready: Set once the default model is loaded.
+    :returns: The server.
+    """
+    server = ThreadingHTTPServer(("0.0.0.0", engine.config.port), make_handler(engine, ready))
+    server.daemon_threads = True
+    return server

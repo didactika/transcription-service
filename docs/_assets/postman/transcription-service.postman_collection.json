@@ -1,0 +1,2666 @@
+{
+  "info": {
+    "_postman_id": "49d97748-a6ea-4c42-a262-dbb33819f1aa",
+    "name": "Transcription service API",
+    "version": "1.0.0",
+    "description": "Contract of the HTTP API of the transcription service. Everything that can be asked with an\norder on the message bus can be asked here with the same body, and read back afterwards:\nthe status and history of a request, its languages and its result.\n\n**Access.** Every route asks for `Authorization: Bearer`, with scopes by action; the only\nexceptions are the health routes. Requests are limited by identity (`429`). A requester sees\nonly its own requests unless it has `transcriptions:read_all`.\n\n**Requests.** `request.uuid` is chosen by the requester, or by the service when left out. A\nrepeated `request.uuid` creates no new work. `request.reference` is an opaque text of the\nrequester, at most 200 characters, without secrets or personal data, given back unchanged.\n\n**The media address.** An HTTPS address the requester guarantees is readable for a while. It\nis read only if its host is in `MEDIA_ALLOWED_HOSTS` (any public host when the list is\nempty); private networks are refused and every redirection is checked again. Once the\nrequest is closed the address is forgotten and only its host is kept.\n\n**Languages.** A medium can hold speech in several languages; each region of speech is\ntranscribed in its own language and no segment mixes two. The result gives the main language\n(the one with most seconds of speech) and the list of all those found.\n\n**Conventions.** Every identifier that is a uuid is called `uuid`; no internal database\nidentifier is ever returned. Lists are paged with a cursor. Errors use\n`application/problem+json`.\n\nEvery example uses invented data.\n\n\nWritten from docs/api/openapi.yaml by tools/build-postman.mjs. Set the variables `baseUrl` and `key` of the collection before sending a request.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "description": "Where the API answers."
+    },
+    {
+      "key": "key",
+      "value": "",
+      "description": "A service key or a JWT with the scopes of the requests you send."
+    }
+  ],
+  "item": [
+    {
+      "name": "transcriptions",
+      "description": "Asking for, reading and canceling transcriptions",
+      "item": [
+        {
+          "name": "Ask for a transcription",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions"
+              ]
+            },
+            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 existing",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"planning\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
+            },
+            {
+              "name": "201 queued",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"queued\",\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  },\n  \"language\": null,\n  \"languages\": [],\n  \"duration_seconds\": null,\n  \"speech_seconds\": null,\n  \"windows\": {\n    \"total\": 0,\n    \"done\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": null,\n  \"finished_at\": null\n}"
+            },
+            {
+              "name": "400 invalid",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/invalid-request\",\n  \"title\": \"Invalid request\",\n  \"status\": 400,\n  \"detail\": \"media.url: Invalid URL\",\n  \"code\": \"invalid_request\"\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "409 taken",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/request-uuid-taken\",\n  \"title\": \"Conflict\",\n  \"status\": 409,\n  \"detail\": \"Another requester already used this request.uuid.\",\n  \"code\": \"request_uuid_taken\"\n}"
+            },
+            {
+              "name": "422 host",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/media-host-not-allowed\",\n  \"title\": \"Unprocessable request\",\n  \"status\": 422,\n  \"detail\": \"The host media.example.net is not in the list of allowed hosts.\",\n  \"code\": \"media_host_not_allowed\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Ask for a transcription (Two languages expected; detection chooses only between them)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions"
+              ]
+            },
+            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester answers `409`.\n\nScope: transcriptions:write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-02.m4a\"\n  },\n  \"options\": {\n    \"languages\": [\n      \"es\",\n      \"en\"\n    ],\n    \"word_timestamps\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List transcriptions, newest first",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "50",
+                  "description": "Size of the page.",
+                  "disabled": true
+                },
+                {
+                  "key": "cursor",
+                  "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
+                  "description": "The `next_cursor` of the previous page.",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "completed",
+                  "description": "Only the transcriptions in this status.",
+                  "disabled": true
+                },
+                {
+                  "key": "reference",
+                  "value": "batch-2026-12/item-0042",
+                  "description": "Only the transcriptions with this `request.reference`.",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Scope: transcriptions:read."
+          },
+          "response": [
+            {
+              "name": "200 page",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Size of the page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
+                      "description": "The `next_cursor` of the previous page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "completed",
+                      "description": "Only the transcriptions in this status.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "reference",
+                      "value": "batch-2026-12/item-0042",
+                      "description": "Only the transcriptions with this `request.reference`.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n      \"reference\": \"batch-2026-12/item-0042\",\n      \"priority\": \"normal\",\n      \"source\": \"api\",\n      \"status\": \"completed\",\n      \"media\": {\n        \"host\": \"media.example.org\",\n        \"content_type\": \"audio/mp4\"\n      },\n      \"options\": {\n        \"languages\": [],\n        \"word_timestamps\": false,\n        \"segmentation\": {}\n      },\n      \"language\": \"es\",\n      \"languages\": [\n        {\n          \"language\": \"es\",\n          \"speech_seconds\": 3120.4,\n          \"share\": 1,\n          \"confidence\": 0.97,\n          \"transcribed\": true\n        }\n      ],\n      \"duration_seconds\": 3605.2,\n      \"speech_seconds\": 3120.4,\n      \"windows\": {\n        \"total\": 6,\n        \"done\": 6\n      },\n      \"failure\": null,\n      \"history\": [\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-12-11T09:00:01.000Z\"\n        },\n        {\n          \"status\": \"completed\",\n          \"at\": \"2026-12-11T09:02:17.520Z\"\n        }\n      ],\n      \"created_at\": \"2026-12-11T09:00:01.000Z\",\n      \"started_at\": \"2026-12-11T09:00:41.120Z\",\n      \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"next_cursor\": null\n}"
+            },
+            {
+              "name": "400 invalid",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Size of the page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
+                      "description": "The `next_cursor` of the previous page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "completed",
+                      "description": "Only the transcriptions in this status.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "reference",
+                      "value": "batch-2026-12/item-0042",
+                      "description": "Only the transcriptions with this `request.reference`.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/invalid-request\",\n  \"title\": \"Invalid request\",\n  \"status\": 400,\n  \"detail\": \"media.url: Invalid URL\",\n  \"code\": \"invalid_request\"\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Size of the page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
+                      "description": "The `next_cursor` of the previous page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "completed",
+                      "description": "Only the transcriptions in this status.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "reference",
+                      "value": "batch-2026-12/item-0042",
+                      "description": "Only the transcriptions with this `request.reference`.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Size of the page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
+                      "description": "The `next_cursor` of the previous page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "completed",
+                      "description": "Only the transcriptions in this status.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "reference",
+                      "value": "batch-2026-12/item-0042",
+                      "description": "Only the transcriptions with this `request.reference`.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50",
+                      "description": "Size of the page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
+                      "description": "The `next_cursor` of the previous page.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "completed",
+                      "description": "Only the transcriptions in this status.",
+                      "disabled": true
+                    },
+                    {
+                      "key": "reference",
+                      "value": "batch-2026-12/item-0042",
+                      "description": "Only the transcriptions with this `request.reference`.",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Read a transcription: status, history, languages and failure",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions",
+                ":uuid"
+              ],
+              "variable": [
+                {
+                  "key": "uuid",
+                  "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                  "description": "The `request.uuid` of the transcription."
+                }
+              ]
+            },
+            "description": "Scope: transcriptions:read."
+          },
+          "response": [
+            {
+              "name": "200 completed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"planning\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
+            },
+            {
+              "name": "200 failed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"uuid\": \"7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\n  \"reference\": \"order-100001\",\n  \"priority\": \"normal\",\n  \"source\": \"order\",\n  \"status\": \"failed\",\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": null\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {}\n  },\n  \"language\": null,\n  \"languages\": [],\n  \"duration_seconds\": null,\n  \"speech_seconds\": null,\n  \"windows\": {\n    \"total\": 0,\n    \"done\": 0\n  },\n  \"failure\": {\n    \"reason_code\": \"media_access_denied\",\n    \"message\": \"The address no longer gives access\",\n    \"retryable\": true,\n    \"attempts\": 1\n  },\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:05.000Z\"\n    },\n    {\n      \"status\": \"planning\",\n      \"at\": \"2026-12-11T09:00:05.100Z\"\n    },\n    {\n      \"status\": \"failed\",\n      \"at\": \"2026-12-11T09:00:07.300Z\",\n      \"reason\": \"media_access_denied\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:05.000Z\",\n  \"started_at\": null,\n  \"finished_at\": \"2026-12-11T09:00:07.300Z\"\n}"
+            },
+            {
+              "name": "400 invalid",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/invalid-request\",\n  \"title\": \"Invalid request\",\n  \"status\": 400,\n  \"detail\": \"media.url: Invalid URL\",\n  \"code\": \"invalid_request\"\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "404 notFound",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/not-found\",\n  \"title\": \"Not found\",\n  \"status\": 404,\n  \"detail\": \"Transcription not found.\",\n  \"code\": \"not_found\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cancel a transcription and erase what is left of it",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions",
+                ":uuid"
+              ],
+              "variable": [
+                {
+                  "key": "uuid",
+                  "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                  "description": "The `request.uuid` of the transcription."
+                }
+              ]
+            },
+            "description": "The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and whatever result was stored are deleted at once. Canceling a transcription already canceled changes nothing.\n\nScope: transcriptions:write."
+          },
+          "response": [
+            {
+              "name": "202 canceled",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and whatever result was stored are deleted at once. Canceling a transcription already canceled changes nothing.\n\nScope: transcriptions:write."
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"uuid\": \"ec786b8e-9100-44af-aea7-63057c93d17b\",\n  \"reference\": \"order-100002\",\n  \"priority\": \"low\",\n  \"source\": \"api\",\n  \"status\": \"canceled\",\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"video/mp4\"\n  },\n  \"options\": {\n    \"languages\": [\n      \"es\"\n    ],\n    \"word_timestamps\": false,\n    \"segmentation\": {}\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 1520.5,\n      \"share\": 1,\n      \"confidence\": 1,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 1804,\n  \"speech_seconds\": 1520.5,\n  \"windows\": {\n    \"total\": 3,\n    \"done\": 1\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:02:00.000Z\"\n    },\n    {\n      \"status\": \"planning\",\n      \"at\": \"2026-12-11T09:02:00.100Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:02:20.000Z\"\n    },\n    {\n      \"status\": \"canceled\",\n      \"at\": \"2026-12-11T09:03:10.000Z\",\n      \"reason\": \"canceled\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:02:00.000Z\",\n  \"started_at\": \"2026-12-11T09:02:21.000Z\",\n  \"finished_at\": \"2026-12-11T09:03:10.000Z\"\n}"
+            },
+            {
+              "name": "400 invalid",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and whatever result was stored are deleted at once. Canceling a transcription already canceled changes nothing.\n\nScope: transcriptions:write."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/invalid-request\",\n  \"title\": \"Invalid request\",\n  \"status\": 400,\n  \"detail\": \"media.url: Invalid URL\",\n  \"code\": \"invalid_request\"\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and whatever result was stored are deleted at once. Canceling a transcription already canceled changes nothing.\n\nScope: transcriptions:write."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and whatever result was stored are deleted at once. Canceling a transcription already canceled changes nothing.\n\nScope: transcriptions:write."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "404 notFound",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and whatever result was stored are deleted at once. Canceling a transcription already canceled changes nothing.\n\nScope: transcriptions:write."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/not-found\",\n  \"title\": \"Not found\",\n  \"status\": 404,\n  \"detail\": \"Transcription not found.\",\n  \"code\": \"not_found\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid"
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and whatever result was stored are deleted at once. Canceling a transcription already canceled changes nothing.\n\nScope: transcriptions:write."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Read the result in JSON, WebVTT, SubRip or plain text",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions",
+                ":uuid",
+                "result"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "vtt",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "words",
+                  "value": "true",
+                  "description": "Add the timed words to the JSON result.",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "uuid",
+                  "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                  "description": "The `request.uuid` of the transcription."
+                }
+              ]
+            },
+            "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+          },
+          "response": [
+            {
+              "name": "200 result",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"request\": {\n    \"uuid\": \"17938d41-e758-4182-820d-b869657cb73d\",\n    \"reference\": \"batch-2026-12/item-0043\"\n  },\n  \"transcript\": {\n    \"language\": \"es\",\n    \"languages\": [\n      {\n        \"language\": \"es\",\n        \"speech_seconds\": 2496.3,\n        \"share\": 0.8,\n        \"confidence\": 0.96,\n        \"transcribed\": true\n      },\n      {\n        \"language\": \"en\",\n        \"speech_seconds\": 624.1,\n        \"share\": 0.2,\n        \"confidence\": 0.93,\n        \"transcribed\": true\n      }\n    ],\n    \"duration_seconds\": 3410,\n    \"segment_count\": 3,\n    \"sha256\": \"6e3c2615d7ac6821e878b472bbd01fbdf350d302b3f7dca64140033d524a103d\",\n    \"bytes\": 264,\n    \"segments\": [\n      {\n        \"start_ms\": 1200,\n        \"end_ms\": 4380,\n        \"text\": \"Bienvenidos a la primera sesión del curso.\"\n      },\n      {\n        \"start_ms\": 4600,\n        \"end_ms\": 8120,\n        \"text\": \"Hoy veremos cómo se organiza el material.\"\n      },\n      {\n        \"start_ms\": 8400,\n        \"end_ms\": 11900,\n        \"text\": \"Let us start with the reading list.\",\n        \"language\": \"en\"\n      }\n    ],\n    \"words\": [\n      {\n        \"start_ms\": 1250,\n        \"end_ms\": 1900,\n        \"text\": \"Bienvenidos\",\n        \"language\": \"es\"\n      },\n      {\n        \"start_ms\": 1900,\n        \"end_ms\": 2050,\n        \"text\": \"a\",\n        \"language\": \"es\"\n      }\n    ]\n  },\n  \"metrics\": {\n    \"compute_ms\": 87100,\n    \"models\": {\n      \"es\": \"primary\",\n      \"en\": \"primary\"\n    }\n  },\n  \"expires_at\": \"2026-12-18T10:02:05.300Z\"\n}"
+            },
+            {
+              "name": "200 vtt",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/vtt"
+                }
+              ],
+              "body": "WEBVTT\n\n00:00:01.200 --> 00:00:04.380\nBienvenidos a la primera sesión del curso.\n\n00:00:08.400 --> 00:00:11.900\n<lang en>Let us start with the reading list.</lang>\n"
+            },
+            {
+              "name": "200 srt",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/x-subrip"
+                }
+              ],
+              "body": "1\n00:00:01,200 --> 00:00:04,380\nBienvenidos a la primera sesión del curso.\n"
+            },
+            {
+              "name": "200 text",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                }
+              ],
+              "body": "Bienvenidos a la primera sesión del curso. Hoy veremos cómo se organiza el material.\n"
+            },
+            {
+              "name": "400 invalid",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/invalid-request\",\n  \"title\": \"Invalid request\",\n  \"status\": 400,\n  \"detail\": \"media.url: Invalid URL\",\n  \"code\": \"invalid_request\"\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "404 notFound",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/not-found\",\n  \"title\": \"Not found\",\n  \"status\": 404,\n  \"detail\": \"Transcription not found.\",\n  \"code\": \"not_found\"\n}"
+            },
+            {
+              "name": "409 notReady",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/result-not-ready\",\n  \"title\": \"Conflict\",\n  \"status\": 409,\n  \"detail\": \"The transcription is transcribing; a result exists only once it is completed.\",\n  \"code\": \"result_not_ready\"\n}"
+            },
+            {
+              "name": "410 expired",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/result-expired\",\n  \"title\": \"Gone\",\n  \"status\": 410,\n  \"detail\": \"The result has passed its retention and was deleted.\",\n  \"code\": \"result_expired\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions/:uuid/result",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions",
+                    ":uuid",
+                    "result"
+                  ],
+                  "query": [
+                    {
+                      "key": "format",
+                      "value": "vtt",
+                      "description": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "words",
+                      "value": "true",
+                      "description": "Add the timed words to the JSON result.",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "uuid",
+                      "value": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
+                      "description": "The `request.uuid` of the transcription."
+                    }
+                  ]
+                },
+                "description": "The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS` after it. In WebVTT a segment in a language other than the main one is marked with a `lang` span. The timed words are given in JSON when the request asked for `word_timestamps`.\n\nScope: transcriptions:read."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "engine",
+      "description": "Languages and capacity of the speech engine",
+      "item": [
+        {
+          "name": "The languages the service transcribes, each with its model",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/languages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "languages"
+              ]
+            },
+            "description": "Scope: transcriptions:read."
+          },
+          "response": [
+            {
+              "name": "200 languages",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/languages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "languages"
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"language\": \"en\",\n      \"model\": \"cohere-transcribe-2.0-nano\"\n    },\n    {\n      \"language\": \"es\",\n      \"model\": \"cohere-transcribe-2.0-nano\"\n    },\n    {\n      \"language\": \"ru\",\n      \"model\": \"whisper-large-v3-turbo\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/languages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "languages"
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/languages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "languages"
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/languages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "languages"
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            },
+            {
+              "name": "503 unavailable",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/languages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "languages"
+                  ]
+                },
+                "description": "Scope: transcriptions:read."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/engine-unavailable\",\n  \"title\": \"Unavailable\",\n  \"status\": 503,\n  \"detail\": \"The speech engine does not answer now.\",\n  \"code\": \"engine_unavailable\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "The capacity of the speech engine: slots, threads, batch size, memory and models",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/operations/engine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "operations",
+                "engine"
+              ]
+            },
+            "description": "Scope: operations:read."
+          },
+          "response": [
+            {
+              "name": "200 capacity",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/engine",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "engine"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"device\": \"cpu\",\n  \"cores\": 16,\n  \"slots\": 4,\n  \"slots_free\": 3,\n  \"threads_per_slot\": 4,\n  \"batch_size\": 8,\n  \"memory_budget_bytes\": 25769803776,\n  \"media_prepared\": 2,\n  \"model\": \"cohere-transcribe-2.0-nano\",\n  \"language_model\": \"cohere-transcribe-2.0-nano\",\n  \"language_routes\": {\n    \"ru\": \"whisper-large-v3-turbo\"\n  },\n  \"models\": [\n    {\n      \"name\": \"cohere-transcribe-2.0-nano\",\n      \"languages\": [\n        \"ar\",\n        \"de\",\n        \"el\",\n        \"en\",\n        \"es\",\n        \"fr\",\n        \"it\",\n        \"ja\",\n        \"ko\",\n        \"nl\",\n        \"pl\",\n        \"pt\",\n        \"vi\",\n        \"zh\"\n      ]\n    },\n    {\n      \"name\": \"whisper-large-v3-turbo\",\n      \"languages\": [\n        \"ru\"\n      ]\n    }\n  ]\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/engine",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "engine"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/engine",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "engine"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/engine",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "engine"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            },
+            {
+              "name": "503 unavailable",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/engine",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "engine"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/engine-unavailable\",\n  \"title\": \"Unavailable\",\n  \"status\": 503,\n  \"detail\": \"The speech engine does not answer now.\",\n  \"code\": \"engine_unavailable\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "operations",
+      "description": "Queue, metrics and health",
+      "item": [
+        {
+          "name": "Work waiting and in progress, by job type",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/operations/queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "operations",
+                "queue"
+              ]
+            },
+            "description": "Scope: operations:read."
+          },
+          "response": [
+            {
+              "name": "200 busy",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/queue",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "queue"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"types\": [\n    {\n      \"type\": \"TRANSCRIPTION_PLAN\",\n      \"pending\": 1,\n      \"processing\": 2,\n      \"retrying\": 0,\n      \"failed\": 0,\n      \"oldest_pending_seconds\": 4\n    },\n    {\n      \"type\": \"TRANSCRIPTION_WINDOW\",\n      \"pending\": 18,\n      \"processing\": 4,\n      \"retrying\": 1,\n      \"failed\": 0,\n      \"oldest_pending_seconds\": 95\n    }\n  ]\n}"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/queue",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "queue"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/queue",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "queue"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/queue",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "queue"
+                  ]
+                },
+                "description": "Scope: operations:read."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Metrics of the service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/operations/metrics",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "operations",
+                "metrics"
+              ]
+            },
+            "description": "The figures of the messaging library plus those of the queue and of the calls to the engine. `Accept: text/plain` gives the same in the Prometheus text format.\n\nScope: operations:read."
+          },
+          "response": [
+            {
+              "name": "200 sample",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/metrics",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "metrics"
+                  ]
+                },
+                "description": "The figures of the messaging library plus those of the queue and of the calls to the engine. `Accept: text/plain` gives the same in the Prometheus text format.\n\nScope: operations:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"messaging\": {\n    \"window_seconds\": 3600,\n    \"published\": 120,\n    \"consumed\": 40,\n    \"retried\": 0,\n    \"dead_lettered\": 0,\n    \"reconnections\": 0\n  },\n  \"queue\": {\n    \"pending\": 18,\n    \"processing\": 6,\n    \"failed\": 0\n  },\n  \"outbound_calls\": [\n    {\n      \"target\": \"engine\",\n      \"total\": 64,\n      \"failed\": 2,\n      \"average_ms\": 41250\n    }\n  ]\n}"
+            },
+            {
+              "name": "200 prometheus",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/metrics",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "metrics"
+                  ]
+                },
+                "description": "The figures of the messaging library plus those of the queue and of the calls to the engine. `Accept: text/plain` gives the same in the Prometheus text format.\n\nScope: operations:read."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain"
+                }
+              ],
+              "body": "service_queue_pending 18\nservice_outbound_calls_last_hour{target=\"engine\"} 64\n"
+            },
+            {
+              "name": "401 unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/metrics",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "metrics"
+                  ]
+                },
+                "description": "The figures of the messaging library plus those of the queue and of the calls to the engine. `Accept: text/plain` gives the same in the Prometheus text format.\n\nScope: operations:read."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unauthorized\",\n  \"title\": \"Unauthorized\",\n  \"status\": 401,\n  \"detail\": \"A valid service key or token is required.\",\n  \"code\": \"unauthorized\"\n}"
+            },
+            {
+              "name": "403 forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/metrics",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "metrics"
+                  ]
+                },
+                "description": "The figures of the messaging library plus those of the queue and of the calls to the engine. `Accept: text/plain` gives the same in the Prometheus text format.\n\nScope: operations:read."
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/insufficient-scope\",\n  \"title\": \"Forbidden\",\n  \"status\": 403,\n  \"detail\": \"This operation needs the scope transcriptions:write.\",\n  \"code\": \"insufficient_scope\"\n}"
+            },
+            {
+              "name": "429 limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/operations/metrics",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "operations",
+                    "metrics"
+                  ]
+                },
+                "description": "The figures of the messaging library plus those of the queue and of the calls to the engine. `Accept: text/plain` gives the same in the Prometheus text format.\n\nScope: operations:read."
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/rate-limited\",\n  \"title\": \"Too many requests\",\n  \"status\": 429,\n  \"detail\": \"Too many requests; try again later.\",\n  \"code\": \"rate_limited\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "The process is up",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health/live",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "live"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "200 ok",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/health/live",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health",
+                    "live"
+                  ]
+                },
+                "description": "",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "The process can serve",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health",
+                "ready"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [
+            {
+              "name": "200 ok",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/health/ready",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health",
+                    "ready"
+                  ]
+                },
+                "description": "",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\",\n  \"checks\": {\n    \"database\": \"ok\"\n  }\n}"
+            },
+            {
+              "name": "503 down",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/health/ready",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health",
+                    "ready"
+                  ]
+                },
+                "description": "",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"unavailable\",\n  \"checks\": {\n    \"database\": \"unavailable\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

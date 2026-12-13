@@ -1,0 +1,170 @@
+"""What the engine does: prepare a medium and transcribe its regions."""
+
+import threading
+import time
+from dataclasses import dataclass, field
+
+from .admission import Slots
+from .cache import CachedMedia, MediaCache
+from .capacity import Plan
+from .catalogue import Catalogue
+from .config import EngineConfig
+from .errors import EngineError
+from .media import SAMPLE_RATE, AddressGuard, extract_pcm
+from .protocols import SpeechDetector
+from .regions import Region, smooth, summary
+
+
+@dataclass
+class Counters:
+    """What the engine has done since it started, for `/metrics`."""
+
+    prepared: int = 0
+    windows: int = 0
+    refused_full: int = 0
+    failed: int = 0
+    audio_seconds: float = 0.0
+    speech_seconds: float = 0.0
+    compute_seconds: float = 0.0
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def add(self, **values: float) -> None:
+        """Adds to the counters.
+
+        :param values: Counter names and amounts.
+        """
+        with self.lock:
+            for name, amount in values.items():
+                setattr(self, name, getattr(self, name) + amount)
+
+
+class SpeechEngine:
+    """See the module."""
+
+    def __init__(self, config: EngineConfig, plan: Plan, catalogue: Catalogue, detector: SpeechDetector, guard: AddressGuard | None = None) -> None:
+        """
+        :param config: The configuration.
+        :param plan: How the machine is used.
+        :param catalogue: The models.
+        :param detector: Finds the speech.
+        :param guard: Checks addresses; built from the configuration when omitted.
+        """
+        self.config = config
+        self.plan = plan
+        self.catalogue = catalogue
+        self.detector = detector
+        self.guard = guard or AddressGuard(config.allowed_hosts, config.allow_private_networks)
+        self.cache = MediaCache(config.cache_dir, config.cache_ttl_seconds)
+        self.slots = Slots(plan.slots)
+        self.counters = Counters()
+
+    def prepare(self, url: str, languages: list[str]) -> dict:
+        """Reads the audio of a medium, finds its speech and the language of each region.
+
+        :param url: Where the medium is; HTTPS, readable for a while.
+        :param languages: Languages expected: one fixes it, several narrow the choice, none leaves it open.
+        :returns: The medium identifier, its length, its regions and its languages.
+        :raises EngineError: When the medium cannot be read or the engine is full.
+        """
+        expected = tuple(dict.fromkeys(language.lower() for language in languages))
+        try:
+            with self.slots.take():
+                started = time.monotonic()
+                final = self.guard.resolve(url, timeout=30)
+                media_id, path = self.cache.new_path()
+                duration = extract_pcm(final, path, self.config.max_media_seconds, self.config.media_timeout_seconds)
+                media = CachedMedia(media_id, path, duration)
+                audio = media.samples(0, int(duration * 16000) + 1)
+                regions = [Region(start, end) for start, end in self.detector.regions(audio, self.config.region_max_seconds)]
+                self._identify(media, regions, expected)
+                media.regions = regions
+                self.cache.add(media)
+                speech = sum(region.seconds for region in regions)
+                self.counters.add(prepared=1, audio_seconds=duration, compute_seconds=time.monotonic() - started)
+        except EngineError as error:
+            self.counters.add(refused_full=1 if error.code == "engine_full" else 0, failed=0 if error.code == "engine_full" else 1)
+            raise
+        return {
+            "media_id": media_id,
+            "duration_ms": round(duration * 1000),
+            "speech_ms": round(speech * 1000),
+            "regions": [region.to_json() for region in regions],
+            "languages": summary(regions, self.catalogue.supported()),
+        }
+
+    def transcribe(self, media_id: str, regions: list[dict]) -> dict:
+        """Transcribes regions of a prepared medium, each with the model of its language:
+        in batches of regions of similar length, or all at once in the order of the medium
+        for a model that groups them itself.
+
+        :param media_id: The medium.
+        :param regions: Regions with `start_ms`, `end_ms` and `language`.
+        :returns: The timed words, with times in milliseconds from the start of the medium,
+            and the model that transcribed each language.
+        :raises EngineError: When the medium is unknown, a language has no model or the engine is full.
+        """
+        media = self.cache.get(media_id)
+        if media is None:
+            raise EngineError(404, "media_not_found", "The medium is not prepared, or was released")
+        groups: dict[str, list[dict]] = {}
+        for region in regions:
+            language = str(region.get("language") or "").lower()
+            if self.catalogue.model_for(language) is None:
+                raise EngineError(422, "language_unsupported", f"No model transcribes {language or 'an unknown language'}")
+            groups.setdefault(language, []).append(region)
+        try:
+            with self.slots.take():
+                started = time.monotonic()
+                words: list[dict] = []
+                for language, group in groups.items():
+                    model = self.catalogue.model_for(language)
+                    ordered = sorted(group, key=lambda one: (one["start_ms"], one["end_ms"]) if model.packs else (one["end_ms"] - one["start_ms"], 0))
+                    size = len(ordered) if model.packs else self.plan.batch_size
+                    for index in range(0, len(ordered), size):
+                        batch = ordered[index:index + size]
+                        pieces = [media.samples(MediaCache.seconds_to_samples(one["start_ms"]), MediaCache.seconds_to_samples(one["end_ms"])) for one in batch]
+                        for region, found in zip(batch, model.transcribe(pieces, language)):
+                            for start, end, text in found:
+                                words.append({"start_ms": region["start_ms"] + round(start * 1000), "end_ms": region["start_ms"] + round(end * 1000), "text": text, "language": language})
+                speech = sum(one["end_ms"] - one["start_ms"] for one in regions) / 1000
+                self.counters.add(windows=1, speech_seconds=speech, compute_seconds=time.monotonic() - started)
+        except EngineError as error:
+            if error.code == "engine_full":
+                self.counters.add(refused_full=1)
+            raise
+        words.sort(key=lambda one: (one["start_ms"], one["end_ms"]))
+        return {"words": words, "models": {language: self.catalogue.model_for(language).name for language in groups}}
+
+    def release(self, media_id: str) -> bool:
+        """Deletes the audio of a medium.
+
+        :param media_id: The medium.
+        :returns: Whether it was there.
+        """
+        return self.cache.remove(media_id)
+
+    def _identify(self, media: CachedMedia, regions: list[Region], expected: tuple[str, ...]) -> None:
+        """Gives every region its language: the expected one when there is only one,
+        otherwise the one the identifying model finds among the candidates, smoothed. The
+        model hears the first seconds of each region, which tell the language as well as
+        the whole of it at a fraction of the work.
+
+        :param media: The medium.
+        :param regions: Its regions.
+        :param expected: Languages expected.
+        """
+        if not regions:
+            return
+        if len(expected) == 1:
+            for region in regions:
+                region.language, region.confidence = expected[0], 1.0
+            return
+        model = self.catalogue.identifier
+        candidates = expected or self.catalogue.identifiable()
+        sample = int(self.config.language_sample_seconds * SAMPLE_RATE)
+        for index in range(0, len(regions), self.plan.batch_size):
+            batch = regions[index:index + self.plan.batch_size]
+            votes = model.identify([media.samples(region.start, min(region.end, region.start + sample)) for region in batch], candidates)
+            for region, (language, confidence) in zip(batch, votes):
+                region.language, region.confidence = language, confidence
+        smooth(regions, self.config.language_min_span_seconds)

@@ -1,0 +1,132 @@
+import { Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { IgnoredEventError, ResilientConsumer, type EventMessage, type EventProcessConfig } from "@resilientmq/core";
+import { EventStores } from "../events/event-stores";
+import { MessageGuard } from "../events/security/message-guard";
+import ResilientMqLoggingAdapter from "../events/resilient-mq-logging.adapter";
+import { CancelTranscriptionOrderSchema, TranscribeMediaOrderSchema } from "../requests/request.schemas";
+import { RequestsService } from "../requests/requests.service";
+import type { z } from "zod";
+
+/** The orders the service takes, by name; the type of each is `<EVENT_NAMESPACE>.<name>`. */
+export const ORDER_NAMES = ["transcribe_media", "cancel_transcription"] as const;
+
+/**
+ * Reads the orders `transcribe_media` and `cancel_transcription` from
+ * `ORDER_QUEUE`, bound to `EVENT_EXCHANGE` with one exact routing key per order.
+ * Each order is validated against its schema and stored through the inbox, so
+ * a repeated delivery does nothing twice. An order that does not validate is
+ * acknowledged and logged, never retried: it would fail the same way again.
+ * An order whose storage fails goes to `<ORDER_QUEUE>.retry` and, after
+ * `ORDER_MAX_ATTEMPTS`, to `<ORDER_QUEUE>.dead`.
+ */
+@Injectable()
+export class OrderSubscriberService implements OnApplicationShutdown {
+    private readonly logger = new Logger(OrderSubscriberService.name);
+
+    private consumer: ResilientConsumer | null = null;
+
+    public constructor(
+        private readonly config: ConfigService,
+        private readonly stores: EventStores,
+        private readonly guard: MessageGuard,
+        private readonly requests: RequestsService,
+    ) {}
+
+    /**
+     * Starts consuming.
+     */
+    public async start(): Promise<void> {
+        if (this.consumer) return;
+
+        ResilientMqLoggingAdapter.configure();
+
+        const stores = await this.stores.load();
+        const url = new URL(this.config.getOrThrow<string>("RABBITMQ_URL"));
+        const namespace = this.config.getOrThrow<string>("EVENT_NAMESPACE");
+        const exchange = this.config.getOrThrow<string>("EVENT_EXCHANGE");
+        const queue = this.config.getOrThrow<string>("ORDER_QUEUE");
+        const consumer = new ResilientConsumer({
+            connection: {
+                protocol: url.protocol.replace(":", "") as "amqp" | "amqps",
+                hostname: url.hostname,
+                port: Number(url.port || (url.protocol === "amqps:" ? 5671 : 5672)),
+                username: decodeURIComponent(url.username),
+                password: decodeURIComponent(url.password),
+                vhost: decodeURIComponent(url.pathname.replace(/^\//, "")) || "/",
+            },
+            consumeQueue: {
+                queue,
+                options: { durable: true, autoDelete: false },
+                exchanges: ORDER_NAMES.map((name) => ({ name: exchange, type: "topic" as const, routingKey: `${namespace}.${name}`, options: { durable: true } })),
+            },
+            retryQueue: {
+                queue: `${queue}.retry`,
+                options: { durable: true },
+                ttlMs: this.config.getOrThrow<number>("ORDER_RETRY_DELAY_MS"),
+                maxAttempts: this.config.getOrThrow<number>("ORDER_MAX_ATTEMPTS"),
+            },
+            deadLetterQueue: { queue: `${queue}.dead`, options: { durable: true } },
+            prefetch: this.config.getOrThrow<number>("ORDER_PREFETCH"),
+            processingTimeoutMs: 60_000,
+            shutdownTimeoutMs: 15_000,
+            ignoreUnknownEvents: true,
+            middleware: [this.guard.middleware({ [`${namespace}.transcribe_media`]: ["media.url"] })],
+            ...stores.consumerOptions,
+            eventsToProcess: this.handlers(namespace),
+        });
+
+        await consumer.start();
+
+        this.consumer = consumer;
+        this.logger.log(`Taking orders from ${queue} on the exchange ${exchange}`);
+    }
+
+    /**
+     * Stops consuming, letting the orders in progress finish.
+     */
+    public async onApplicationShutdown(): Promise<void> {
+        const consumer = this.consumer;
+
+        this.consumer = null;
+
+        if (consumer) await consumer.stop();
+
+        await this.stores.flushMetrics();
+    }
+
+    /**
+     * The handler of each order.
+     *
+     * @param namespace - The namespace of the orders.
+     * @returns One handler per order.
+     */
+    public handlers(namespace: string): EventProcessConfig[] {
+        return [
+            {
+                type: `${namespace}.transcribe_media`,
+                handler: async (event: EventMessage) => {
+                    await this.requests.submitOrder(this.parse(TranscribeMediaOrderSchema, event));
+                },
+            },
+            {
+                type: `${namespace}.cancel_transcription`,
+                handler: async (event: EventMessage) => {
+                    await this.requests.cancelOrder(this.parse(CancelTranscriptionOrderSchema, event));
+                },
+            },
+        ];
+    }
+
+    private parse<T extends z.ZodType>(schema: T, event: EventMessage): z.infer<T> {
+        const parsed = schema.safeParse(event.payload);
+
+        if (parsed.success) return parsed.data;
+
+        const problem = parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ");
+
+        this.logger.warn(`Ignored the order ${event.type ?? "(no type)"} ${event.messageId}: ${problem}`);
+
+        throw new IgnoredEventError(`The order does not follow its schema: ${problem}`);
+    }
+}

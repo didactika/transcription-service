@@ -1,0 +1,51 @@
+# Changelog
+
+Every change that matters to whoever deploys or calls the service. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-12-12
+
+First version.
+
+### Added
+
+- HTTP API v1: ask for a transcription, list by status or by `reference`, read its status
+  and history, read its result as JSON (with timed words on demand), WebVTT, SubRip or
+  text, cancel it; languages, engine capacity, queue, metrics and health.
+- Orders `transcribe_media` and `cancel_transcription` on the message bus, with the same
+  body as the API, stored through an inbox so that a repeated delivery does nothing twice,
+  and working in any order.
+- Plan, windows and assembly as jobs on a PostgreSQL queue: windows of about ten minutes
+  cut between silences, transcribed in parallel by any number of workers; a crash repeats
+  at most the windows that were running.
+- Speech engine in `engine/`: reads only the audio with ffmpeg from an address it checks
+  again, finds speech, identifies the language of every region, transcribes each region
+  with the model of its language in batches of similar length, admits work by memory and
+  slots and answers `429` when full.
+- A choice of speech models by configuration (`ENGINE_MODEL`): Cohere Transcribe 2.0 nano
+  by default, the Whisper family from tiny to large-v3 and large-v3 turbo, NVIDIA Parakeet
+  TDT 0.6B v3 and Canary 1B v2, and Rumble 2 Flash; a separate model to tell languages apart
+  (`ENGINE_LANGUAGE_MODEL`), some languages sent to a second model
+  (`ENGINE_LANGUAGE_ROUTES`) and a catalogue file for models of your own. Only the models
+  picked are loaded, and the engine plans its work from the memory they need.
+- Whisper models get every region of a language at once and join neighbouring regions
+  into clips of up to 30 seconds, decoded together with their time marks; the language of
+  each region is told from its first `LANGUAGE_SAMPLE_SECONDS` (10 by default), with all
+  the regions of a call heard together.
+- Media with several languages: languages found region by region, a main language and the
+  list of all, segments that never mix two languages, and secondary languages without a
+  model left out instead of failing the request.
+- Events `language_detected`, `transcription_started`, `transcription_completed`,
+  `transcription_failed`, `transcription_canceled` and `notification_generated`, written to
+  an outbox in the same transaction as their change; a result larger than
+  `EVENT_MAX_BYTES` is published in ordered parts with the fingerprint of the whole.
+- Service keys kept as Argon2id fingerprints and rotated without restart; JWTs of a
+  trusted issuer; scopes, with each requester seeing only its own transcriptions; rate
+  limits; audit; media addresses checked against an allow list, private networks refused.
+- Every call to the engine written to `operations.webservice_log`; retention of results,
+  requests, jobs, messages and metrics.
+- Docker images with a read-only root file system for the control plane and the engine,
+  Docker Compose and Kubernetes manifests with network policies, OpenAPI and AsyncAPI
+  contracts checked by the tests.
+- Optional security of the messages, each part on its own: Ed25519 signatures of what the service publishes (`EVENT_SIGNING_KEY_FILE`), checks of what it takes (`EVENT_SIGNATURE_CHECK` `off`, `verify` or `require`, `EVENT_TRUSTED_KEYS_FILE`), sensitive fields sealed for their receiver with X25519 and AES-256-GCM (`EVENT_RECIPIENT_KEYS_FILE`, `EVENT_ENCRYPTION_KEY_FILE`, `EVENT_ENCRYPTION_CHECK`), and `keys --event-keys` to create the keys; TLS with `amqps://`. The address of `transcribe_media` may come sealed for the service.

@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: transcription-service
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: transcription-service, app.kubernetes.io/component: api }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress }
+      ports: [{ port: 3000, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: transcription-service-engine
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: transcription-service, app.kubernetes.io/component: engine }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/component, operator: In, values: [api, worker] }
+      ports: [{ port: 8090, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: transcription-service-no-ingress
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [transcription-service] }
+      - { key: app.kubernetes.io/component, operator: In, values: [worker, publisher, subscriber] }
+  policyTypes: [Ingress]

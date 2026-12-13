@@ -1,0 +1,120 @@
+---
+title: Errors
+summary: Every error code of the HTTP API and every reason a transcription fails, with what it means, whether asking again can work and what to do.
+order: 40
+---
+
+The service reports problems in two ways. A call to the API that cannot be served answers with an HTTP error. A transcription that was accepted and later cannot be completed ends in the status `failed` with a reason. This page lists both.
+
+## The shape of an HTTP error
+
+Every error of the API is a body of type `application/problem+json`:
+
+```json
+{
+  "type": "https://transcription.example.org/problems/media-host-not-allowed",
+  "title": "Unprocessable request",
+  "status": 422,
+  "detail": "The host media.example.net is not in the list of allowed hosts.",
+  "code": "media_host_not_allowed"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `type` | An address that names the kind of problem: `PUBLIC_BASE_URL`, `/problems/` and the code with dashes |
+| `title` | A short name of the HTTP status |
+| `status` | The HTTP status |
+| `detail` | A sentence for a person. Its wording may change; do not test it in a program |
+| `code` | A stable code. Test this one |
+
+An error never carries a stack trace or internal data.
+
+## HTTP error codes
+
+| Status | `code` | Meaning | Ask again? | What to do |
+|---|---|---|---|---|
+| 400 | `invalid_request` | The body, the path or a query parameter does not match the contract. A field that is not in the contract is refused too | No | Correct the request; `detail` names the field |
+| 401 | `unauthorized` | No credential, or one that is not valid: unknown, expired or disabled key; expired or badly signed token | No | Send a valid service key or token |
+| 403 | `insufficient_scope` | The credential is valid but lacks the scope of the operation | No | Use a credential with the scope named in `detail` |
+| 404 | `not_found` | The transcription does not exist, or belongs to another requester; or the route does not exist | No | Check the `uuid` and the credential |
+| 405 | `method_not_allowed` | The route does not accept that HTTP method | No | Use the method of the contract |
+| 409 | `request_uuid_taken` | Another requester already used this `request.uuid` | No | Choose another uuid |
+| 409 | `result_not_ready` | The transcription is not completed, so it has no result | Later | Wait until the status is `completed`. A failed or canceled transcription never has a result |
+| 410 | `result_expired` | The result has passed its retention and was deleted | No | Ask for the transcription again with a new `request.uuid` |
+| 413 | `payload_too_large` | The body is larger than `BODY_LIMIT_BYTES` | No | Send a smaller body |
+| 415 | `unsupported_media_type` | The body is not sent as `application/json` | No | Set the `content-type` header |
+| 422 | `media_host_not_allowed` | The address of the medium may not be read: not HTTPS, credentials in it, a private address, or a host that is not in `MEDIA_ALLOWED_HOSTS` | No | Use an allowed address |
+| 429 | `rate_limited` | Too many requests from this identity or address in a minute | Later | Slow down and try again |
+| 500 | `internal_error` | The service failed in a way it did not foresee | Later | Try again; if it persists, the operators should read the log |
+| 503 | `engine_unavailable` | The speech engine does not answer now. Only on `GET /v1/languages` and `GET /v1/operations/engine` | Later | Try again; the engine may be loading its models |
+
+An HTTP error for which the service has no code of its own carries the code `http_error`.
+
+`GET /health/ready` answers `503` with its own body, `{"status": "unavailable", …}`, when the database does not answer.
+
+## Reasons a transcription fails
+
+A failed transcription carries a `failure` object, in `GET /v1/transcriptions/{uuid}` and in the event `transcription_failed`:
+
+```json
+{
+  "reason_code": "media_access_denied",
+  "message": "The address no longer gives access",
+  "retryable": true,
+  "attempts": 1
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `reason_code` | A stable code, from the table below |
+| `message` | A sentence for a person |
+| `retryable` | Whether asking again, with a new `request.uuid` and if needed a new address, can work |
+| `attempts` | How many times the failing job was tried |
+
+The service never restarts a failed transcription. "Ask again" always means a new request with a new `request.uuid`.
+
+| `reason_code` | Meaning | Ask again? | What to do |
+|---|---|---|---|
+| `media_host_not_allowed` | The address was refused when the request arrived as an order, or when the engine checked it: not HTTPS, credentials, a private address after resolving the name, a host not allowed, or a redirection to such an address | No | Use an allowed address. Make sure `MEDIA_ALLOWED_HOSTS` is the same in the control plane and in the engine |
+| `media_access_denied` | The host answered `401`, `403` or `410`: the address does not give access, or no longer does, for example because its signature expired | Yes | Ask again with a fresh address |
+| `media_unreachable` | Nothing is at the address (`404`), or the host could not be reached or did not answer in time after several attempts | Only when the cause was passing | Check the address and the host |
+| `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | No | Use another file |
+| `media_too_long` | The medium is longer than `MAX_MEDIA_SECONDS` of the engine, 12 hours by default | No | Split the medium |
+| `language_unsupported` | The medium has speech and no language found in it has a model. A secondary language without a model does not fail the request: its speech is left out and it is listed with `transcribed: false` | No | State languages the service transcribes, or add a model for the language |
+| `engine_unavailable` | The engine could not be reached, or failed, until a job ran out of attempts | Yes | Ask again later. The operators received `notification_generated` |
+| `retries_exhausted` | A job failed `WORKER_MAX_ATTEMPTS` times for another reason | Yes | Ask again later. The operators received `notification_generated` |
+
+## What is tried again by the service
+
+Before a request fails, the service itself tries again what can pass:
+
+| Situation | What the service does |
+|---|---|
+| The engine is full (`429`) | Waits the time the engine asks, about two seconds, and tries again. No attempt is spent, so this never fails a request |
+| The engine cannot be reached or answers with a server error | Tries the job again later, each time after a longer wait, from 2 seconds up to 15 minutes |
+| The host of the medium does not answer in time | Tries the job again later |
+| The engine lost the audio of a medium, for example after a restart | Prepares the medium again, then transcribes |
+| The address is refused, access is denied, the file has no audio, the medium is too long, no language has a model | Fails the request at once: trying again would give the same answer |
+
+## Codes between the control plane and the engine
+
+These codes appear only in logs and in the table `operations.webservice_log`. A requester never receives them.
+
+| Code | Meaning |
+|---|---|
+| `engine_full` | Every slot is busy; answered with `429` and `Retry-After` |
+| `media_not_found` | The engine does not hold the audio of that medium, or it was released |
+| `engine_error` | The engine failed in a way it did not foresee |
+| `loading` | The engine has not finished loading its models |
+
+## Orders that cannot be processed
+
+An order does not get an HTTP answer. What happens to a bad order:
+
+| Situation | Result |
+|---|---|
+| The body does not follow the contract | The order is acknowledged and written to the log of the subscriber. No event is published |
+| The address of the medium may not be read | The request is stored as failed and `transcription_failed` is published with `media_host_not_allowed` and `attempts: 0` |
+| Processing fails for a passing reason | The order is tried again after `ORDER_RETRY_DELAY_MS`, up to `ORDER_MAX_ATTEMPTS` times, then moved to the queue `<ORDER_QUEUE>.dead` |

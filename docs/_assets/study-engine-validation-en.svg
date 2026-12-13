@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 952 400" width="952" height="400" role="img" aria-labelledby="t d" font-family="'IBM Plex Sans', 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">The models inside the engine</title><desc id="d">Public read speech (FLEURS): five minutes in each of five languages and ten minutes that change language; one transcription, 8 threads.</desc>
+<rect width="952" height="400" rx="10" fill="#ffffff" stroke="#e6e6e6"/>
+<text x="20" y="30" font-size="16" font-weight="600" fill="#191919">The models inside the engine</text>
+<text x="20" y="50" font-size="12" fill="#666666">Public read speech (FLEURS): five minutes in each of five languages and ten minutes that change language; one transcription, 8 threads.</text>
+<rect x="12" y="90" width="928" height="26" rx="4" fill="#f6f7f9"/>
+<text x="20" y="107" font-size="12.5" font-weight="700" fill="#191919">cohere-transcribe-2.0-nano</text>
+<text x="20" y="133" font-size="12.5" font-weight="400" fill="#191919">rumble-2-flash</text>
+<rect x="12" y="142" width="928" height="26" rx="4" fill="#f6f7f9"/>
+<text x="20" y="159" font-size="12.5" font-weight="400" fill="#191919">canary-1b-v2-int8</text>
+<text x="20" y="185" font-size="12.5" font-weight="400" fill="#191919">parakeet-tdt-0.6b-v3</text>
+<rect x="12" y="194" width="928" height="26" rx="4" fill="#f6f7f9"/>
+<text x="20" y="211" font-size="12.5" font-weight="400" fill="#191919">whisper-large-v3-turbo</text>
+<text x="20" y="237" font-size="12.5" font-weight="400" fill="#191919">whisper-large-v3</text>
+<rect x="12" y="246" width="928" height="26" rx="4" fill="#f6f7f9"/>
+<text x="20" y="263" font-size="12.5" font-weight="400" fill="#191919">parakeet-tdt-0.6b-v3-int8</text>
+<text x="20" y="289" font-size="12.5" font-weight="400" fill="#191919">whisper-medium</text>
+<rect x="12" y="298" width="928" height="26" rx="4" fill="#f6f7f9"/>
+<text x="20" y="315" font-size="12.5" font-weight="400" fill="#191919">whisper-small</text>
+<text x="20" y="341" font-size="12.5" font-weight="400" fill="#191919">whisper-base</text>
+<rect x="12" y="350" width="928" height="26" rx="4" fill="#f6f7f9"/>
+<text x="20" y="367" font-size="12.5" font-weight="400" fill="#191919">whisper-tiny</text>
+<text x="270" y="72" font-size="12" font-weight="600" fill="#191919">Word error rate</text>
+<text x="270" y="86" font-size="10.5" fill="#666666">rough: numbers not normalised</text>
+<line x1="270" y1="90" x2="270" y2="376" stroke="#e6e6e6"/>
+<path d="M270 96h19.21615036547163a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-19.21615036547163z" fill="#257de0"/>
+<text x="299.2161503654716" y="107" font-size="11.5" fill="#191919">5.8 %</text>
+<path d="M270 122h20.817264183780022a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.817264183780022z" fill="#257de0"/>
+<text x="300.81726418378" y="133" font-size="11.5" fill="#191919">6.2 %</text>
+<path d="M270 148h21.217542638357116a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-21.217542638357116z" fill="#257de0"/>
+<text x="301.21754263835714" y="159" font-size="11.5" fill="#191919">6.3 %</text>
+<path d="M270 174h23.218934911242606a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-23.218934911242606z" fill="#257de0"/>
+<text x="303.2189349112426" y="185" font-size="11.5" fill="#191919">6.8 %</text>
+<path d="M270 200h25.620605638705186a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-25.620605638705186z" fill="#257de0"/>
+<text x="305.6206056387052" y="211" font-size="11.5" fill="#191919">7.4 %</text>
+<path d="M270 226h28.022276366167766a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-28.022276366167766z" fill="#257de0"/>
+<text x="308.0222763661678" y="237" font-size="11.5" fill="#191919">8.0 %</text>
+<path d="M270 252h28.422554820744864a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-28.422554820744864z" fill="#257de0"/>
+<text x="308.42255482074484" y="263" font-size="11.5" fill="#191919">8.1 %</text>
+<path d="M270 278h34.02645318482423a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-34.02645318482423z" fill="#257de0"/>
+<text x="314.0264531848242" y="289" font-size="11.5" fill="#191919">9.5 %</text>
+<path d="M270 304h50.037591367908114a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-50.037591367908114z" fill="#257de0"/>
+<text x="330.03759136790813" y="315" font-size="11.5" fill="#191919">13.5 %</text>
+<path d="M270 330h88.86460146188652a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-88.86460146188652z" fill="#257de0"/>
+<text x="368.86460146188654" y="341" font-size="11.5" fill="#191919">23.2 %</text>
+<path d="M270 356h131.2941176470588a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131.2941176470588z" fill="#257de0"/>
+<text x="411.2941176470588" y="367" font-size="11.5" fill="#191919">33.8 %</text>
+<text x="494" y="72" font-size="12" font-weight="600" fill="#191919">Speed</text>
+<text x="494" y="86" font-size="10.5" fill="#666666">with language identification included</text>
+<line x1="494" y1="90" x2="494" y2="376" stroke="#e6e6e6"/>
+<path d="M494 96h42.295332292208926a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-42.295332292208926z" fill="#257de0"/>
+<text x="546.295332292209" y="107" font-size="11.5" fill="#191919">23.2×</text>
+<path d="M494 122h28.127364220024297a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-28.127364220024297z" fill="#257de0"/>
+<text x="532.1273642200243" y="133" font-size="11.5" fill="#191919">16.1×</text>
+<path d="M494 148h17.551275377407602a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-17.551275377407602z" fill="#257de0"/>
+<text x="521.5512753774076" y="159" font-size="11.5" fill="#191919">10.8×</text>
+<path d="M494 174h30.921048065243802a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-30.921048065243802z" fill="#257de0"/>
+<text x="534.9210480652438" y="185" font-size="11.5" fill="#191919">17.5×</text>
+<path d="M494 200h20.744056914801323a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-20.744056914801323z" fill="#257de0"/>
+<text x="524.7440569148014" y="211" font-size="11.5" fill="#191919">12.4×</text>
+<path d="M494 226h10.76661461044595a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-10.76661461044595z" fill="#257de0"/>
+<text x="514.7666146104459" y="237" font-size="11.5" fill="#191919">7.4×</text>
+<path d="M494 252h39.90074613916364a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-39.90074613916364z" fill="#257de0"/>
+<text x="543.9007461391636" y="263" font-size="11.5" fill="#191919">22.0×</text>
+<path d="M494 278h19.147666146104463a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-19.147666146104463z" fill="#257de0"/>
+<text x="523.1476661461045" y="289" font-size="11.5" fill="#191919">11.6×</text>
+<path d="M494 304h49.47909075134479a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-49.47909075134479z" fill="#257de0"/>
+<text x="553.4790907513448" y="315" font-size="11.5" fill="#191919">26.8×</text>
+<path d="M494 330h97.57036265833767a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-97.57036265833767z" fill="#257de0"/>
+<text x="601.5703626583377" y="341" font-size="11.5" fill="#191919">50.9×</text>
+<path d="M494 356h131.29411764705884a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131.29411764705884z" fill="#257de0"/>
+<text x="635.2941176470588" y="367" font-size="11.5" fill="#191919">67.8×</text>
+<text x="718" y="72" font-size="12" font-weight="600" fill="#191919">Memory in use</text>
+<text x="718" y="86" font-size="10.5" fill="#666666">gigabytes, after the run</text>
+<line x1="718" y1="90" x2="718" y2="376" stroke="#e6e6e6"/>
+<path d="M718 96h57.49732620320855a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-57.49732620320855z" fill="#257de0"/>
+<text x="785.4973262032086" y="107" font-size="11.5" fill="#191919">2.5 GB</text>
+<path d="M718 122h67.33689839572192a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-67.33689839572192z" fill="#257de0"/>
+<text x="795.336898395722" y="133" font-size="11.5" fill="#191919">2.9 GB</text>
+<path d="M718 148h57.49732620320855a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-57.49732620320855z" fill="#257de0"/>
+<text x="785.4973262032086" y="159" font-size="11.5" fill="#191919">2.5 GB</text>
+<path d="M718 174h74.71657754010695a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-74.71657754010695z" fill="#257de0"/>
+<text x="802.716577540107" y="185" font-size="11.5" fill="#191919">3.2 GB</text>
+<path d="M718 200h57.49732620320855a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-57.49732620320855z" fill="#257de0"/>
+<text x="785.4973262032086" y="211" font-size="11.5" fill="#191919">2.5 GB</text>
+<path d="M718 226h131.2941176470588a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-131.2941176470588z" fill="#257de0"/>
+<text x="859.2941176470588" y="237" font-size="11.5" fill="#191919">5.5 GB</text>
+<path d="M718 252h47.657754010695186a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-47.657754010695186z" fill="#257de0"/>
+<text x="775.6577540106952" y="263" font-size="11.5" fill="#191919">2.1 GB</text>
+<path d="M718 278h64.87700534759357a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-64.87700534759357z" fill="#257de0"/>
+<text x="792.8770053475936" y="289" font-size="11.5" fill="#191919">2.8 GB</text>
+<path d="M718 304h37.81818181818181a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-37.81818181818181z" fill="#257de0"/>
+<text x="765.8181818181818" y="315" font-size="11.5" fill="#191919">1.7 GB</text>
+<path d="M718 330h18.13903743315508a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-18.13903743315508z" fill="#257de0"/>
+<text x="746.1390374331551" y="341" font-size="11.5" fill="#191919">0.9 GB</text>
+<path d="M718 356h8.29946524064171a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-8.29946524064171z" fill="#257de0"/>
+<text x="736.2994652406417" y="367" font-size="11.5" fill="#191919">0.5 GB</text>
+</svg>

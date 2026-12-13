@@ -1,0 +1,120 @@
+---
+title: Errores
+summary: Todos los códigos de error de la API HTTP y todos los motivos por los que falla una transcripción, con su significado, si solicitar de nuevo puede funcionar y qué hacer.
+order: 40
+---
+
+El servicio informa de los problemas de dos maneras. Una llamada a la API que no puede atenderse responde con un error HTTP. Una transcripción que se aceptó y después no puede completarse termina en el estado `failed` con un motivo. Esta página enumera ambos.
+
+## La forma de un error HTTP
+
+Todos los errores de la API son un cuerpo de tipo `application/problem+json`:
+
+```json
+{
+  "type": "https://transcription.example.org/problems/media-host-not-allowed",
+  "title": "Unprocessable request",
+  "status": 422,
+  "detail": "The host media.example.net is not in the list of allowed hosts.",
+  "code": "media_host_not_allowed"
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `type` | Una dirección que nombra el tipo de problema: `PUBLIC_BASE_URL`, `/problems/` y el código con guiones |
+| `title` | Un nombre breve del estado HTTP |
+| `status` | El estado HTTP |
+| `detail` | Una frase para una persona. Su redacción puede cambiar; no la compruebe desde un programa |
+| `code` | Un código estable. Compruebe este |
+
+Un error nunca lleva una traza de pila ni datos internos.
+
+## Códigos de error HTTP
+
+| Estado | `code` | Significado | Repetir la solicitud | Qué hacer |
+|---|---|---|---|---|
+| 400 | `invalid_request` | El cuerpo, la ruta o un parámetro de consulta no se ajusta al contrato. También se rechaza un campo que no está en el contrato | No | Corrija la solicitud; `detail` nombra el campo |
+| 401 | `unauthorized` | No hay credencial, o la que hay no es válida: clave desconocida, caducada o desactivada; token caducado o mal firmado | No | Envíe una clave de servicio o un token válidos |
+| 403 | `insufficient_scope` | La credencial es válida pero le falta el ámbito de la operación | No | Use una credencial con el ámbito que nombra `detail` |
+| 404 | `not_found` | La transcripción no existe o pertenece a otro solicitante; o la ruta no existe | No | Revise el `uuid` y la credencial |
+| 405 | `method_not_allowed` | La ruta no acepta ese método HTTP | No | Use el método del contrato |
+| 409 | `request_uuid_taken` | Otro solicitante ya usó este `request.uuid` | No | Elija otro uuid |
+| 409 | `result_not_ready` | La transcripción no se ha completado, así que no tiene resultado | Más tarde | Espere a que el estado sea `completed`. Una transcripción fallida o cancelada nunca tiene resultado |
+| 410 | `result_expired` | El resultado superó su retención y se eliminó | No | Solicite la transcripción de nuevo con un `request.uuid` nuevo |
+| 413 | `payload_too_large` | El cuerpo es mayor que `BODY_LIMIT_BYTES` | No | Envíe un cuerpo más pequeño |
+| 415 | `unsupported_media_type` | El cuerpo no se envía como `application/json` | No | Defina la cabecera `content-type` |
+| 422 | `media_host_not_allowed` | No está permitido leer la dirección del medio: no es HTTPS, lleva credenciales, es una dirección privada o su host no está en `MEDIA_ALLOWED_HOSTS` | No | Use una dirección permitida |
+| 429 | `rate_limited` | Demasiadas peticiones desde esta identidad o dirección en un minuto | Más tarde | Reduzca el ritmo y vuelva a intentarlo |
+| 500 | `internal_error` | El servicio falló de una forma que no tenía prevista | Más tarde | Vuelva a intentarlo; si persiste, los operadores deben leer el registro |
+| 503 | `engine_unavailable` | El motor de voz no responde en este momento. Solo en `GET /v1/languages` y `GET /v1/operations/engine` | Más tarde | Vuelva a intentarlo; puede que el motor esté cargando sus modelos |
+
+Un error HTTP para el que el servicio no tiene código propio lleva el código `http_error`.
+
+`GET /health/ready` responde `503` con su propio cuerpo, `{"status": "unavailable", …}`, cuando la base de datos no responde.
+
+## Motivos de fallo
+
+Una transcripción fallida lleva un objeto `failure`, en `GET /v1/transcriptions/{uuid}` y en el evento `transcription_failed`:
+
+```json
+{
+  "reason_code": "media_access_denied",
+  "message": "The address no longer gives access",
+  "retryable": true,
+  "attempts": 1
+}
+```
+
+| Campo | Significado |
+|---|---|
+| `reason_code` | Un código estable, de la tabla siguiente |
+| `message` | Una frase para una persona |
+| `retryable` | Si solicitar de nuevo, con un `request.uuid` nuevo y, si hace falta, una dirección nueva, puede funcionar |
+| `attempts` | Cuántas veces se intentó el trabajo que falló |
+
+El servicio nunca reinicia una transcripción fallida. «Solicitar de nuevo» significa siempre una solicitud nueva con un `request.uuid` nuevo.
+
+| `reason_code` | Significado | Repetir la solicitud | Qué hacer |
+|---|---|---|---|
+| `media_host_not_allowed` | La dirección se rechazó cuando la solicitud llegó como orden, o cuando el motor la comprobó: no es HTTPS, lleva credenciales, es una dirección privada tras resolver el nombre, su host no está permitido o hay una redirección a una dirección así | No | Use una dirección permitida. Compruebe que `MEDIA_ALLOWED_HOSTS` es igual en el plano de control y en el motor |
+| `media_access_denied` | El host respondió `401`, `403` o `410`: la dirección no da acceso, o ya no lo da, por ejemplo porque su firma caducó | Sí | Solicite de nuevo con una dirección renovada |
+| `media_unreachable` | No hay nada en la dirección (`404`), o no se pudo llegar al host o este no respondió a tiempo tras varios intentos | Solo si la causa era pasajera | Revise la dirección y el host |
+| `media_unsupported` | El archivo no tiene pista de audio, o ffmpeg no puede decodificarlo | No | Use otro archivo |
+| `media_too_long` | El medio dura más que `MAX_MEDIA_SECONDS` del motor, 12 horas por defecto | No | Divida el medio |
+| `language_unsupported` | El medio tiene habla y ninguno de los idiomas encontrados tiene modelo. Un idioma secundario sin modelo no hace fallar la solicitud: su habla queda fuera y figura con `transcribed: false` | No | Indique idiomas que el servicio transcribe, o añada un modelo para ese idioma |
+| `engine_unavailable` | No se pudo llegar al motor, o este falló, hasta que un trabajo agotó sus intentos | Sí | Solicite de nuevo más tarde. Los operadores recibieron `notification_generated` |
+| `retries_exhausted` | Un trabajo falló `WORKER_MAX_ATTEMPTS` veces por otro motivo | Sí | Solicite de nuevo más tarde. Los operadores recibieron `notification_generated` |
+
+## Lo que el propio servicio reintenta
+
+Antes de que una solicitud falle, el propio servicio vuelve a intentar lo que puede ser pasajero:
+
+| Situación | Qué hace el servicio |
+|---|---|
+| El motor está lleno (`429`) | Espera el tiempo que indica el motor, unos dos segundos, y vuelve a intentarlo. No se gasta ningún intento, así que esto nunca hace fallar una solicitud |
+| No se puede llegar al motor o este responde con un error de servidor | Vuelve a intentar el trabajo más tarde, cada vez tras una espera más larga, de 2 segundos hasta 15 minutos |
+| El host del medio no responde a tiempo | Vuelve a intentar el trabajo más tarde |
+| El motor perdió el audio de un medio, por ejemplo tras un reinicio | Prepara el medio de nuevo y después transcribe |
+| La dirección se rechaza, el acceso se deniega, el archivo no tiene audio, el medio es demasiado largo o ningún idioma tiene modelo | Hace fallar la solicitud de inmediato: volver a intentarlo daría la misma respuesta |
+
+## Códigos entre el plano de control y el motor
+
+Estos códigos solo aparecen en los registros y en la tabla `operations.webservice_log`. Un solicitante nunca los recibe.
+
+| Código | Significado |
+|---|---|
+| `engine_full` | Todas las ranuras están ocupadas; se responde con `429` y `Retry-After` |
+| `media_not_found` | El motor no tiene el audio de ese medio, o ya se liberó |
+| `engine_error` | El motor falló de una forma que no tenía prevista |
+| `loading` | El motor no ha terminado de cargar sus modelos |
+
+## Órdenes que no pueden procesarse
+
+Una orden no recibe respuesta HTTP. Esto es lo que ocurre con una orden incorrecta:
+
+| Situación | Resultado |
+|---|---|
+| El cuerpo no sigue el contrato | Se confirma la recepción de la orden y se escribe en el registro del `subscriber`. No se publica ningún evento |
+| No está permitido leer la dirección del medio | La solicitud se guarda como fallida y se publica `transcription_failed` con `media_host_not_allowed` y `attempts: 0` |
+| El procesamiento falla por un motivo pasajero | La orden se vuelve a intentar tras `ORDER_RETRY_DELAY_MS`, hasta `ORDER_MAX_ATTEMPTS` veces, y después pasa a la cola `<ORDER_QUEUE>.dead` |

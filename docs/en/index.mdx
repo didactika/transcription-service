@@ -1,0 +1,48 @@
+---
+title: Transcription service
+summary: Speech to text for any audio or video at an HTTPS address, with the language found region by region and the result as JSON, WebVTT, SubRip or text.
+order: 1
+---
+
+The transcription service turns the speech of an audio or video file into text, with the time of every word. It receives the address of the file, reads only its audio, finds where people speak and in which language, transcribes the speech in parallel and gives back the result as JSON, as WebVTT or SubRip subtitles, or as plain text. It is asked through an HTTP API or through orders on a message bus, and it publishes an event when a transcription starts, ends or fails. It runs on processors, without a graphics card.
+
+> [!NOTE]
+> The service does not keep the media. The speech engine reads only the audio from the address it is given, keeps it while it works on it and deletes it when the transcription ends, or after six hours at the latest.
+
+## Find your way
+
+Pick the route that matches what you want to do. Each one lists the pages to read, in order.
+
+<div class="d-paths">
+<Path title="I call the service" icon="api-rounded" time="20 min" goal="Get a key, ask for a first transcription and read its result, with curl or Postman." pages={['getting-started/overview', 'getting-started/first-request', 'guides/transcribe-a-medium', 'guides/read-the-result', 'guides/postman']} />
+<Path title="I deploy and run it" icon="admin-panel-settings-rounded" time="40 min" goal="Install it, size the machine, choose the speech model and keep it running." pages={['getting-started/installation', 'guides/deployment-and-sizing', 'guides/choose-a-model', 'reference/environment-variables', 'guides/operations']} />
+<Path title="I connect it through the message bus" icon="hub-rounded" time="20 min" goal="Send orders and consume the events of every transcription." pages={['concepts/how-it-works', 'guides/events-and-orders', 'reference/events']} />
+<Path title="I want to know why it works this way" icon="science-rounded" time="45 min" goal="Read the measurements behind the default model and settings, and the design." pages={['studies/overview', 'studies/speech-models', 'studies/engine-validation', 'studies/recommended-configuration', 'technical/index']} />
+</div>
+
+## How this documentation is organised
+
+<FeatureGrid>
+  <Feature icon="rocket-launch-rounded" title="Getting started" href="page:getting-started/overview">What the service does, how to install it and a first request.</Feature>
+  <Feature icon="lightbulb-rounded" title="Concepts" href="page:concepts/how-it-works">The life of a request, languages and regions, windows and capacity, models and security.</Feature>
+  <Feature icon="task-alt-rounded" title="Guides" href="page:guides/transcribe-a-medium">One task per page: authenticate, transcribe, follow, read, choose a model, deploy and operate.</Feature>
+  <Feature icon="menu-book-rounded" title="Reference" href="page:reference/api">Every endpoint, event, error, model and environment variable.</Feature>
+  <Feature icon="science-rounded" title="Studies" href="page:studies/overview">The measurements of speech models, batching and language identification behind the defaults.</Feature>
+  <Feature icon="schema-rounded" title="Technical documentation" href="page:technical">Requirements, architecture, data and traceability.</Feature>
+</FeatureGrid>
+
+## Why it exists
+
+Recorded lessons and videos need subtitles and transcripts to be accessible, searchable and translatable. Writing them by hand does not scale, and many recordings change language or mix several. The service writes them automatically on ordinary servers, with a speech model chosen by measurement and kept configurable.
+
+## What it does
+
+<FeatureGrid>
+  <Feature icon="language-rounded" title="Several languages in one medium">The language is found region by region, and a segment never mixes two languages.</Feature>
+  <Feature icon="subtitles-rounded" title="Four formats">JSON with the time of every word, WebVTT, SubRip and plain text.</Feature>
+  <Feature icon="speed-rounded" title="Parallel windows">A long medium is cut between silences into windows of about ten minutes, transcribed by any number of workers.</Feature>
+  <Feature icon="tune-rounded" title="The model you choose">Cohere Transcribe 2.0 nano by default; Whisper, Parakeet, Canary or Rumble 2 Flash by configuration.</Feature>
+  <Feature icon="hub-rounded" title="API and message bus">The same requests over HTTP or as orders, and an event for every change.</Feature>
+  <Feature icon="lock-rounded" title="Keys and scopes">Service keys or tokens of a trusted issuer; every requester sees only its own transcriptions.</Feature>
+  <Feature icon="memory-rounded" title="Planned capacity">The engine plans its work from its cores, its memory and the models it loads, and refuses work at once when it is full.</Feature>
+</FeatureGrid>

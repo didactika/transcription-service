@@ -1,0 +1,189 @@
+---
+title: Despliegue y dimensionamiento
+summary: Cuántos procesos de cada tipo ejecutar, cuántos núcleos y cuánta memoria necesita el motor, cómo se relacionan las cifras y las particularidades de Docker Compose, Kubernetes, las políticas de red y las actualizaciones.
+order: 90
+---
+
+Esta guía está dirigida a quien ejecuta el servicio en producción. Explica lo que cuesta cada pieza, cómo dimensionar el motor, que es donde se concentra casi todo el coste, y qué configuran el archivo de Compose y los manifiestos de Kubernetes que se proporcionan.
+
+## Qué ejecutar
+
+| Pieza | Cantidad | Cuándo se necesita |
+|---|---|---|
+| `api` | Una o más. No guarda estado, así que puede ejecutarse cualquier número detrás de un balanceador de carga | Siempre |
+| `worker` | Uno o más. Los workers comparten la cola y nunca hacen dos veces el mismo trabajo | Siempre |
+| Motor | Uno en los manifiestos proporcionados | Siempre |
+| `subscriber` | Uno | Las órdenes se envían por el bus de mensajes |
+| `publisher` | Uno | `EVENTS_ENABLED=true` |
+| Trabajo de migración | Se ejecuta una vez por versión y termina | En la instalación y en cada actualización |
+| PostgreSQL | Una base de datos | Siempre |
+| RabbitMQ | Un broker de mensajes | Se usan órdenes o eventos |
+
+Los cuatro procesos del plano de control son la misma imagen arrancada con un punto de entrada distinto.
+
+## Lo que cuesta cada pieza
+
+El plano de control es ligero. En una medición con las imágenes de la versión 1.0.0 en una estación de trabajo con 32 núcleos, se pidieron a la vez 40 transcripciones de un medio de 192 segundos, con una API, un worker y un motor que ejecutaba un modelo sin pesos. Todas se completaron en 11.9 segundos, unas 650 horas de audio por hora de reloj. Tras la ejecución, la API usaba 88 MiB, el worker 130 MiB y el motor, sin modelo, 116 MiB.
+
+La conclusión de esa medición es que la velocidad del servicio es la velocidad del modelo en los núcleos de los que dispone el motor. Dimensionar el servicio significa dimensionar el motor.
+
+| Pieza | Recursos solicitados y límite en la base de Kubernetes |
+|---|---|
+| `api` | 0.1 núcleos y 192 Mi solicitados, límite de 512 Mi |
+| `worker` | 0.1 núcleos y 256 Mi solicitados, límite de 768 Mi |
+| `subscriber`, `publisher` | 0.05 núcleos y 128 Mi solicitados, límite de 256 Mi cada uno |
+| Motor | 4 núcleos y 12 Gi solicitados, límite de 4 núcleos y 16 Gi |
+
+## Dimensionar el motor
+
+El motor planifica su trabajo a partir de tres cosas: los núcleos de su contenedor, la memoria de su contenedor y los modelos que carga. [Ventanas y capacidad](page:concepts/windows-and-capacity) explica el plan; esta sección lo aplica.
+
+### Las dos fórmulas
+
+```text
+slots by cores  = cores / threads per slot                       (4 threads per slot by default)
+slots by memory = (memory × ENGINE_MEMORY_SHARE − weights of all models) / memory per transcription
+slots           = the smaller of the two, at least 1
+```
+
+Los pesos y la memoria por transcripción de cada modelo están en la [Referencia de modelos](page:reference/models). Con varios modelos, los pesos se suman y la memoria por transcripción es la del modelo que más necesita.
+
+### Ejemplos resueltos con el modelo predeterminado
+
+`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción, `ENGINE_MEMORY_SHARE` 0.8.
+
+| Contenedor | Presupuesto | Ranuras por núcleos | Ranuras por memoria | Ranuras |
+|---|---|---|---|---|
+| 4 núcleos, 8 GiB | 6553 MB | 1 | 5 | 1 |
+| 8 núcleos, 8 GiB | 6553 MB | 2 | 5 | 2 |
+| 16 núcleos, 16 GiB | 13107 MB | 4 | 14 | 4 |
+| 32 núcleos, 16 GiB | 13107 MB | 8 | 14 | 8 |
+
+Con este modelo el límite son los núcleos, no la memoria. Con modelos más pesados, o con varios modelos, el límite puede pasar a ser la memoria: consulte `slots` en `GET /v1/operations/engine` después de cada cambio.
+
+### Lo que midió el estudio
+
+El estudio en el que se basa el modelo predeterminado lo ejecutó en una estación de trabajo con un procesador Intel Core i9-14900KF, en un contenedor limitado a 20 núcleos y 8 GB sin memoria de intercambio, sobre diez grabaciones reales de clases que suman 4.3 horas. La velocidad se expresa en horas de audio transcritas por hora de reloj, y la memoria es la memoria residente del proceso, muestreada cada 0.2 segundos.
+
+| Transcripciones a la vez × hilos de cada una | Lote | Velocidad | Memoria máxima |
+|---|---|---|---|
+| 3 × 6 | 4, ordenados | 38.8 horas por hora | 5.0 GB |
+| 3 × 6 | 8, ordenados | 46.1 horas por hora | 6.5 GB |
+
+Otros dos resultados del estudio importan para el dimensionamiento. Proceden de otras ejecuciones, en el mismo contenedor, en las que cada transcripción recibía unos cinco minutos de audio:
+
+- **A partir de cierto punto, más hilos para una transcripción no ayudan.** Una transcripción avanzó a 22.0 horas por hora con 4 hilos, a 31.8 con 8, a 20.5 con 12 y a 17.7 con 20. Los núcleos rinden más dedicados a más transcripciones a la vez que a más hilos para cada una.
+- **Más transcripciones a la vez necesitan memoria, y demasiadas lo ralentizan todo.** En los 20 núcleos, 3 a la vez con 6 hilos dieron 38.6 horas por hora con 4.5 GB, 4 con 5 hilos dieron 38.9 con 5.9 GB, y 5 con 4 hilos dieron 26.1 con 6.5 GB.
+
+El punto de trabajo del estudio es de 3 transcripciones a la vez con 6 hilos cada una y lotes de 4: los lotes de 8 se acercaban demasiado al límite de 8 GB. También señala que con tres transcripciones a la vez se observaron picos de 6.4 GB, por encima de los 5.0 GB muestreados. Los detalles están en [Lotes y paralelismo](page:studies/batching-and-parallelism).
+
+### Reproducir el punto de trabajo del estudio
+
+El plan predeterminado del motor es de 4 hilos por ranura y lotes de 8, que no es el punto de trabajo del estudio. Para trabajar exactamente en ese punto, en un contenedor de 20 núcleos y 8 GB, defina:
+
+```bash
+ENGINE_SLOTS=3
+ENGINE_THREADS_PER_SLOT=6
+ENGINE_BATCH_SIZE=4
+```
+
+Los valores fijados a mano se usan tal cual: el motor no comprueba que quepan en la memoria. Déjelos en `0` salvo que haya medido su propia máquina.
+
+### Núcleos que cuenta el motor
+
+El motor lee el límite de procesador de su propio contenedor. Cuando el contenedor no tiene límite de procesador, cuenta todos los núcleos en los que se le permite ejecutarse, que en un nodo compartido son todos los núcleos del nodo.
+
+> [!IMPORTANT]
+> La base de Kubernetes asigna al motor una cantidad de procesador solicitada, pero ningún límite de procesador. En un nodo compartido con otras cargas de trabajo, defina un límite de procesador en el contenedor del motor o defina `ENGINE_SLOTS` y `ENGINE_THREADS_PER_SLOT`, para que el motor no planifique con núcleos que no va a obtener.
+
+### Disco
+
+| Espacio | Tamaño | Notas |
+|---|---|---|
+| Pesos de los modelos (`MODEL_DIR`) | La base de Kubernetes reclama 20 Gi | Un volumen persistente, para que un reinicio no los descargue de nuevo |
+| Caché de audio (`ENGINE_CACHE_DIR`) | Unos 115 MB por hora de medio en curso; 20 GB por defecto | Espacio temporal. En Compose es un sistema de archivos en memoria (tmpfs): lo que contiene se guarda en memoria, no en disco |
+
+## Ajustar los workers al motor
+
+Defina `WORKER_CONCURRENCY` de modo que todos los workers juntos pidan aproximadamente tantas ventanas como ranuras tiene el motor.
+
+| Ranuras del motor | Workers | `WORKER_CONCURRENCY` |
+|---|---|---|
+| 4 | 1 | 4 |
+| 8 | 1 | 8 |
+| 8 | 2 | 4 |
+
+Pedir más no es peligroso: el motor responde `429` y la ventana espera sin gastar un intento. Lo único que se añade son llamadas rechazadas. Pueden ejecutarse varios workers juntos: un trabajo nunca lo toman dos de ellos.
+
+## Más rendimiento
+
+| Para obtener | Haga lo siguiente |
+|---|---|
+| Más transcripciones por hora | Dé al motor más núcleos, y memoria para las ranuras adicionales; después aumente `WORKER_CONCURRENCY` |
+| Menos trabajo repetido tras una caída | Reduzca `WINDOW_SECONDS` |
+| Primero las solicitudes urgentes | Envíelas con `priority: high` |
+| Más tráfico en la API | Añada procesos `api` |
+
+Los manifiestos proporcionados ejecutan un solo motor. Las fuentes del servicio no describen cómo ejecutar varios motores detrás de una misma dirección.
+
+Para saber qué rinde su máquina con su modelo y sus medios, mídalo. El repositorio incluye un script que pide un número de transcripciones a la vez e imprime las horas de audio por hora de reloj:
+
+```bash
+BASE_URL=http://127.0.0.1:3000 TOKEN=svk_bench.… \
+  MEDIA_URL=https://media.example.org/lesson.wav MEDIA_SECONDS=192 COUNT=40 \
+  node tools/bench.mjs
+```
+
+## Particularidades de Docker Compose
+
+| Tema | Qué hace el archivo |
+|---|---|
+| Memoria del motor | Limitada por `TRANSCRIPTION_ENGINE_MEMORY` (16g). El motor planifica a partir de este límite |
+| Núcleos del motor | Sin límite: el motor cuenta todos los núcleos del host |
+| Caché de audio | Un sistema de archivos en memoria en `/tmp`, con el tamaño de `TRANSCRIPTION_ENGINE_CACHE_SIZE` (20g) |
+| Pesos | El volumen `models`, montado en `/models` |
+| Eventos | RabbitMQ, el `subscriber` y el `publisher` arrancan solo con `--profile events`; defina además `EVENTS_ENABLED=true` |
+| Puertos | Solo se publica la API, en `TRANSCRIPTION_PORT` (3000). El motor no publica ninguno |
+| Endurecimiento | Sistema de archivos raíz de solo lectura, sin capacidades, sin privilegios nuevos |
+| Valores de ejemplo | `WORKER_CONCURRENCY=4`, `EVENTS_ENABLED=false`, `PUBLIC_BASE_URL=http://localhost:3000` |
+
+Para producción con Compose: defina contraseñas reales, ponga un proxy inverso con TLS delante de la API, asigne a `PUBLIC_BASE_URL` la dirección pública y defina `TRUST_PROXY=true`, y haga copias de seguridad del volumen `postgres-data`.
+
+## Particularidades de Kubernetes
+
+| Tema | Qué hace la base |
+|---|---|
+| API | 2 copias, que se actualizan de una en una sin perder capacidad; disponibilidad en `/health/ready`, actividad en `/health/live`; un presupuesto de interrupciones mantiene al menos una en marcha |
+| Worker | 1 copia; 60 segundos para terminar al apagarse |
+| Motor | 1 copia, que se sustituye deteniendo primero la anterior (`Recreate`); 120 segundos para terminar al apagarse; hasta 15 minutos para quedar listo la primera vez |
+| Pesos | Una reclamación de volumen de 20 Gi, `ReadWriteOnce`, montada en `/models` |
+| Caché de audio | Un `emptyDir` de 20 Gi como máximo en `/tmp` |
+| Migraciones | Un trabajo, reintentado hasta 3 veces, que se elimina una hora después de terminar |
+| Secretos | `transcription-service-env` (`DATABASE_URL`, `RABBITMQ_URL`), `transcription-service-keys` (`keys.json`), `transcription-service-engine` (`token`) |
+| Configuración | Config maps `transcription-service-config` y `transcription-service-engine-config` |
+| Endurecimiento | Usuario distinto de root, sistema de archivos raíz de solo lectura, sin capacidades, perfil seccomp predeterminado, sin token de cuenta de servicio |
+
+Cambie los tamaños en su overlay: los `resources` del motor, el tamaño de la reclamación de volumen y de la caché, y el número de copias de la API y del worker.
+
+## Políticas de red
+
+La base aplica tres políticas. [Seguridad](page:concepts/security#red) explica los motivos.
+
+| Política | Se aplica a | Permite la entrada |
+|---|---|---|
+| `transcription-service` | Los pods de la API | Puerto 3000, desde pods del mismo namespace y desde el namespace llamado `ingress` |
+| `transcription-service-engine` | Los pods del motor | Puerto 8090, solo desde los pods de la API y del worker |
+| `transcription-service-no-ingress` | Pods del worker, del `publisher` y del `subscriber` | Nada |
+
+Si su controlador de ingress está en un namespace con otro nombre, cambie el selector de la primera política en su overlay. Las políticas solo limitan las conexiones entrantes; el motor sigue necesitando llegar a los hosts de los medios, y a Hugging Face la primera vez que arranca.
+
+## Actualización
+
+1. Lea el registro de cambios de la versión nueva.
+2. Aplique las migraciones de la base de datos con la imagen de migración de la versión nueva, antes de que arranquen los procesos nuevos.
+3. Despliegue el plano de control. El trabajo en curso se conserva: los trabajos permanecen en la cola de PostgreSQL y se toman de nuevo.
+4. Despliegue el motor. Mientras se reinicia, las ventanas se reintentan más tarde; si el motor perdió el audio de una ventana, su medio se prepara de nuevo.
+
+Al apagarse, el motor deja de aceptar solicitudes y termina las que están en curso, y un worker concede a los trabajos que tiene un breve plazo para terminar. Los trabajos que no terminaron siguen reservados y se toman de nuevo cuando caduca su reserva, a los cinco minutos con los ajustes predeterminados.
+
+Una versión nueva del motor que fije otra revisión de un modelo la descarga al arrancar, así que cuente con ese tiempo y con el acceso a la red.

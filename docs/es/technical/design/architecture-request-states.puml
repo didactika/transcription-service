@@ -1,0 +1,17 @@
+@startuml architecture-request-states
+hide empty description
+[*] --> queued : aceptada
+queued --> planning : un worker toma el plan
+planning --> transcribing : ventanas en cola
+planning --> failed : medio ilegible,\nningún idioma con modelo
+transcribing --> assembling : última ventana hecha
+transcribing --> failed : intentos agotados
+assembling --> completed : transcription_completed
+queued --> canceled
+planning --> canceled
+transcribing --> canceled
+completed --> canceled : resultado borrado
+completed --> [*]
+failed --> [*]
+canceled --> [*]
+@enduml

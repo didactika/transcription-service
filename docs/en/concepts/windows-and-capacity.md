@@ -1,0 +1,132 @@
+---
+title: Windows and capacity
+summary: How a medium is cut into windows, how the engine decides how much work it takes at once, what happens when it is full and how to match the workers to it.
+order: 30
+---
+
+Two things decide how fast the service works: how the work is cut, and how much of it the engine runs at the same time. This page explains both and the settings that control them.
+
+## Windows
+
+A *window* is a piece of the speech of one medium that is transcribed as one job. The plan cuts the regions of speech into windows of about `WINDOW_SECONDS` (600 seconds, ten minutes, by default).
+
+| Property | Why it matters |
+|---|---|
+| A window is closed between two regions, never inside one | No word is cut in half |
+| Every window is independent | Windows run in any order, on any worker, several at once |
+| Every window is saved on its own | A crash repeats only the windows that were running |
+| A window lists its regions with their languages | The engine needs nothing else to transcribe it |
+
+A shorter window gives more, smaller jobs: less work is repeated after a crash, at the price of more calls to the engine. A longer window does the opposite. `WINDOW_SECONDS` accepts values from 30 to 3600.
+
+The progress of a request is counted in windows: `windows.done` of `windows.total`.
+
+## Slots
+
+The engine does not take every call it receives. It has a fixed number of *slots*; a slot is the right to run one piece of work, either preparing a medium or transcribing a window. A call that finds a free slot takes it and gives it back when it ends.
+
+The number of slots is the main limit of the service, because each piece of work needs processor cores and memory:
+
+- each slot uses a number of *threads*, the processor cores one transcription works with at the same time;
+- each slot needs memory of its own while it transcribes, on top of the memory the weights of the models take once.
+
+## Batches
+
+Inside a window, the engine does not give the regions to the model one by one. It groups them in *batches*: several regions that go through the model together, which is faster than one at a time.
+
+Before making the batches, the engine sorts the regions of each language by length. A batch is as slow as its longest region, because the shorter ones are filled with silence up to that length; putting regions of similar length together avoids that waste. In the [study on batching](page:studies/batching-and-parallelism), sorting raised the speed of the same model on the same recordings from 22.3 to 31.8 hours of audio per hour, with no change in the text.
+
+The Whisper models work another way. Whisper always hears clips of 30 seconds and fills a shorter one with silence, so a region of 10 seconds costs as much as a full clip. The engine therefore gives Whisper every region of a language at once, in the order of the recording; Whisper joins neighbouring regions into clips of up to 30 seconds and decodes several clips together. Inside this engine that made Whisper large-v3 turbo three and a half times faster, as measured in [Check inside the engine](page:studies/engine-validation).
+
+## How the engine plans its capacity
+
+When it starts, the engine measures the processor cores and the memory its container may use, and plans from them:
+
+| Value | How it is planned |
+|---|---|
+| Memory budget | Memory of the container × `ENGINE_MEMORY_SHARE` (0.8 by default) |
+| Threads per slot | 4, or the number of cores when there are fewer than 4 |
+| Slots by cores | Cores divided by the threads per slot |
+| Slots by memory | (Budget − memory of the weights of every model picked) divided by the memory one transcription needs |
+| Slots | The smaller of the two, and at least 1 |
+| Batch size | Twice the threads per slot, at most 16; 8 with 4 threads |
+
+The memory figures of each model come from the catalogue: see [Models reference](page:reference/models).
+
+An example with the default model (`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription) in a container with 16 cores and 30 GiB:
+
+```text
+budget           = 30 GiB × 0.8                 = 24 GiB (24576 MB)
+threads per slot = 4
+slots by cores   = 16 / 4                       = 4
+slots by memory  = (24576 − 2048) / 768         = 29
+slots            = the smaller of 4 and 29      = 4
+batch size       = 4 × 2                        = 8
+```
+
+`GET /v1/operations/engine` shows the plan in use:
+
+```json
+{
+  "device": "cpu",
+  "cores": 16,
+  "slots": 4,
+  "slots_free": 3,
+  "threads_per_slot": 4,
+  "batch_size": 8,
+  "memory_budget_bytes": 25769803776,
+  "media_prepared": 2,
+  "model": "cohere-transcribe-2.0-nano",
+  "language_model": "cohere-transcribe-2.0-nano",
+  "language_routes": { "ru": "whisper-large-v3-turbo" },
+  "models": [
+    { "name": "cohere-transcribe-2.0-nano", "languages": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"] },
+    { "name": "whisper-large-v3-turbo", "languages": ["ru"] }
+  ]
+}
+```
+
+### Setting the plan by hand
+
+Three variables of the engine replace the planned values. `0`, the default, means "plan it".
+
+| Variable | Replaces |
+|---|---|
+| `ENGINE_SLOTS` | The number of slots |
+| `ENGINE_THREADS_PER_SLOT` | The threads of each slot |
+| `ENGINE_BATCH_SIZE` | The regions per batch |
+
+A value set by hand is used as it is: the engine does not check that it fits in the memory. [Deployment and sizing](page:guides/deployment-and-sizing) explains when to set them and gives the values the study measured.
+
+## When the engine is full
+
+A call that finds no free slot is not queued inside the engine. The engine answers at once with `429` and the header `Retry-After`, which says in how many seconds to try again (2 seconds).
+
+The worker then puts the job back in the queue for that time plus a random extra of up to half of it, so that waiting jobs do not all come back at the same instant. This wait does not count as an attempt: a job can wait for a free slot as often as needed and never fails for it.
+
+Because the engine refuses instead of queuing, its memory use has a ceiling. This is what keeps it from running out of memory when many requests arrive together.
+
+> [!NOTE]
+> This `429` travels between the worker and the engine, inside the service. A requester never sees it. The `429` a requester may see is `rate_limited`, the limit of requests per minute of the API.
+
+## Workers and slots
+
+A worker runs up to `WORKER_CONCURRENCY` windows at once (8 by default) and up to `WORKER_PLAN_CONCURRENCY` plans (2 by default). Each one is a call that needs a slot.
+
+| Workers ask for | Effect |
+|---|---|
+| Fewer windows than there are slots | Slots stay free: the engine could do more |
+| About as many windows as there are slots | The engine is fully used and little work is refused |
+| Many more windows than there are slots | Nothing breaks, but the engine refuses many calls and jobs spend their time waiting and asking again |
+
+The rule is: set `WORKER_CONCURRENCY` so that all the workers together ask for about as many windows as the engine has slots. With one worker and an engine of 4 slots, `WORKER_CONCURRENCY=4`. With two workers and 8 slots, `WORKER_CONCURRENCY=4` each.
+
+## Limits of one medium
+
+| Variable of the engine | Default | Limit |
+|---|---|---|
+| `MAX_MEDIA_SECONDS` | `43200` (12 hours) | Longest medium; a longer one fails with `media_too_long` |
+| `MEDIA_TIMEOUT_SECONDS` | `3600` (1 hour) | Longest time to read the audio of one medium |
+| `ENGINE_CACHE_TTL_SECONDS` | `21600` (6 hours) | Audio not used for this long is deleted from the cache |
+
+The audio kept in the cache takes about 115 MB per hour of medium. The cache must be large enough for the media being worked on at the same time.

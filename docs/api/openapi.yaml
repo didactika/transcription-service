@@ -1,0 +1,906 @@
+openapi: 3.1.0
+info:
+  title: Transcription service API
+  version: 1.0.0
+  summary: Speech to text for any audio or video at an address.
+  description: |
+    Contract of the HTTP API of the transcription service. Everything that can be asked with an
+    order on the message bus can be asked here with the same body, and read back afterwards:
+    the status and history of a request, its languages and its result.
+
+    **Access.** Every route asks for `Authorization: Bearer`, with scopes by action; the only
+    exceptions are the health routes. Requests are limited by identity (`429`). A requester sees
+    only its own requests unless it has `transcriptions:read_all`.
+
+    **Requests.** `request.uuid` is chosen by the requester, or by the service when left out. A
+    repeated `request.uuid` creates no new work. `request.reference` is an opaque text of the
+    requester, at most 200 characters, without secrets or personal data, given back unchanged.
+
+    **The media address.** An HTTPS address the requester guarantees is readable for a while. It
+    is read only if its host is in `MEDIA_ALLOWED_HOSTS` (any public host when the list is
+    empty); private networks are refused and every redirection is checked again. Once the
+    request is closed the address is forgotten and only its host is kept.
+
+    **Languages.** A medium can hold speech in several languages; each region of speech is
+    transcribed in its own language and no segment mixes two. The result gives the main language
+    (the one with most seconds of speech) and the list of all those found.
+
+    **Conventions.** Every identifier that is a uuid is called `uuid`; no internal database
+    identifier is ever returned. Lists are paged with a cursor. Errors use
+    `application/problem+json`.
+
+    Every example uses invented data.
+servers: [{url: 'https://transcription.example.org', description: Example deployment}]
+tags:
+  - { name: transcriptions, description: 'Asking for, reading and canceling transcriptions' }
+  - { name: engine, description: 'Languages and capacity of the speech engine' }
+  - { name: operations, description: 'Queue, metrics and health' }
+security: [{bearer: []}]
+paths:
+  /v1/transcriptions:
+    post:
+      tags: [transcriptions]
+      operationId: requestTranscription
+      summary: Ask for a transcription
+      description: >-
+        The same body as the order `transcribe_media`, without its envelope. Stores the request
+        and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the
+        request that already exists and creates no new work; one used by another requester
+        answers `409`.
+      security: [{bearer: ['transcriptions:write']}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TranscriptionCreate' }
+            examples:
+              detect:
+                summary: Languages detected among all
+                value:
+                  request: { uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11, reference: batch-2026-12/item-0042, priority: normal }
+                  media: { url: 'https://media.example.org/audio/lesson-01.m4a', content_type: audio/mp4 }
+                  options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
+              expected:
+                summary: Two languages expected; detection chooses only between them
+                value:
+                  media: { url: 'https://media.example.org/audio/lesson-02.m4a' }
+                  options: { languages: [es, en], word_timestamps: true }
+      responses:
+        '201':
+          description: The request, queued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transcription' }
+              examples:
+                queued: { $ref: '#/components/examples/QueuedTranscription' }
+        '200':
+          description: 'The `request.uuid` already existed: the request as it is, with no new work.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transcription' }
+              examples:
+                existing: { $ref: '#/components/examples/CompletedTranscription' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Another requester already used this `request.uuid`.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                taken:
+                  value:
+                    type: 'https://transcription.example.org/problems/request-uuid-taken'
+                    title: Conflict
+                    status: 409
+                    detail: Another requester already used this request.uuid.
+                    code: request_uuid_taken
+        '422':
+          description: The address of the medium may not be read.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                host:
+                  value:
+                    type: 'https://transcription.example.org/problems/media-host-not-allowed'
+                    title: Unprocessable request
+                    status: 422
+                    detail: The host media.example.net is not in the list of allowed hosts.
+                    code: media_host_not_allowed
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [transcriptions]
+      operationId: listTranscriptions
+      summary: List transcriptions, newest first
+      security: [{bearer: ['transcriptions:read']}]
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - name: status
+          in: query
+          description: Only the transcriptions in this status.
+          schema: { $ref: '#/components/schemas/Status' }
+          example: completed
+        - name: reference
+          in: query
+          description: Only the transcriptions with this `request.reference`.
+          schema: { type: string, maxLength: 200 }
+          example: batch-2026-12/item-0042
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscriptionPage' }
+              examples:
+                page:
+                  value:
+                    items:
+                      - uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
+                        reference: batch-2026-12/item-0042
+                        priority: normal
+                        source: api
+                        status: completed
+                        media: { host: media.example.org, content_type: audio/mp4 }
+                        options: { languages: [], word_timestamps: false, segmentation: {} }
+                        language: es
+                        languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97, transcribed: true}]
+                        duration_seconds: 3605.2
+                        speech_seconds: 3120.4
+                        windows: { total: 6, done: 6 }
+                        failure: null
+                        history: [{status: queued, at: '2026-12-11T09:00:01.000Z'}, {status: completed, at: '2026-12-11T09:02:17.520Z'}]
+                        created_at: '2026-12-11T09:00:01.000Z'
+                        started_at: '2026-12-11T09:00:41.120Z'
+                        finished_at: '2026-12-11T09:02:17.520Z'
+                    next_cursor: null
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/transcriptions/{uuid}:
+    parameters:
+      - { $ref: '#/components/parameters/RequestUuid' }
+    get:
+      tags: [transcriptions]
+      operationId: getTranscription
+      summary: 'Read a transcription: status, history, languages and failure'
+      security: [{bearer: ['transcriptions:read']}]
+      responses:
+        '200':
+          description: The transcription.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transcription' }
+              examples:
+                completed: { $ref: '#/components/examples/CompletedTranscription' }
+                failed: { $ref: '#/components/examples/FailedTranscription' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [transcriptions]
+      operationId: cancelTranscription
+      summary: Cancel a transcription and erase what is left of it
+      description: >-
+        The same as the order `cancel_transcription`. Windows that have not started are skipped;
+        the cached audio and whatever result was stored are deleted at once. Canceling a
+        transcription already canceled changes nothing.
+      security: [{bearer: ['transcriptions:write']}]
+      responses:
+        '202':
+          description: The transcription, canceled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transcription' }
+              examples:
+                canceled: { $ref: '#/components/examples/CanceledTranscription' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/transcriptions/{uuid}/result:
+    parameters:
+      - { $ref: '#/components/parameters/RequestUuid' }
+    get:
+      tags: [transcriptions]
+      operationId: getTranscriptionResult
+      summary: Read the result in JSON, WebVTT, SubRip or plain text
+      description: >-
+        The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS`
+        after it. In WebVTT a segment in a language other than the main one is marked with a
+        `lang` span. The timed words are given in JSON when the request asked for
+        `word_timestamps`.
+      security: [{bearer: ['transcriptions:read']}]
+      parameters:
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, vtt, srt, text], default: json }
+          example: vtt
+        - name: words
+          in: query
+          description: Add the timed words to the JSON result.
+          schema: { type: string, enum: ['true', 'false'], default: 'false' }
+          example: 'true'
+      responses:
+        '200':
+          description: The result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Result' }
+              examples:
+                result:
+                  value:
+                    request: { uuid: 17938d41-e758-4182-820d-b869657cb73d, reference: batch-2026-12/item-0043 }
+                    transcript:
+                      language: es
+                      languages:
+                        - { language: es, speech_seconds: 2496.3, share: 0.8, confidence: 0.96, transcribed: true }
+                        - { language: en, speech_seconds: 624.1, share: 0.2, confidence: 0.93, transcribed: true }
+                      duration_seconds: 3410
+                      segment_count: 3
+                      sha256: 6e3c2615d7ac6821e878b472bbd01fbdf350d302b3f7dca64140033d524a103d
+                      bytes: 264
+                      segments:
+                        - { start_ms: 1200, end_ms: 4380, text: Bienvenidos a la primera sesión del curso. }
+                        - { start_ms: 4600, end_ms: 8120, text: Hoy veremos cómo se organiza el material. }
+                        - { start_ms: 8400, end_ms: 11900, text: Let us start with the reading list., language: en }
+                      words:
+                        - { start_ms: 1250, end_ms: 1900, text: Bienvenidos, language: es }
+                        - { start_ms: 1900, end_ms: 2050, text: a, language: es }
+                    metrics: { compute_ms: 87100, models: {es: primary, en: primary} }
+                    expires_at: '2026-12-18T10:02:05.300Z'
+            text/vtt:
+              schema: { type: string }
+              examples:
+                vtt:
+                  value: "WEBVTT\n\n00:00:01.200 --> 00:00:04.380\nBienvenidos a la primera sesión del curso.\n\n00:00:08.400 --> 00:00:11.900\n<lang en>Let us start with the reading list.</lang>\n"
+            application/x-subrip:
+              schema: { type: string }
+              examples:
+                srt:
+                  value: "1\n00:00:01,200 --> 00:00:04,380\nBienvenidos a la primera sesión del curso.\n"
+            text/plain:
+              schema: { type: string }
+              examples:
+                text:
+                  value: "Bienvenidos a la primera sesión del curso. Hoy veremos cómo se organiza el material.\n"
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The transcription is not completed.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                notReady:
+                  value:
+                    type: 'https://transcription.example.org/problems/result-not-ready'
+                    title: Conflict
+                    status: 409
+                    detail: The transcription is transcribing; a result exists only once it is completed.
+                    code: result_not_ready
+        '410':
+          description: The result has passed its retention and was deleted.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+              examples:
+                expired:
+                  value:
+                    type: 'https://transcription.example.org/problems/result-expired'
+                    title: Gone
+                    status: 410
+                    detail: The result has passed its retention and was deleted.
+                    code: result_expired
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/languages:
+    get:
+      tags: [engine]
+      operationId: listLanguages
+      summary: The languages the service transcribes, each with its model
+      security: [{bearer: ['transcriptions:read']}]
+      responses:
+        '200':
+          description: The languages, in alphabetical order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [language, model]
+                      properties:
+                        language: { $ref: '#/components/schemas/LanguageCode' }
+                        model: { type: string }
+              examples:
+                languages:
+                  value:
+                    items:
+                      - { language: en, model: cohere-transcribe-2.0-nano }
+                      - { language: es, model: cohere-transcribe-2.0-nano }
+                      - { language: ru, model: whisper-large-v3-turbo }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/EngineUnavailable' }
+  /v1/operations/engine:
+    get:
+      tags: [engine, operations]
+      operationId: getEngineCapacity
+      summary: 'The capacity of the speech engine: slots, threads, batch size, memory and models'
+      security: [{bearer: ['operations:read']}]
+      responses:
+        '200':
+          description: The capacity now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineCapacity' }
+              examples:
+                capacity:
+                  value:
+                    device: cpu
+                    cores: 16
+                    slots: 4
+                    slots_free: 3
+                    threads_per_slot: 4
+                    batch_size: 8
+                    memory_budget_bytes: 25769803776
+                    media_prepared: 2
+                    model: cohere-transcribe-2.0-nano
+                    language_model: cohere-transcribe-2.0-nano
+                    language_routes: {ru: whisper-large-v3-turbo}
+                    models:
+                      - {name: cohere-transcribe-2.0-nano, languages: [ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh]}
+                      - {name: whisper-large-v3-turbo, languages: [ru]}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/EngineUnavailable' }
+  /v1/operations/queue:
+    get:
+      tags: [operations]
+      operationId: getQueue
+      summary: 'Work waiting and in progress, by job type'
+      security: [{bearer: ['operations:read']}]
+      responses:
+        '200':
+          description: One entry per job type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueueStatus' }
+              examples:
+                busy:
+                  value:
+                    types:
+                      - { type: TRANSCRIPTION_PLAN, pending: 1, processing: 2, retrying: 0, failed: 0, oldest_pending_seconds: 4 }
+                      - { type: TRANSCRIPTION_WINDOW, pending: 18, processing: 4, retrying: 1, failed: 0, oldest_pending_seconds: 95 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/operations/metrics:
+    get:
+      tags: [operations]
+      operationId: getMetrics
+      summary: Metrics of the service
+      description: >-
+        The figures of the messaging library plus those of the queue and of the calls to the
+        engine. `Accept: text/plain` gives the same in the Prometheus text format.
+      security: [{bearer: ['operations:read']}]
+      responses:
+        '200':
+          description: The metrics of the last hour.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Metrics' }
+              examples:
+                sample:
+                  value:
+                    messaging: { window_seconds: 3600, published: 120, consumed: 40, retried: 0, dead_lettered: 0, reconnections: 0 }
+                    queue: { pending: 18, processing: 6, failed: 0 }
+                    outbound_calls:
+                      - { target: engine, total: 64, failed: 2, average_ms: 41250 }
+            text/plain:
+              schema: { type: string }
+              examples:
+                prometheus:
+                  value: "service_queue_pending 18\nservice_outbound_calls_last_hour{target=\"engine\"} 64\n"
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /health/live:
+    get:
+      tags: [operations]
+      operationId: getLiveness
+      summary: The process is up
+      security: []
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json: { schema: {$ref: '#/components/schemas/Health'}, examples: {ok: {value: {status: ok}}} }
+  /health/ready:
+    get:
+      tags: [operations]
+      operationId: getReadiness
+      summary: The process can serve
+      security: []
+      responses:
+        '200':
+          description: The database answers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              examples: { ok: {value: {status: ok, checks: {database: ok}}} }
+        '503':
+          description: The database does not answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              examples: { down: {value: {status: unavailable, checks: {database: unavailable}}} }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        `Authorization: Bearer` with a service key (random, stored only as an Argon2id fingerprint, with an optional expiry date) or a JWT of the configured issuer. Both give an identity with scopes; each operation lists the scopes it asks for.
+
+        - `transcriptions:read`: read the own transcriptions, their results and the languages.
+        - `transcriptions:write`: ask for and cancel transcriptions.
+        - `transcriptions:read_all`: read the transcriptions of every requester, also those asked for by orders.
+        - `operations:read`: read the queue, the metrics and the capacity of the engine.
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Size of the page.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      example: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the previous page.
+      schema: { type: string }
+      example: eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9
+    RequestUuid:
+      name: uuid
+      in: path
+      required: true
+      description: The `request.uuid` of the transcription.
+      schema: { type: string, format: uuid }
+      example: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
+  examples:
+    QueuedTranscription:
+      value:
+        uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
+        reference: batch-2026-12/item-0042
+        priority: normal
+        source: api
+        status: queued
+        media: { host: media.example.org, content_type: audio/mp4 }
+        options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
+        language: null
+        languages: []
+        duration_seconds: null
+        speech_seconds: null
+        windows: { total: 0, done: 0 }
+        failure: null
+        history: [{status: queued, at: '2026-12-11T09:00:01.000Z'}]
+        created_at: '2026-12-11T09:00:01.000Z'
+        started_at: null
+        finished_at: null
+    CompletedTranscription:
+      value:
+        uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
+        reference: batch-2026-12/item-0042
+        priority: normal
+        source: api
+        status: completed
+        media: { host: media.example.org, content_type: audio/mp4 }
+        options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
+        language: es
+        languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97, transcribed: true}]
+        duration_seconds: 3605.2
+        speech_seconds: 3120.4
+        windows: { total: 6, done: 6 }
+        failure: null
+        history:
+          - { status: queued, at: '2026-12-11T09:00:01.000Z' }
+          - { status: planning, at: '2026-12-11T09:00:01.200Z' }
+          - { status: transcribing, at: '2026-12-11T09:00:39.800Z' }
+          - { status: assembling, at: '2026-12-11T09:02:17.300Z' }
+          - { status: completed, at: '2026-12-11T09:02:17.520Z' }
+        created_at: '2026-12-11T09:00:01.000Z'
+        started_at: '2026-12-11T09:00:41.120Z'
+        finished_at: '2026-12-11T09:02:17.520Z'
+    FailedTranscription:
+      value:
+        uuid: 7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+        reference: order-100001
+        priority: normal
+        source: order
+        status: failed
+        media: { host: media.example.org, content_type: null }
+        options: { languages: [], word_timestamps: false, segmentation: {} }
+        language: null
+        languages: []
+        duration_seconds: null
+        speech_seconds: null
+        windows: { total: 0, done: 0 }
+        failure: { reason_code: media_access_denied, message: The address no longer gives access, retryable: true, attempts: 1 }
+        history:
+          - { status: queued, at: '2026-12-11T09:00:05.000Z' }
+          - { status: planning, at: '2026-12-11T09:00:05.100Z' }
+          - { status: failed, at: '2026-12-11T09:00:07.300Z', reason: media_access_denied }
+        created_at: '2026-12-11T09:00:05.000Z'
+        started_at: null
+        finished_at: '2026-12-11T09:00:07.300Z'
+    CanceledTranscription:
+      value:
+        uuid: ec786b8e-9100-44af-aea7-63057c93d17b
+        reference: order-100002
+        priority: low
+        source: api
+        status: canceled
+        media: { host: media.example.org, content_type: video/mp4 }
+        options: { languages: [es], word_timestamps: false, segmentation: {} }
+        language: es
+        languages: [{language: es, speech_seconds: 1520.5, share: 1, confidence: 1, transcribed: true}]
+        duration_seconds: 1804
+        speech_seconds: 1520.5
+        windows: { total: 3, done: 1 }
+        failure: null
+        history:
+          - { status: queued, at: '2026-12-11T09:02:00.000Z' }
+          - { status: planning, at: '2026-12-11T09:02:00.100Z' }
+          - { status: transcribing, at: '2026-12-11T09:02:20.000Z' }
+          - { status: canceled, at: '2026-12-11T09:03:10.000Z', reason: canceled }
+        created_at: '2026-12-11T09:02:00.000Z'
+        started_at: '2026-12-11T09:02:21.000Z'
+        finished_at: '2026-12-11T09:03:10.000Z'
+  responses:
+    Invalid:
+      description: The request does not match the contract. Whatever is not in the schema is rejected.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            invalid:
+              value:
+                type: 'https://transcription.example.org/problems/invalid-request'
+                title: Invalid request
+                status: 400
+                detail: 'media.url: Invalid URL'
+                code: invalid_request
+    Unauthorized:
+      description: There is no valid service key or token.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            unauthorized:
+              value:
+                type: 'https://transcription.example.org/problems/unauthorized'
+                title: Unauthorized
+                status: 401
+                detail: A valid service key or token is required.
+                code: unauthorized
+    Forbidden:
+      description: The identity lacks the scope the operation needs.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            forbidden:
+              value:
+                type: 'https://transcription.example.org/problems/insufficient-scope'
+                title: Forbidden
+                status: 403
+                detail: This operation needs the scope transcriptions:write.
+                code: insufficient_scope
+    NotFound:
+      description: The transcription does not exist, or belongs to another requester.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            notFound:
+              value:
+                type: 'https://transcription.example.org/problems/not-found'
+                title: Not found
+                status: 404
+                detail: Transcription not found.
+                code: not_found
+    RateLimited:
+      description: Too many requests from this identity or address.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            limited:
+              value:
+                type: 'https://transcription.example.org/problems/rate-limited'
+                title: Too many requests
+                status: 429
+                detail: Too many requests; try again later.
+                code: rate_limited
+    EngineUnavailable:
+      description: The speech engine does not answer now.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            unavailable:
+              value:
+                type: 'https://transcription.example.org/problems/engine-unavailable'
+                title: Unavailable
+                status: 503
+                detail: The speech engine does not answer now.
+                code: engine_unavailable
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      description: Error body. It never carries a stack trace or internal data.
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, description: Stable machine-readable code. }
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        checks: { type: object, additionalProperties: {type: string, enum: [ok, unavailable]} }
+    LanguageCode:
+      type: string
+      description: Language code as the catalogue writes it (ISO 639-1 where it exists), in lower case.
+      pattern: '^[a-z]{2,3}(-[a-z0-9]{2,8})?$'
+    Status:
+      type: string
+      enum: [queued, planning, transcribing, assembling, completed, failed, canceled]
+      description: >-
+        `queued` until a worker plans it; `planning` while the engine reads the medium and finds
+        its speech; `transcribing` while its windows are transcribed; `assembling` while the
+        segments are formed; then `completed`, `failed` or `canceled`.
+    TranscriptionCreate:
+      type: object
+      required: [media]
+      additionalProperties: false
+      properties:
+        request:
+          type: object
+          additionalProperties: false
+          properties:
+            uuid: { type: string, format: uuid, description: 'Chosen by the requester; the service creates one when left out.' }
+            reference: { type: string, maxLength: 200, description: 'Opaque text of the requester, given back unchanged. No secrets or personal data.' }
+            priority: { type: string, enum: [high, normal, low], default: normal }
+        media:
+          type: object
+          required: [url]
+          additionalProperties: false
+          properties:
+            url: { type: string, format: uri, maxLength: 4096, description: 'An HTTPS address readable for a while. Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
+            content_type: { type: string, maxLength: 255, description: 'Media type, when the requester knows it.' }
+            duration_seconds: { type: number, exclusiveMinimum: 0, description: 'Hint; the service measures the medium itself.' }
+        options: { $ref: '#/components/schemas/Options' }
+    Options:
+      type: object
+      additionalProperties: false
+      properties:
+        languages:
+          type: array
+          maxItems: 16
+          description: >-
+            Languages expected in the speech. Empty or left out: detect among all. One: that
+            language is taken as given and nothing is detected. Several: detection chooses only
+            among them.
+          items: { $ref: '#/components/schemas/LanguageCode' }
+          default: []
+        word_timestamps: { type: boolean, default: false, description: 'Keep the timing of every word, to read it through the API.' }
+        segmentation:
+          type: object
+          additionalProperties: false
+          description: 'Shape of the segments; `SEGMENT_MAX_CHARS` and `SEGMENT_MAX_SECONDS` when left out.'
+          properties:
+            max_chars: { type: integer, minimum: 10, maximum: 1000 }
+            max_seconds: { type: number, exclusiveMinimum: 0, maximum: 60 }
+    TranscriptLanguage:
+      type: object
+      required: [language, speech_seconds, share, confidence, transcribed]
+      properties:
+        language: { $ref: '#/components/schemas/LanguageCode' }
+        speech_seconds: { type: number, description: Seconds of speech in this language. }
+        share: { type: number, minimum: 0, maximum: 1, description: Part of the speech that is in this language. }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        transcribed: { type: boolean, description: 'False when no model covers the language: its speech is left out of the segments.' }
+    Failure:
+      type: object
+      required: [reason_code, message, retryable, attempts]
+      properties:
+        reason_code:
+          type: string
+          enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, retries_exhausted]
+        message: { type: string }
+        retryable: { type: boolean, description: 'Whether asking again, with a new address and a new `request.uuid`, can work.' }
+        attempts: { type: integer, minimum: 0 }
+    Transcription:
+      type: object
+      required: [uuid, reference, priority, source, status, media, options, language, languages, duration_seconds, speech_seconds, windows, failure, history, created_at, started_at, finished_at]
+      properties:
+        uuid: { type: string, format: uuid, description: The `request.uuid`. }
+        reference: { type: [string, 'null'] }
+        priority: { type: string, enum: [high, normal, low] }
+        source: { type: string, enum: [api, order], description: How the request arrived. }
+        status: { $ref: '#/components/schemas/Status' }
+        media:
+          type: object
+          required: [host, content_type]
+          description: 'Only the host of the address is kept; the address itself is forgotten once the request is closed and is never shown.'
+          properties:
+            host: { type: string }
+            content_type: { type: [string, 'null'] }
+        options: { type: object }
+        language: { type: [string, 'null'], description: 'The main language, once the plan has found it.' }
+        languages: { type: array, items: {$ref: '#/components/schemas/TranscriptLanguage'} }
+        duration_seconds: { type: [number, 'null'] }
+        speech_seconds: { type: [number, 'null'] }
+        windows:
+          type: object
+          required: [total, done]
+          properties: { total: {type: integer}, done: {type: integer} }
+        failure:
+          oneOf:
+            - { $ref: '#/components/schemas/Failure' }
+            - { type: 'null' }
+        history:
+          type: array
+          description: Every status the request went through, with when, by the database clock.
+          items:
+            type: object
+            required: [status, at]
+            properties:
+              status: { $ref: '#/components/schemas/Status' }
+              at: { type: string, format: date-time }
+              reason: { type: string }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time, description: When the first window started. }
+        finished_at: { type: [string, 'null'], format: date-time }
+    TranscriptionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: {$ref: '#/components/schemas/Transcription'} }
+        next_cursor: { type: [string, 'null'], description: Cursor of the next page; null on the last one. }
+    Segment:
+      type: object
+      required: [start_ms, end_ms, text]
+      description: 'One span of text in one language, timed in milliseconds. Its place in the list is its order.'
+      properties:
+        start_ms: { type: integer, minimum: 0 }
+        end_ms: { type: integer, minimum: 0 }
+        text: { type: string }
+        language: { type: string, description: Present only when it is not the main language. }
+    Word:
+      type: object
+      required: [start_ms, end_ms, text, language]
+      properties:
+        start_ms: { type: integer, minimum: 0 }
+        end_ms: { type: integer, minimum: 0 }
+        text: { type: string }
+        language: { type: string }
+    Result:
+      type: object
+      required: [request, transcript, metrics, expires_at]
+      properties:
+        request:
+          type: object
+          required: [uuid, reference]
+          properties: { uuid: {type: string, format: uuid}, reference: {type: [string, 'null']} }
+        transcript:
+          type: object
+          required: [language, languages, duration_seconds, segment_count, sha256, bytes, segments]
+          properties:
+            language: { type: [string, 'null'], description: 'Main language; null when the medium holds no speech.' }
+            languages: { type: array, items: {$ref: '#/components/schemas/TranscriptLanguage'} }
+            duration_seconds: { type: number }
+            segment_count: { type: integer, minimum: 0 }
+            sha256:
+              type: string
+              pattern: '^[0-9a-f]{64}$'
+              description: >-
+                SHA-256, in hexadecimal, of the canonical JSON of the segments: an array of
+                objects with the keys in the order `start_ms`, `end_ms`, `text`, `language`
+                (only when present), with no spaces, in UTF-8.
+            bytes: { type: integer, minimum: 0, description: Size of that canonical JSON. }
+            segments: { type: array, items: {$ref: '#/components/schemas/Segment'} }
+            words: { type: array, items: {$ref: '#/components/schemas/Word'}, description: 'With `words=true`, when the request asked for `word_timestamps`.' }
+        metrics:
+          type: object
+          required: [compute_ms, models]
+          properties:
+            compute_ms: { type: integer, description: Time the engine spent on the windows. }
+            models: { type: object, additionalProperties: {type: string}, description: The model of each language. }
+        expires_at: { type: string, format: date-time, description: When the result is deleted. }
+    EngineCapacity:
+      type: object
+      required: [device, slots, slots_free, threads_per_slot, batch_size, memory_budget_bytes, media_prepared, models]
+      properties:
+        device: { type: string }
+        cores: { type: integer }
+        slots: { type: integer, description: Pieces of work the engine runs at once. }
+        slots_free: { type: integer }
+        threads_per_slot: { type: integer }
+        batch_size: { type: integer }
+        memory_budget_bytes: { type: integer }
+        media_prepared: { type: integer, description: Media whose audio the engine keeps in its cache. }
+        model: { type: string, description: 'The main model (`ENGINE_MODEL`): it transcribes every language not sent to another model.' }
+        language_model: { type: string, description: 'The model that tells the language of each stretch of speech (`ENGINE_LANGUAGE_MODEL`).' }
+        language_routes: { type: object, additionalProperties: {type: string}, description: 'Languages sent to a model other than the main one (`ENGINE_LANGUAGE_ROUTES`).' }
+        models:
+          type: array
+          description: Every loaded model with the languages it transcribes in this engine.
+          items:
+            type: object
+            required: [name, languages]
+            properties: { name: {type: string}, languages: {type: array, items: {type: string}} }
+    QueueStatus:
+      type: object
+      required: [types]
+      properties:
+        types:
+          type: array
+          items:
+            type: object
+            required: [type, pending, processing, retrying, failed, oldest_pending_seconds]
+            properties:
+              type: { type: string, enum: [TRANSCRIPTION_PLAN, TRANSCRIPTION_WINDOW, TRANSCRIPTION_ASSEMBLY, MEDIA_RELEASE, RETENTION_CLEANUP] }
+              pending: { type: integer }
+              processing: { type: integer }
+              retrying: { type: integer }
+              failed: { type: integer }
+              oldest_pending_seconds: { type: integer }
+    MessagingMetrics:
+      type: object
+      required: [window_seconds, published, consumed, retried, dead_lettered, reconnections]
+      description: 'Figures of the messaging library, from `resilientmq.metric_events`.'
+      properties:
+        window_seconds: { type: integer, description: Period the figures cover. }
+        published: { type: integer }
+        consumed: { type: integer }
+        retried: { type: integer }
+        dead_lettered: { type: integer }
+        reconnections: { type: integer }
+    Metrics:
+      type: object
+      required: [messaging, queue, outbound_calls]
+      properties:
+        messaging: { $ref: '#/components/schemas/MessagingMetrics' }
+        queue:
+          type: object
+          properties: { pending: {type: integer}, processing: {type: integer}, failed: {type: integer} }
+        outbound_calls:
+          type: array
+          description: 'Calls to the engine in the period, from `operations.webservice_log`.'
+          items:
+            type: object
+            required: [target, total, failed, average_ms]
+            properties:
+              target: { type: string }
+              total: { type: integer }
+              failed: { type: integer }
+              average_ms: { type: integer }

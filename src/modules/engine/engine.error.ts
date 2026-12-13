@@ -1,0 +1,22 @@
+import type { EngineErrorKind } from "../../types/engine/engine-error.types";
+
+/** An answer of the engine that is not a success. */
+export class EngineError extends Error {
+    /**
+     * @param kind - What the job should do about it.
+     * @param code - The stable code of the engine (`media_unreachable`, `engine_full`…).
+     * @param detail - What happened, without internal data.
+     * @param retryable - Whether asking again, later or with a new address, may work.
+     * @param retryAfterMs - How long the engine asked to wait, when it is busy.
+     */
+    public constructor(
+        public readonly kind: EngineErrorKind,
+        public readonly code: string,
+        detail: string,
+        public readonly retryable: boolean,
+        public readonly retryAfterMs?: number,
+    ) {
+        super(detail);
+        this.name = "EngineError";
+    }
+}

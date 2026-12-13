@@ -1,0 +1,189 @@
+---
+title: Deployment and sizing
+summary: How many processes of each kind to run, how many cores and how much memory the engine needs, how the figures relate, and the specifics of Docker Compose, Kubernetes, network policies and updates.
+order: 90
+---
+
+This guide is for whoever runs the service in production. It explains what each piece costs, how to size the engine, which is where nearly all the cost is, and what the provided Compose file and Kubernetes manifests set up.
+
+## What to run
+
+| Piece | How many | Needed when |
+|---|---|---|
+| `api` | One or more. It keeps no state, so any number can run behind a load balancer | Always |
+| `worker` | One or more. Workers share the queue and never do the same job twice | Always |
+| Engine | One in the provided manifests | Always |
+| `subscriber` | One | Orders are sent through the message bus |
+| `publisher` | One | `EVENTS_ENABLED=true` |
+| Migration job | Runs once per version and ends | On installation and on every update |
+| PostgreSQL | One database | Always |
+| RabbitMQ | One broker | Orders or events are used |
+
+The four processes of the control plane are the same image started with a different entry point.
+
+## What each piece costs
+
+The control plane is light. In a measurement with the images of version 1.0.0 on a workstation with 32 cores, 40 transcriptions of a medium of 192 seconds asked for at once with one API, one worker and one engine running a model without weights were all completed in 11.9 seconds, about 650 hours of audio per hour of clock. After the run the API used 88 MiB, the worker 130 MiB and the engine, without a model, 116 MiB.
+
+The conclusion of that measurement is that the speed of the service is the speed of the model on the cores the engine has. Sizing the service means sizing the engine.
+
+| Piece | Request and limit in the Kubernetes base |
+|---|---|
+| `api` | 0.1 core and 192 Mi requested, limit 512 Mi |
+| `worker` | 0.1 core and 256 Mi requested, limit 768 Mi |
+| `subscriber`, `publisher` | 0.05 core and 128 Mi requested, limit 256 Mi each |
+| Engine | 4 cores and 12 Gi requested, limit 4 cores and 16 Gi |
+
+## Sizing the engine
+
+The engine plans its work from three things: the cores of its container, the memory of its container and the models it loads. [Windows and capacity](page:concepts/windows-and-capacity) explains the plan; this section applies it.
+
+### The two formulas
+
+```text
+slots by cores  = cores / threads per slot                       (4 threads per slot by default)
+slots by memory = (memory × ENGINE_MEMORY_SHARE − weights of all models) / memory per transcription
+slots           = the smaller of the two, at least 1
+```
+
+The weights and the memory per transcription of each model are in the [Models reference](page:reference/models). With several models, the weights add up and the memory per transcription is that of the hungriest one.
+
+### Worked examples with the default model
+
+`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription, `ENGINE_MEMORY_SHARE` 0.8.
+
+| Container | Budget | Slots by cores | Slots by memory | Slots |
+|---|---|---|---|---|
+| 4 cores, 8 GiB | 6553 MB | 1 | 5 | 1 |
+| 8 cores, 8 GiB | 6553 MB | 2 | 5 | 2 |
+| 16 cores, 16 GiB | 13107 MB | 4 | 14 | 4 |
+| 32 cores, 16 GiB | 13107 MB | 8 | 14 | 8 |
+
+With this model the cores are the limit, not the memory. With heavier models, or several models, the memory can become the limit: read `slots` in `GET /v1/operations/engine` after every change.
+
+### What the study measured
+
+The study behind the default model ran it on a workstation with an Intel Core i9-14900KF processor, in a container limited to 20 cores and 8 GB without swap, on ten real recordings of lessons that add up to 4.3 hours. Speed is given in hours of audio transcribed per hour of clock, and memory is the resident memory of the process sampled every 0.2 seconds.
+
+| Transcriptions at once × threads each | Batch | Speed | Peak memory |
+|---|---|---|---|
+| 3 × 6 | 4, sorted | 38.8 hours per hour | 5.0 GB |
+| 3 × 6 | 8, sorted | 46.1 hours per hour | 6.5 GB |
+
+Two more findings of the study matter for sizing. They come from other runs, in the same container, in which each transcription was given about five minutes of audio:
+
+- **More threads for one transcription do not help beyond a point.** One transcription ran at 22.0 hours per hour with 4 threads, 31.8 with 8, 20.5 with 12 and 17.7 with 20. Cores are better spent on more transcriptions at once than on more threads each.
+- **More transcriptions at once need memory, and too many slow everything down.** On the 20 cores, 3 at once with 6 threads gave 38.6 hours per hour with 4.5 GB, 4 with 5 threads gave 38.9 with 5.9 GB, and 5 with 4 threads gave 26.1 with 6.5 GB.
+
+The operating point of the study is 3 transcriptions at once with 6 threads each and batches of 4: batches of 8 came too close to the 8 GB limit. It also notes that peaks of 6.4 GB were seen with three transcriptions at once, above the sampled 5.0 GB. The details are in [Batching and parallelism](page:studies/batching-and-parallelism).
+
+### Reproducing the study's operating point
+
+The plan of the engine by default is 4 threads per slot and batches of 8, which is not the operating point of the study. To run exactly that point, in a container of 20 cores and 8 GB, set:
+
+```bash
+ENGINE_SLOTS=3
+ENGINE_THREADS_PER_SLOT=6
+ENGINE_BATCH_SIZE=4
+```
+
+Values set by hand are used as they are: the engine does not check that they fit in the memory. Leave them at `0` unless you have measured your own machine.
+
+### Cores the engine counts
+
+The engine reads the processor limit of its own container. When the container has no processor limit, it counts every core it is allowed to run on, which on a shared node is every core of the node.
+
+> [!IMPORTANT]
+> The Kubernetes base gives the engine a processor request and no processor limit. On a node shared with other workloads, set a processor limit on the engine container or set `ENGINE_SLOTS` and `ENGINE_THREADS_PER_SLOT`, so that the engine does not plan for cores it will not get.
+
+### Disk
+
+| Space | Size | Notes |
+|---|---|---|
+| Weights of the models (`MODEL_DIR`) | The Kubernetes base claims 20 Gi | A persistent volume, so that a restart does not download again |
+| Audio cache (`ENGINE_CACHE_DIR`) | About 115 MB per hour of medium being worked on; 20 GB by default | Temporary space. In Compose it is a memory file system (tmpfs): what it holds is kept in memory, not on disk |
+
+## Matching workers to the engine
+
+Set `WORKER_CONCURRENCY` so that all the workers together ask for about as many windows as the engine has slots.
+
+| Engine slots | Workers | `WORKER_CONCURRENCY` |
+|---|---|---|
+| 4 | 1 | 4 |
+| 8 | 1 | 8 |
+| 8 | 2 | 4 |
+
+Asking for more is safe: the engine answers `429` and the window waits without spending an attempt. It only adds calls that are refused. Several workers can run together: a job is never taken by two of them.
+
+## More throughput
+
+| To get | Do |
+|---|---|
+| More transcriptions per hour | Give the engine more cores, and memory for the extra slots; then raise `WORKER_CONCURRENCY` |
+| Less work repeated after a crash | Lower `WINDOW_SECONDS` |
+| Urgent requests first | Send them with `priority: high` |
+| More API traffic | Add `api` processes |
+
+The provided manifests run one engine. The sources of the service do not describe running several engines behind one address.
+
+To know what your machine gives with your model and your media, measure it. The repository has a script that asks for a number of transcriptions at once and prints the hours of audio per hour of clock:
+
+```bash
+BASE_URL=http://127.0.0.1:3000 TOKEN=svk_bench.… \
+  MEDIA_URL=https://media.example.org/lesson.wav MEDIA_SECONDS=192 COUNT=40 \
+  node tools/bench.mjs
+```
+
+## Docker Compose specifics
+
+| Topic | What the file does |
+|---|---|
+| Engine memory | Limited by `TRANSCRIPTION_ENGINE_MEMORY` (16g). The engine plans from this limit |
+| Engine cores | No limit: the engine counts every core of the host |
+| Audio cache | A memory file system at `/tmp`, sized by `TRANSCRIPTION_ENGINE_CACHE_SIZE` (20g) |
+| Weights | The `models` volume, mounted at `/models` |
+| Events | RabbitMQ, the subscriber and the publisher start only with `--profile events`; also set `EVENTS_ENABLED=true` |
+| Ports | Only the API is published, on `TRANSCRIPTION_PORT` (3000). The engine publishes none |
+| Hardening | Read-only root file system, no capabilities, no new privileges |
+| Example values | `WORKER_CONCURRENCY=4`, `EVENTS_ENABLED=false`, `PUBLIC_BASE_URL=http://localhost:3000` |
+
+For production with Compose: set real passwords, put a reverse proxy with TLS in front of the API, set `PUBLIC_BASE_URL` to the public address and `TRUST_PROXY=true`, and back up the `postgres-data` volume.
+
+## Kubernetes specifics
+
+| Topic | What the base does |
+|---|---|
+| API | 2 copies, rolled out one at a time without losing capacity; readiness on `/health/ready`, liveness on `/health/live`; a disruption budget keeps at least one up |
+| Worker | 1 copy; 60 seconds to finish on shutdown |
+| Engine | 1 copy, replaced by stopping the old one first (`Recreate`); 120 seconds to finish on shutdown; up to 15 minutes to become ready the first time |
+| Weights | A claim of 20 Gi, `ReadWriteOnce`, mounted at `/models` |
+| Audio cache | An `emptyDir` of at most 20 Gi at `/tmp` |
+| Migrations | A job, retried up to 3 times, removed one hour after it ends |
+| Secrets | `transcription-service-env` (`DATABASE_URL`, `RABBITMQ_URL`), `transcription-service-keys` (`keys.json`), `transcription-service-engine` (`token`) |
+| Configuration | Config maps `transcription-service-config` and `transcription-service-engine-config` |
+| Hardening | Non-root user, read-only root file system, no capabilities, default seccomp profile, no service account token |
+
+Change the sizes in your overlay: the `resources` of the engine, the size of the claim and of the cache, the number of copies of the API and of the worker.
+
+## Network policies
+
+The base applies three policies. [Security](page:concepts/security#network) explains the reasons.
+
+| Policy | Applies to | Allows in |
+|---|---|---|
+| `transcription-service` | The API pods | Port 3000, from pods of the same namespace and from the namespace named `ingress` |
+| `transcription-service-engine` | The engine pods | Port 8090, only from the API and worker pods |
+| `transcription-service-no-ingress` | Worker, publisher and subscriber pods | Nothing |
+
+If your ingress controller lives in a namespace with another name, change the selector of the first policy in your overlay. The policies limit incoming connections only; the engine still needs to reach the hosts of the media, and Hugging Face the first time it starts.
+
+## Updating
+
+1. Read the changelog of the new version.
+2. Apply the database migrations with the migration image of the new version, before the new processes start.
+3. Roll out the control plane. Work in progress is kept: jobs stay in the queue of PostgreSQL and are taken again.
+4. Roll out the engine. While it restarts, windows are retried later; windows whose audio the engine lost have their medium prepared again.
+
+On shutdown the engine stops taking requests and finishes those in flight, and a worker gives the jobs it holds a short time to finish. Jobs that did not finish stay reserved and are taken again when their reservation expires, five minutes with the default settings.
+
+A new version of the engine that pins another revision of a model downloads it at start-up, so allow for that time and for the network access.

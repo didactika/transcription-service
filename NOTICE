@@ -1,0 +1,27 @@
+transcription-service
+Copyright 2026 Didactika
+
+This product includes third-party software:
+
+engine/speech_engine/vad.py and engine/speech_engine/assets/silero_vad_v6.onnx come from
+faster-whisper (https://github.com/SYSTRAN/faster-whisper), Copyright (c) 2023 SYSTRAN, which
+adapted them from Silero VAD (https://github.com/snakers4/silero-vad), Copyright (c)
+2020-present Silero Team. Both are distributed under the MIT License:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Speech models are not part of this repository nor of its images: they are downloaded at an
+exact revision when first used, and each one is distributed under its own licence.
