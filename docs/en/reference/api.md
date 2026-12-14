@@ -252,7 +252,7 @@ GET /v1/operations/queue
 GET /v1/operations/metrics
 ```
 
-`200` with the figures of the last hour: `messaging` (`window_seconds`, `published`, `consumed`, `retried`, `dead_lettered`, `reconnections`), `queue` (`pending`, `processing`, `failed`) and `outbound_calls` (a list with `target`, `total`, `failed`, `average_ms`).
+`200` with the figures of the last hour: `messaging` (`window_seconds`, `published`, `consumed`, `retried`, `dead_lettered`, `reconnections`), `queue` (`pending`, `processing`, `failed`) and `engine_calls` (a list with `operation`, `total`, `failed`, `average_ms`).
 
 With the header `Accept: text/plain` the answer is the same figures in the Prometheus text format.
 

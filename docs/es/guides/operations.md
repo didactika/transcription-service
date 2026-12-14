@@ -86,8 +86,8 @@ curl -H "$AUTH" $TR/v1/operations/metrics
 {
   "messaging": { "window_seconds": 3600, "published": 120, "consumed": 40, "retried": 0, "dead_lettered": 0, "reconnections": 0 },
   "queue": { "pending": 18, "processing": 6, "failed": 0 },
-  "outbound_calls": [
-    { "target": "engine", "total": 64, "failed": 2, "average_ms": 41250 }
+  "engine_calls": [
+    { "operation": "transcribe", "total": 64, "failed": 2, "average_ms": 41250 }
   ]
 }
 ```
@@ -102,8 +102,9 @@ Las cifras cubren la última hora.
 | `messaging.dead_lettered` | Órdenes que agotaron sus intentos y pasaron a la cola `.dead` |
 | `messaging.reconnections` | Veces que se restableció la conexión con el broker de mensajes |
 | `queue.pending`, `processing`, `failed` | Trabajos de todos los tipos juntos |
-| `outbound_calls[].total`, `failed` | Llamadas al motor y cuántas fallaron |
-| `outbound_calls[].average_ms` | Tiempo medio de una llamada al motor |
+| `engine_calls[].operation` | Lo que el servicio pidió al motor (por ejemplo `transcribe`): una entrada por operación |
+| `engine_calls[].total`, `failed` | Llamadas al motor y cuántas fallaron |
+| `engine_calls[].average_ms` | Tiempo medio de una llamada al motor |
 
 ### Prometheus
 
@@ -115,16 +116,16 @@ curl -H "$AUTH" -H "accept: text/plain" $TR/v1/operations/metrics
 
 ```text
 service_queue_pending 18
-service_outbound_calls_last_hour{target="engine"} 64
+service_engine_calls_last_hour{operation="transcribe"} 64
 ```
 
 | Métrica | Significado |
 |---|---|
 | `service_messages_published_last_hour`, `…_consumed_…`, `…_retried_…`, `…_dead_lettered_…`, `…_reconnections_…` | Las cifras de mensajería |
 | `service_queue_pending`, `service_queue_processing`, `service_queue_failed` | La cola |
-| `service_outbound_calls_last_hour{target="engine"}` | Llamadas al motor |
-| `service_outbound_calls_failed_last_hour{target="engine"}` | Llamadas fallidas al motor |
-| `service_outbound_call_average_ms{target="engine"}` | Tiempo medio de una llamada |
+| `service_engine_calls_last_hour{operation="…"}` | Llamadas al motor |
+| `service_engine_calls_failed_last_hour{operation="…"}` | Llamadas fallidas al motor |
+| `service_engine_call_average_ms{operation="…"}` | Tiempo medio de una llamada |
 
 Para recoger estas métricas, Prometheus necesita la credencial de tipo bearer.
 
@@ -168,7 +169,7 @@ curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 
 `history` enumera cada estado con su hora, y `failure` da el motivo y el número de intentos. Una credencial con `transcriptions:read_all` lee las solicitudes de todos los solicitantes, también las que llegaron como órdenes.
 
-En la base de datos, cada llamada al motor se guarda en la tabla `operations.webservice_log` con su tipo (`engine.prepare`, `engine.transcribe`, `engine.release`, `engine.capacity`), su resultado o error y su duración. La tabla `operations.audit_log` guarda quién solicitó o canceló cada transcripción a través de la API y cada acceso rechazado, sin contenido y sin credenciales.
+En la base de datos, cada llamada al motor se guarda en la tabla `operations.engine_call` con su tipo (`prepare`, `transcribe`, `release`, `capacity`), su resultado o error y su duración. La tabla `operations.audit_log` guarda quién solicitó o canceló cada transcripción a través de la API y cada acceso rechazado, sin contenido y sin credenciales.
 
 ## Registros
 
@@ -199,7 +200,7 @@ Un worker elimina por sí mismo los registros antiguos. Cada `RETENTION_INTERVAL
 | Solicitudes terminadas | 30 días | `RETENTION_REQUEST_DAYS` |
 | Trabajos terminados | 7 días | `RETENTION_FINISHED_JOB_DAYS` |
 | Trabajos fallidos | 30 días | `RETENTION_FAILED_JOB_DAYS` |
-| Registro de llamadas al motor | 30 días | `RETENTION_OUTBOUND_CALL_DAYS` |
+| Registro de llamadas al motor | 30 días | `RETENTION_ENGINE_CALL_DAYS` |
 | Registro de auditoría | 365 días | `RETENTION_AUDIT_DAYS` |
 | Mensajes ya enviados o procesados | 7 días | `RETENTION_MESSAGE_DAYS` |
 | Métricas de mensajería | 30 días | `RETENTION_METRIC_DAYS` |
@@ -233,7 +234,7 @@ Otras condiciones que merecen una alerta, a partir de las rutas anteriores:
 | `/v1/operations/engine` responde `503` | Motor | El motor está caído, cargando o no es accesible |
 | `oldest_pending_seconds` por encima de lo aceptable | Cola | Falta capacidad del motor, o no hay ningún worker en ejecución |
 | Trabajos `failed` por encima de cero | Cola | Consulte los eventos `notification_generated` |
-| `outbound_calls.failed` en aumento | Métricas | El motor falla o los medios no pueden leerse |
+| `engine_calls.failed` en aumento | Métricas | El motor falla o los medios no pueden leerse |
 | `messaging.dead_lettered` por encima de cero | Métricas | Hay órdenes que no pudieron procesarse esperando en `<ORDER_QUEUE>.dead` |
 | `messaging.reconnections` en aumento | Métricas | El broker de mensajes, o la red hasta él, es inestable |
 | Los eventos se detienen mientras las solicitudes se completan | Bus | El `publisher` está caído; los eventos esperan en la bandeja de salida y se envían cuando vuelve |

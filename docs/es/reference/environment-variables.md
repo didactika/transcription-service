@@ -109,7 +109,7 @@ Todas las lee `worker`. Cada una es un número entero, como mínimo 1, salvo `RE
 | `RETENTION_REQUEST_DAYS` | `30` | Días que se conserva una solicitud terminada |
 | `RETENTION_FINISHED_JOB_DAYS` | `7` | Días que se conserva un trabajo terminado en la tabla de la cola |
 | `RETENTION_FAILED_JOB_DAYS` | `30` | Días que se conserva un trabajo fallido, para investigarlo |
-| `RETENTION_OUTBOUND_CALL_DAYS` | `30` | Días que se conserva el registro de llamadas al motor |
+| `RETENTION_ENGINE_CALL_DAYS` | `30` | Días que se conserva el registro de llamadas al motor |
 | `RETENTION_AUDIT_DAYS` | `365` | Días que se conserva el registro de auditoría |
 | `RETENTION_MESSAGE_DAYS` | `7` | Días que se conserva un mensaje ya enviado o procesado |
 | `RETENTION_METRIC_DAYS` | `30` | Días que se conservan las métricas de mensajería |

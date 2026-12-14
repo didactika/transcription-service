@@ -409,13 +409,13 @@ paths:
                   value:
                     messaging: { window_seconds: 3600, published: 120, consumed: 40, retried: 0, dead_lettered: 0, reconnections: 0 }
                     queue: { pending: 18, processing: 6, failed: 0 }
-                    outbound_calls:
-                      - { target: engine, total: 64, failed: 2, average_ms: 41250 }
+                    engine_calls:
+                      - { operation: transcribe, total: 64, failed: 2, average_ms: 41250 }
             text/plain:
               schema: { type: string }
               examples:
                 prometheus:
-                  value: "service_queue_pending 18\nservice_outbound_calls_last_hour{target=\"engine\"} 64\n"
+                  value: "service_queue_pending 18\nservice_engine_calls_last_hour{operation=\"transcribe\"} 64\n"
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -887,20 +887,20 @@ components:
         reconnections: { type: integer }
     Metrics:
       type: object
-      required: [messaging, queue, outbound_calls]
+      required: [messaging, queue, engine_calls]
       properties:
         messaging: { $ref: '#/components/schemas/MessagingMetrics' }
         queue:
           type: object
           properties: { pending: {type: integer}, processing: {type: integer}, failed: {type: integer} }
-        outbound_calls:
+        engine_calls:
           type: array
-          description: 'Calls to the engine in the period, from `operations.webservice_log`.'
+          description: 'Calls to the engine in the period, from `operations.engine_call`.'
           items:
             type: object
-            required: [target, total, failed, average_ms]
+            required: [operation, total, failed, average_ms]
             properties:
-              target: { type: string }
+              operation: { type: string, description: 'What the service asked the engine.', example: transcribe }
               total: { type: integer }
               failed: { type: integer }
               average_ms: { type: integer }

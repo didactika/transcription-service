@@ -100,7 +100,7 @@ Antes de que una solicitud falle, el propio servicio vuelve a intentar lo que pu
 
 ## Códigos entre el plano de control y el motor
 
-Estos códigos solo aparecen en los registros y en la tabla `operations.webservice_log`. Un solicitante nunca los recibe.
+Estos códigos solo aparecen en los registros y en la tabla `operations.engine_call`. Un solicitante nunca los recibe.
 
 | Código | Significado |
 |---|---|

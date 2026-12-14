@@ -47,5 +47,5 @@ Análisis: [README](../../../analysis/use-cases/transcribeMedium/README.md)
 | `transcription.media_window` | inserta, actualiza y borra al final |
 | `transcription.transcript` | inserta |
 | `operations.process_queue` | inserta y actualiza trabajos |
-| `operations.webservice_log` | inserta una fila por llamada al motor |
+| `operations.engine_call` | inserta una fila por llamada al motor |
 | `resilientmq.outbox_events` | inserta eventos |

@@ -50,7 +50,7 @@ model ProcessQueue {
   @@schema("operations")
 }
 
-enum JobWebServiceStatus {
+enum EngineCallStatus {
   started
   completed
   failed
@@ -58,20 +58,20 @@ enum JobWebServiceStatus {
   @@schema("operations")
 }
 
-/// One call to another system: name, result, duration and the identifier of what it was about.
-model WebserviceLog {
-  id             Int                 @id @default(autoincrement())
-  webserviceName String              @map("webservice_name")
-  status         JobWebServiceStatus @default(started)
-  details        Json?
+/// One call to the engine: the operation, its result and how long it took.
+model EngineCall {
+  id        Int              @id @default(autoincrement())
+  operation String
+  status    EngineCallStatus @default(started)
+  details   Json?
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([status])
-  @@index([webserviceName, status])
+  @@index([operation, status])
   @@index([createdAt])
-  @@map("webservice_log")
+  @@map("engine_call")
   @@schema("operations")
 }
 
