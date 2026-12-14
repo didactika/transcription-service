@@ -93,7 +93,7 @@ La dirección se comprueba dos veces: el plano de control lo hace cuando llega l
 | No llega ningún evento | `EVENTS_ENABLED` es `false`, el `publisher` no está en ejecución o su cola no está vinculada a la clave de enrutamiento correcta | Revise las tres cosas. Las claves de enrutamiento son `<EVENT_NAMESPACE>.<name>` |
 | Los eventos llegan tarde y todos juntos | El `publisher` estuvo caído; los eventos esperaron en la bandeja de salida | No se perdió nada. Averigüe por qué se detuvo el `publisher` |
 | Una orden no tiene efecto | El `subscriber` no está en ejecución, la propiedad AMQP `type` no es la clave de enrutamiento, o el cuerpo no es válido y solo se registró | Revise el registro del `subscriber` |
-| Las órdenes se acumulan en `<ORDER_QUEUE>.dead` | Fallaron `ORDER_MAX_ATTEMPTS` veces | Busque la causa en el registro del `subscriber`, corríjala y vuelva a publicar las órdenes |
+| Las órdenes se acumulan en `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` por defecto) | Fallaron `ORDER_MAX_ATTEMPTS` veces | Busque la causa en el registro del `subscriber`, corríjala y vuelva a publicar las órdenes |
 | `transcription_completed` llega varias veces para una misma solicitud | El resultado no cabía en un evento y llegó en partes; o el bus entregó un mensaje dos veces | Una las partes por `part.index`; ignore un mensaje cuyo `uuid` ya haya procesado |
 | La huella no coincide | Los segmentos no se unieron en el orden de `part.index`, falta una parte o el JSON no se escribió en la forma canónica | Véase [Leer el resultado](page:guides/read-the-result#comprobar-la-huella) |
 | Los eventos parecen desordenados | No se acuerda ningún orden entre mensajes | Compare `fired_at` |
@@ -101,7 +101,7 @@ La dirección se comprueba dos veces: el plano de control lo hace cuando llega l
 
 ## Mensajes rechazados
 
-Una orden que no supera las comprobaciones de su firma o de sus campos sellados se confirma y nunca se reintenta, de modo que no llega a `.dead` y ningún evento la responde: el solicitante de un `transcribe_media` rechazado no recibe nada. El único rastro es una advertencia en el registro del `subscriber`, `Rejected the message <type> <id>: <reason>`. Busque el motivo en la tabla.
+Una orden que no supera las comprobaciones de su firma o de sus campos sellados se confirma y nunca se reintenta, de modo que no llega a `ORDER_DEAD_LETTER_QUEUE` y ningún evento la responde: el solicitante de un `transcribe_media` rechazado no recibe nada. El único rastro es una advertencia en el registro del `subscriber`, `Rejected the message <type> <id>: <reason>`. Busque el motivo en la tabla.
 
 | Motivo en el registro | Causa | Qué revisar |
 |---|---|---|

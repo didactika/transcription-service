@@ -128,9 +128,11 @@ All are read by `worker`. Each is a whole number, at least 1, except `RETENTION_
 | `PUBLISH_INTERVAL_MS` | `2000` | `publisher` | Whole number, at least 100 | How often the publisher reads the outbox. Lower it for events that arrive sooner |
 | `PUBLISH_BATCH_SIZE` | `100` | `publisher` | 1 to 10000 | Events sent per reading of the outbox |
 | `RESILIENTMQ_METRICS_ENABLED` | `true` | `publisher`, `subscriber` | `true`, `false` | Keep the figures of the messaging library that `GET /v1/operations/metrics` shows |
-| `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Same characters as `EVENT_NAMESPACE` | Queue the orders are read from. `.retry` and `.dead` are added to its name for the two helper queues |
+| `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Same characters as `EVENT_NAMESPACE` | Queue the orders are read from |
+| `ORDER_RETRY_QUEUE` | `<ORDER_QUEUE>.retry` | `subscriber` | Same characters as `EVENT_NAMESPACE` | Queue where an order waits `ORDER_RETRY_DELAY_MS` before it is tried again |
+| `ORDER_DEAD_LETTER_QUEUE` | `<ORDER_QUEUE>.dead` | `subscriber` | Same characters as `EVENT_NAMESPACE` | Queue of the orders that ran out of attempts. It can be one queue shared with other services |
 | `ORDER_PREFETCH` | `16` | `subscriber` | 1 to 1000 | Orders taken from the broker at once |
-| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | 1 to 100 | Attempts of an order before it goes to the `.dead` queue |
+| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | 1 to 100 | Attempts of an order before it goes to the queue `ORDER_DEAD_LETTER_QUEUE` |
 | `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Whole number, at least 100 | Wait before an order is tried again |
 
 ### Message security

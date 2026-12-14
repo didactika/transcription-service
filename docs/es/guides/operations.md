@@ -99,7 +99,7 @@ Las cifras cubren la última hora.
 | `messaging.published` | Eventos enviados al bus de mensajes |
 | `messaging.consumed` | Órdenes leídas del bus de mensajes |
 | `messaging.retried` | Mensajes intentados de nuevo |
-| `messaging.dead_lettered` | Órdenes que agotaron sus intentos y pasaron a la cola `.dead` |
+| `messaging.dead_lettered` | Órdenes que agotaron sus intentos y pasaron a la cola `ORDER_DEAD_LETTER_QUEUE` |
 | `messaging.reconnections` | Veces que se restableció la conexión con el broker de mensajes |
 | `queue.pending`, `processing`, `failed` | Trabajos de todos los tipos juntos |
 | `engine_calls[].operation` | Lo que el servicio pidió al motor (por ejemplo `transcribe`): una entrada por operación |
@@ -235,7 +235,7 @@ Otras condiciones que merecen una alerta, a partir de las rutas anteriores:
 | `oldest_pending_seconds` por encima de lo aceptable | Cola | Falta capacidad del motor, o no hay ningún worker en ejecución |
 | Trabajos `failed` por encima de cero | Cola | Consulte los eventos `notification_generated` |
 | `engine_calls.failed` en aumento | Métricas | El motor falla o los medios no pueden leerse |
-| `messaging.dead_lettered` por encima de cero | Métricas | Hay órdenes que no pudieron procesarse esperando en `<ORDER_QUEUE>.dead` |
+| `messaging.dead_lettered` por encima de cero | Métricas | Hay órdenes que no pudieron procesarse esperando en `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` por defecto) |
 | `messaging.reconnections` en aumento | Métricas | El broker de mensajes, o la red hasta él, es inestable |
 | Los eventos se detienen mientras las solicitudes se completan | Bus | El `publisher` está caído; los eventos esperan en la bandeja de salida y se envían cuando vuelve |
 

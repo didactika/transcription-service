@@ -117,4 +117,4 @@ Una orden no recibe respuesta HTTP. Esto es lo que ocurre con una orden incorrec
 |---|---|
 | El cuerpo no sigue el contrato | Se confirma la recepción de la orden y se escribe en el registro del `subscriber`. No se publica ningún evento |
 | No está permitido leer la dirección del medio | La solicitud se guarda como fallida y se publica `transcription_failed` con `media_host_not_allowed` y `attempts: 0` |
-| El procesamiento falla por un motivo pasajero | La orden se vuelve a intentar tras `ORDER_RETRY_DELAY_MS`, hasta `ORDER_MAX_ATTEMPTS` veces, y después pasa a la cola `<ORDER_QUEUE>.dead` |
+| El procesamiento falla por un motivo pasajero | La orden se vuelve a intentar tras `ORDER_RETRY_DELAY_MS`, hasta `ORDER_MAX_ATTEMPTS` veces, y después pasa a la cola `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` por defecto) |

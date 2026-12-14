@@ -17,8 +17,9 @@ export const ORDER_NAMES = ["transcribe_media", "cancel_transcription"] as const
  * Each order is validated against its schema and stored through the inbox, so
  * a repeated delivery does nothing twice. An order that does not validate is
  * acknowledged and logged, never retried: it would fail the same way again.
- * An order whose storage fails goes to `<ORDER_QUEUE>.retry` and, after
- * `ORDER_MAX_ATTEMPTS`, to `<ORDER_QUEUE>.dead`.
+ * An order whose storage fails goes to `ORDER_RETRY_QUEUE` and, after
+ * `ORDER_MAX_ATTEMPTS`, to `ORDER_DEAD_LETTER_QUEUE`; unset, they are
+ * `<ORDER_QUEUE>.retry` and `<ORDER_QUEUE>.dead`.
  */
 @Injectable()
 export class OrderSubscriberService implements OnApplicationShutdown {
@@ -61,12 +62,12 @@ export class OrderSubscriberService implements OnApplicationShutdown {
                 exchanges: ORDER_NAMES.map((name) => ({ name: exchange, type: "topic" as const, routingKey: `${namespace}.${name}`, options: { durable: true } })),
             },
             retryQueue: {
-                queue: `${queue}.retry`,
+                queue: this.config.get<string>("ORDER_RETRY_QUEUE") ?? `${queue}.retry`,
                 options: { durable: true },
                 ttlMs: this.config.getOrThrow<number>("ORDER_RETRY_DELAY_MS"),
                 maxAttempts: this.config.getOrThrow<number>("ORDER_MAX_ATTEMPTS"),
             },
-            deadLetterQueue: { queue: `${queue}.dead`, options: { durable: true } },
+            deadLetterQueue: { queue: this.config.get<string>("ORDER_DEAD_LETTER_QUEUE") ?? `${queue}.dead`, options: { durable: true } },
             prefetch: this.config.getOrThrow<number>("ORDER_PREFETCH"),
             processingTimeoutMs: 60_000,
             shutdownTimeoutMs: 15_000,

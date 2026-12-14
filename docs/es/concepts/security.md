@@ -158,7 +158,7 @@ Cada clave se identifica por su *huella*: los primeros 16 bytes del SHA-256 de s
 
 ### Un mensaje rechazado
 
-Un mensaje que no supera alguna de estas comprobaciones se confirma, se escribe en el registro del `subscriber` como advertencia con su tipo, su identificador y el motivo, y nunca se reintenta: volver a intentarlo no lo haría fiable. No pasa a la cola `.dead`, y el servicio no guarda ni publica nada por él, así que el solicitante de un `transcribe_media` rechazado no recibe ningún evento. [Resolución de problemas](page:guides/troubleshooting) enumera cada motivo y qué revisar.
+Un mensaje que no supera alguna de estas comprobaciones se confirma, se escribe en el registro del `subscriber` como advertencia con su tipo, su identificador y el motivo, y nunca se reintenta: volver a intentarlo no lo haría fiable. No pasa a la cola `ORDER_DEAD_LETTER_QUEUE`, y el servicio no guarda ni publica nada por él, así que el solicitante de un `transcribe_media` rechazado no recibe ningún evento. [Resolución de problemas](page:guides/troubleshooting) enumera cada motivo y qué revisar.
 
 ### Usuarios en RabbitMQ
 
@@ -166,8 +166,8 @@ Dé a cada servicio su propio usuario en el broker de mensajes, nunca uno compar
 
 | Permiso | Qué necesita el servicio |
 |---|---|
-| Configurar (configure) | El exchange `EVENT_EXCHANGE` y sus propias colas, `ORDER_QUEUE` con `.retry` y `.dead`: el `publisher` y el `subscriber` los declaran al arrancar |
-| Escribir (write) | El exchange, para publicar sus eventos, y sus propias colas, para mover una orden a `.retry` o `.dead` |
+| Configurar (configure) | El exchange `EVENT_EXCHANGE` y sus propias colas, `ORDER_QUEUE`, `ORDER_RETRY_QUEUE` y `ORDER_DEAD_LETTER_QUEUE`: el `publisher` y el `subscriber` los declaran al arrancar |
+| Escribir (write) | El exchange, para publicar sus eventos, y sus propias colas, para mover una orden a `ORDER_RETRY_QUEUE` o `ORDER_DEAD_LETTER_QUEUE` |
 | Leer (read) | Sus propias colas, y el exchange, para vincularle la cola de órdenes |
 | Permisos de topic sobre el exchange | Publicar solo claves de enrutamiento de su espacio de nombres, `transcription.*`, y vincularse solo a ellas |
 

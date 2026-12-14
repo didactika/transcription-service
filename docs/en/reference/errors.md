@@ -117,4 +117,4 @@ An order does not get an HTTP answer. What happens to a bad order:
 |---|---|
 | The body does not follow the contract | The order is acknowledged and written to the log of the subscriber. No event is published |
 | The address of the medium may not be read | The request is stored as failed and `transcription_failed` is published with `media_host_not_allowed` and `attempts: 0` |
-| Processing fails for a passing reason | The order is tried again after `ORDER_RETRY_DELAY_MS`, up to `ORDER_MAX_ATTEMPTS` times, then moved to the queue `<ORDER_QUEUE>.dead` |
+| Processing fails for a passing reason | The order is tried again after `ORDER_RETRY_DELAY_MS`, up to `ORDER_MAX_ATTEMPTS` times, then moved to the queue `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` by default) |
