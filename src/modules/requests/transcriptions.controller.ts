@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, Res } from "@nestjs/common";
 import { RequestSource } from "@prisma/client";
+import { HalPages } from "../../shared/http/hal-pages";
 import { CurrentIdentity, RequireScope } from "../auth/auth.decorators";
 import { AuditService } from "../audit/audit.service";
 import { ResultQuerySchema, TranscriptionBodySchema, TranscriptionListQuerySchema } from "./request.schemas";
@@ -8,6 +9,8 @@ import type { Requester, TranscriptionView } from "../../types/requests/requests
 import { RequestsService } from "./requests.service";
 import type { Identity } from "../../types/auth/identity.types";
 import type { ReplyLike } from "../../types/http/http.types";
+import type { HalPage } from "../../types/http/hal.types";
+import type { RequestLike } from "../../types/http/problem.types";
 
 /**
  * `/v1/transcriptions`: the same requests as the orders, and the reading of their
@@ -18,6 +21,7 @@ export class TranscriptionsController {
     public constructor(
         private readonly requests: RequestsService,
         private readonly audit: AuditService,
+        private readonly hal: HalPages,
     ) {}
 
     /**
@@ -45,12 +49,13 @@ export class TranscriptionsController {
      *
      * @param identity - Who asks.
      * @param query - Filters and page.
-     * @returns One page.
+     * @param request - The request, whose address the links repeat.
+     * @returns One page in HAL.
      */
     @Get()
     @RequireScope("transcriptions:read")
-    public async list(@CurrentIdentity() identity: Identity, @Query() query: unknown): Promise<{ items: TranscriptionView[]; next_cursor: string | null }> {
-        return await this.requests.list(TranscriptionsController.requester(identity), TranscriptionListQuerySchema.parse(query));
+    public async list(@CurrentIdentity() identity: Identity, @Query() query: unknown, @Req() request: RequestLike): Promise<HalPage<TranscriptionView>> {
+        return this.hal.page(await this.requests.list(TranscriptionsController.requester(identity), TranscriptionListQuerySchema.parse(query)), request.url ?? "/v1/transcriptions");
     }
 
     /**

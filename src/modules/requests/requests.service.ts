@@ -13,6 +13,7 @@ import MediaAddress from "./media-address";
 import { RequestLedger } from "./request-ledger";
 import RequestViews from "./request.views";
 import type { CancelTranscriptionOrder, RenderedResult, Requester, ResultQuery, Submission, TranscribeMediaOrder, TranscriptionBody, TranscriptionListQuery, TranscriptionView } from "../../types/requests/requests.types";
+import type { PageSlice } from "../../types/http/hal.types";
 import type { TranscriptSegment } from "../../types/transcription/transcription.types";
 
 /** The requester of every order that arrives through the bus. */
@@ -159,30 +160,44 @@ export class RequestsService {
     }
 
     /**
-     * Lists the requests the requester may see, newest first.
+     * Lists the requests the requester may see, newest first, one page by
+     * number or, with a cursor, the page after the one the cursor ends.
      *
      * @param requester - Who asks.
      * @param query - Filters and page.
-     * @returns One page and the cursor of the next one.
+     * @returns One page, the size of the whole list and, by cursor, the cursor of the next page.
+     * @throws ProblemError 400 when both `page` and `cursor` are given, or the cursor is not one of this service.
      */
-    public async list(requester: Requester, query: TranscriptionListQuery): Promise<{ items: TranscriptionView[]; next_cursor: string | null }> {
+    public async list(requester: Requester, query: TranscriptionListQuery): Promise<PageSlice<TranscriptionView>> {
+        if (query.page !== undefined && query.cursor !== undefined) throw ProblemError.invalid("Send page or cursor, not both.");
+
+        const where: Prisma.RequestWhereInput = {
+            ...(requester.seesAll ? {} : { owner: requester.subject }),
+            ...(query.status ? { status: query.status.toUpperCase() as RequestStatus } : {}),
+            ...(query.reference !== undefined ? { reference: query.reference } : {}),
+        };
         const after = query.cursor ? CursorUtils.decode(query.cursor, ["created_at", "uuid"]) : null;
-        const rows = await this.prisma.request.findMany({
-            where: {
-                ...(requester.seesAll ? {} : { owner: requester.subject }),
-                ...(query.status ? { status: query.status.toUpperCase() as RequestStatus } : {}),
-                ...(query.reference !== undefined ? { reference: query.reference } : {}),
-                ...(after ? { OR: [{ createdAt: { lt: new Date(after.created_at) } }, { createdAt: new Date(after.created_at), uuid: { lt: after.uuid } }] } : {}),
-            },
-            orderBy: [{ createdAt: "desc" }, { uuid: "desc" }],
-            take: query.limit + 1,
-        });
-        const page = rows.slice(0, query.limit);
-        const last = page.at(-1);
+        const page = query.page ?? 1;
+        const [total, rows] = await Promise.all([
+            this.prisma.request.count({ where }),
+            this.prisma.request.findMany({
+                where: after ? { AND: [where, { OR: [{ createdAt: { lt: new Date(after.created_at) } }, { createdAt: new Date(after.created_at), uuid: { lt: after.uuid } }] }] } : where,
+                orderBy: [{ createdAt: "desc" }, { uuid: "desc" }],
+                ...(after ? {} : { skip: (page - 1) * query.limit }),
+                take: query.limit + 1,
+            }),
+        ]);
+        const items = rows.slice(0, query.limit);
+        const last = items.at(-1);
+        const cursorMode = query.cursor !== undefined;
 
         return {
-            items: page.map((row) => RequestViews.transcription(row)),
-            next_cursor: rows.length > query.limit && last ? CursorUtils.encode({ created_at: last.createdAt.toISOString(), uuid: last.uuid }) : null,
+            data: items.map((row) => RequestViews.transcription(row)),
+            total,
+            page: cursorMode ? 1 : page,
+            limit: query.limit,
+            cursorMode,
+            nextCursor: cursorMode && rows.length > query.limit && last ? CursorUtils.encode({ created_at: last.createdAt.toISOString(), uuid: last.uuid }) : null,
         };
     }
 

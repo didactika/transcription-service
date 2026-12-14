@@ -92,29 +92,35 @@ curl -H "$AUTH" "$TR/v1/transcriptions?reference=batch-2026-12/item-0042"
 
 | Parameter | Value | Meaning |
 |---|---|---|
+| `page` | From 1, default 1 | The page |
 | `limit` | 1 to 200, default 50 | Size of the page |
-| `cursor` | The `next_cursor` of the previous answer | Next page |
+| `cursor` | The `pagination.nextCursor` of the previous answer | Next page, read by cursor instead of by page |
 | `status` | One of the seven statuses | Only the transcriptions in that status |
 | `reference` | Text, at most 200 characters | Only the transcriptions with exactly that `request.reference` |
 
-The answer holds the transcriptions, newest first, and the cursor of the next page:
+The answer is HAL, as @didactika/prisma-autoread writes it: `data`, the transcriptions newest first; `pagination`; and `_links`:
 
 ```json
 {
-  "items": [
+  "data": [
     {
       "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
       "reference": "batch-2026-12/item-0042",
       "status": "completed"
     }
   ],
-  "next_cursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9"
+  "pagination": { "page": 1, "limit": 50, "total": 1, "totalPages": 1, "hasNext": false, "hasPrev": false },
+  "_links": {
+    "self": { "href": "https://transcription.example.org/v1/transcriptions?reference=batch-2026-12/item-0042" },
+    "first": { "href": "https://transcription.example.org/v1/transcriptions?reference=batch-2026-12/item-0042&page=1&limit=50" },
+    "last": { "href": "https://transcription.example.org/v1/transcriptions?reference=batch-2026-12/item-0042&page=1&limit=50" }
+  }
 }
 ```
 
-Each item has every field of a transcription; the example shows only three. To read everything, call again with `?cursor=<next_cursor>` until `next_cursor` is `null`.
+Each item has every field of a transcription; the example shows only three. `pagination` has `page`, `limit`, `total`, `totalPages`, `hasNext` and `hasPrev`. To read everything, follow `_links.next` until it is gone, or ask for any page with `page`; the links keep the filters.
 
-A *cursor* is an opaque mark of where a page ended. Paging by cursor does not skip or repeat items when new transcriptions arrive while you read.
+A *cursor* is an opaque mark of where a page ended. To read without skipping or repeating items when new transcriptions arrive while you read, send `cursor` instead of `page` (empty on the first call): the answer carries `pagination.nextCursor` and a `next` link until the last page. `page` with `cursor` answers `400`.
 
 The list holds only your own transcriptions, unless your credential has `transcriptions:read_all`.
 

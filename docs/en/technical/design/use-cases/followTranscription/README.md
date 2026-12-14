@@ -32,7 +32,7 @@ Analysis: [README](../../../analysis/use-cases/followTranscription/README.md)
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
 | `GET /v1/transcriptions/{uuid}` | uuid | `200` the request | `401`, `403`, `404` |
-| `GET /v1/transcriptions` | `status`, `reference`, `limit`, `cursor` | `200` `items`, `next_cursor` | `400`, `401`, `403` |
+| `GET /v1/transcriptions` | `status`, `reference`, `page`, `limit`, `cursor` | `200` HAL: `data`, `pagination`, `_links` | `400`, `401`, `403` |
 
 ## Data touched
 

@@ -16,7 +16,7 @@ El servicio tiene una API HTTP, en su versión 1. Esta página enumera todos sus
 | Cuerpos | JSON, `content-type: application/json`. Los campos que no están en el contrato se rechazan |
 | Identificadores | Todos los identificadores son `uuid`. Nunca se devuelve ningún identificador de la base de datos |
 | Horas | ISO 8601 en UTC, según el reloj de la base de datos |
-| Listas | Paginadas con un cursor: `limit`, `cursor`, `next_cursor` |
+| Listas | HAL, como las escribe @didactika/prisma-autoread: `page`, `limit` o `cursor` de entrada; `data`, `pagination` y `_links` de salida |
 | Errores | `application/problem+json` con un `code` estable. Véase [Errores](page:reference/errors) |
 | Límite de peticiones | `RATE_LIMIT_PER_MINUTE` peticiones por minuto e identidad; después, `429 rate_limited` |
 | Visibilidad | Un solicitante solo ve sus propias solicitudes, salvo que tenga `transcriptions:read_all` |
@@ -83,20 +83,21 @@ Guía: [Transcribir un medio](page:guides/transcribe-a-medium).
 ### Listar las transcripciones
 
 ```http
-GET /v1/transcriptions?limit=50&cursor=…&status=completed&reference=batch-2026-12/item-0042
+GET /v1/transcriptions?page=1&limit=50&status=completed&reference=batch-2026-12/item-0042
 ```
 
 | Parámetro de consulta | Tipo | Significado |
 |---|---|---|
+| `page` | Número entero desde 1, 1 por defecto | La página; no junto con `cursor` |
 | `limit` | Número entero, de 1 a 200, 50 por defecto | Tamaño de la página |
-| `cursor` | Texto | El `next_cursor` de la página anterior |
+| `cursor` | Texto | El `pagination.nextCursor` de la página anterior; no junto con `page` |
 | `status` | Uno de los estados | Solo las transcripciones en este estado |
 | `reference` | Texto, como máximo 200 caracteres | Solo las transcripciones con este `request.reference` |
 
 | Respuesta | Significado |
 |---|---|
-| `200` | `items`, una lista de transcripciones de la más reciente a la más antigua, y `next_cursor`, que es `null` en la última página |
-| `400 invalid_request` | Un parámetro no es válido |
+| `200` | HAL: `data`, las transcripciones de la más reciente a la más antigua; `pagination`, con `page`, `limit`, `total`, `totalPages`, `hasNext`, `hasPrev` y, por cursor, `nextCursor`; `_links`, con `self`, `first`, `last`, `prev` y `next` por página, o `self` y `next` por cursor |
+| `400 invalid_request` | Un parámetro no es válido, o llega `page` junto con `cursor` |
 
 ### Leer una transcripción
 

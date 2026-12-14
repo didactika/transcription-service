@@ -147,7 +147,7 @@ Un `409` con `result_not_ready` significa que la transcripción todavía no se h
 
 ## 7. Listar y cancelar
 
-**List transcriptions, newest first** (`GET {{baseUrl}}/v1/transcriptions`) acepta los parámetros de consulta `status`, `reference`, `limit` y `cursor`. Desmarque los que no use; el contrato los rellena con valores de ejemplo. La respuesta tiene `items` y `next_cursor`.
+**List transcriptions, newest first** (`GET {{baseUrl}}/v1/transcriptions`) acepta los parámetros de consulta `page`, `limit`, `cursor`, `status` y `reference`. Desmarque los que no use y no envíe nunca `page` junto con `cursor`; el contrato los rellena con valores de ejemplo. La respuesta es HAL: `data`, `pagination` y `_links`.
 
 **Cancel a transcription…** (`DELETE {{baseUrl}}/v1/transcriptions/:uuid`) responde `202` con la transcripción en el estado `canceled`. Borra el resultado si lo había.
 
