@@ -4,6 +4,20 @@ Every change that matters to whoever deploys or calls the service. The format fo
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The log of the calls to the engine is the table `operations.engine_call` (it was
+  `operations.webservice_log`), with the column `operation` (`prepare`, `transcribe`…,
+  without the `engine.` prefix) and the status type `EngineCallStatus`. A migration
+  renames them and keeps every row.
+- `RETENTION_OUTBOUND_CALL_DAYS` is now `RETENTION_ENGINE_CALL_DAYS`.
+- `GET /v1/operations/metrics` gives `engine_calls`, one entry per `operation`, instead of
+  `outbound_calls` by `target`; the Prometheus lines are `service_engine_calls_last_hour`,
+  `service_engine_calls_failed_last_hour` and `service_engine_call_average_ms`, labelled by
+  `operation`.
+
 ## [1.0.0] - 2026-12-12
 
 First version.

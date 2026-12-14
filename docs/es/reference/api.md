@@ -252,7 +252,7 @@ GET /v1/operations/queue
 GET /v1/operations/metrics
 ```
 
-`200` con las cifras de la última hora: `messaging` (`window_seconds`, `published`, `consumed`, `retried`, `dead_lettered`, `reconnections`), `queue` (`pending`, `processing`, `failed`) y `outbound_calls` (una lista con `target`, `total`, `failed`, `average_ms`).
+`200` con las cifras de la última hora: `messaging` (`window_seconds`, `published`, `consumed`, `retried`, `dead_lettered`, `reconnections`), `queue` (`pending`, `processing`, `failed`) y `engine_calls` (una lista con `operation`, `total`, `failed`, `average_ms`).
 
 Con la cabecera `Accept: text/plain`, la respuesta contiene las mismas cifras en el formato de texto de Prometheus.
 

@@ -2401,7 +2401,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"messaging\": {\n    \"window_seconds\": 3600,\n    \"published\": 120,\n    \"consumed\": 40,\n    \"retried\": 0,\n    \"dead_lettered\": 0,\n    \"reconnections\": 0\n  },\n  \"queue\": {\n    \"pending\": 18,\n    \"processing\": 6,\n    \"failed\": 0\n  },\n  \"outbound_calls\": [\n    {\n      \"target\": \"engine\",\n      \"total\": 64,\n      \"failed\": 2,\n      \"average_ms\": 41250\n    }\n  ]\n}"
+              "body": "{\n  \"messaging\": {\n    \"window_seconds\": 3600,\n    \"published\": 120,\n    \"consumed\": 40,\n    \"retried\": 0,\n    \"dead_lettered\": 0,\n    \"reconnections\": 0\n  },\n  \"queue\": {\n    \"pending\": 18,\n    \"processing\": 6,\n    \"failed\": 0\n  },\n  \"engine_calls\": [\n    {\n      \"operation\": \"transcribe\",\n      \"total\": 64,\n      \"failed\": 2,\n      \"average_ms\": 41250\n    }\n  ]\n}"
             },
             {
               "name": "200 prometheus",
@@ -2430,7 +2430,7 @@
                   "value": "text/plain"
                 }
               ],
-              "body": "service_queue_pending 18\nservice_outbound_calls_last_hour{target=\"engine\"} 64\n"
+              "body": "service_queue_pending 18\nservice_engine_calls_last_hour{operation=\"transcribe\"} 64\n"
             },
             {
               "name": "401 unauthorized",

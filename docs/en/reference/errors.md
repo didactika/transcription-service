@@ -100,7 +100,7 @@ Before a request fails, the service itself tries again what can pass:
 
 ## Codes between the control plane and the engine
 
-These codes appear only in logs and in the table `operations.webservice_log`. A requester never receives them.
+These codes appear only in logs and in the table `operations.engine_call`. A requester never receives them.
 
 | Code | Meaning |
 |---|---|

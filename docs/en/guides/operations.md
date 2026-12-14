@@ -86,8 +86,8 @@ curl -H "$AUTH" $TR/v1/operations/metrics
 {
   "messaging": { "window_seconds": 3600, "published": 120, "consumed": 40, "retried": 0, "dead_lettered": 0, "reconnections": 0 },
   "queue": { "pending": 18, "processing": 6, "failed": 0 },
-  "outbound_calls": [
-    { "target": "engine", "total": 64, "failed": 2, "average_ms": 41250 }
+  "engine_calls": [
+    { "operation": "transcribe", "total": 64, "failed": 2, "average_ms": 41250 }
   ]
 }
 ```
@@ -102,8 +102,9 @@ The figures cover the last hour.
 | `messaging.dead_lettered` | Orders that ran out of attempts and went to the `.dead` queue |
 | `messaging.reconnections` | Times the connection to the broker was made again |
 | `queue.pending`, `processing`, `failed` | Jobs of every type together |
-| `outbound_calls[].total`, `failed` | Calls to the engine and how many failed |
-| `outbound_calls[].average_ms` | Average time of a call to the engine |
+| `engine_calls[].operation` | What the service asked the engine (for example `transcribe`): one entry per operation |
+| `engine_calls[].total`, `failed` | Calls to the engine and how many failed |
+| `engine_calls[].average_ms` | Average time of a call to the engine |
 
 ### Prometheus
 
@@ -115,16 +116,16 @@ curl -H "$AUTH" -H "accept: text/plain" $TR/v1/operations/metrics
 
 ```text
 service_queue_pending 18
-service_outbound_calls_last_hour{target="engine"} 64
+service_engine_calls_last_hour{operation="transcribe"} 64
 ```
 
 | Metric | Meaning |
 |---|---|
 | `service_messages_published_last_hour`, `…_consumed_…`, `…_retried_…`, `…_dead_lettered_…`, `…_reconnections_…` | The messaging figures |
 | `service_queue_pending`, `service_queue_processing`, `service_queue_failed` | The queue |
-| `service_outbound_calls_last_hour{target="engine"}` | Calls to the engine |
-| `service_outbound_calls_failed_last_hour{target="engine"}` | Failed calls to the engine |
-| `service_outbound_call_average_ms{target="engine"}` | Average time of a call |
+| `service_engine_calls_last_hour{operation="…"}` | Calls to the engine |
+| `service_engine_calls_failed_last_hour{operation="…"}` | Failed calls to the engine |
+| `service_engine_call_average_ms{operation="…"}` | Average time of a call |
 
 The scrape needs the bearer credential.
 
@@ -168,7 +169,7 @@ curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 
 `history` lists every status with its time, and `failure` gives the reason and the number of attempts. A credential with `transcriptions:read_all` reads the requests of every requester, also those that arrived as orders.
 
-In the database, every call to the engine is kept in the table `operations.webservice_log` with its kind (`engine.prepare`, `engine.transcribe`, `engine.release`, `engine.capacity`), its result or error and its duration. The table `operations.audit_log` keeps who asked for or canceled each transcription through the API and every refused access, without content and without credentials.
+In the database, every call to the engine is kept in the table `operations.engine_call` with its kind (`prepare`, `transcribe`, `release`, `capacity`), its result or error and its duration. The table `operations.audit_log` keeps who asked for or canceled each transcription through the API and every refused access, without content and without credentials.
 
 ## Logs
 
@@ -199,7 +200,7 @@ A worker deletes old records by itself. Every `RETENTION_INTERVAL_MS` (one hour 
 | Finished requests | 30 days | `RETENTION_REQUEST_DAYS` |
 | Finished jobs | 7 days | `RETENTION_FINISHED_JOB_DAYS` |
 | Failed jobs | 30 days | `RETENTION_FAILED_JOB_DAYS` |
-| Log of calls to the engine | 30 days | `RETENTION_OUTBOUND_CALL_DAYS` |
+| Log of calls to the engine | 30 days | `RETENTION_ENGINE_CALL_DAYS` |
 | Audit log | 365 days | `RETENTION_AUDIT_DAYS` |
 | Messages already sent or processed | 7 days | `RETENTION_MESSAGE_DAYS` |
 | Messaging metrics | 30 days | `RETENTION_METRIC_DAYS` |
@@ -233,7 +234,7 @@ Other conditions worth an alert, from the routes above:
 | `/v1/operations/engine` answers `503` | Engine | The engine is down, loading, or unreachable |
 | `oldest_pending_seconds` above what you accept | Queue | Not enough engine capacity, or no worker running |
 | `failed` jobs above zero | Queue | See the `notification_generated` events |
-| `outbound_calls.failed` growing | Metrics | The engine fails or the media cannot be read |
+| `engine_calls.failed` growing | Metrics | The engine fails or the media cannot be read |
 | `messaging.dead_lettered` above zero | Metrics | Orders that could not be processed wait in `<ORDER_QUEUE>.dead` |
 | `messaging.reconnections` growing | Metrics | The broker or the network to it is unstable |
 | Events stop while requests complete | Bus | The publisher is down; events wait in the outbox and are sent when it returns |

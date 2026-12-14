@@ -331,11 +331,11 @@ describe("transcriptions", () => {
         const prisma = app.get(PrismaService);
         const deadline = Date.now() + 5000;
 
-        while (await prisma.webserviceLog.count() < 3 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+        while (await prisma.engineCall.count() < 3 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
 
-        const calls = await prisma.webserviceLog.findMany({ orderBy: { id: "asc" } });
+        const calls = await prisma.engineCall.findMany({ orderBy: { id: "asc" } });
 
-        expect(calls.map((one) => one.webserviceName)).toEqual(["engine.prepare", "engine.transcribe", "engine.release"]);
+        expect(calls.map((one) => one.operation)).toEqual(["prepare", "transcribe", "release"]);
         expect(calls[1]!.details).toMatchObject({ request: { path: "/engine/v1/media/:media/windows" }, durationMs: expect.any(Number) });
     });
 });

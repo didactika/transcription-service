@@ -47,5 +47,5 @@ Analysis: [README](../../../analysis/use-cases/transcribeMedium/README.md)
 | `transcription.media_window` | insert, update, delete at the end |
 | `transcription.transcript` | insert |
 | `operations.process_queue` | insert and update jobs |
-| `operations.webservice_log` | insert one row per call to the engine |
+| `operations.engine_call` | insert one row per call to the engine |
 | `resilientmq.outbox_events` | insert events |

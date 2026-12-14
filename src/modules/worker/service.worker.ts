@@ -17,7 +17,7 @@ import type { ProcessRoutes, ProcessUpdate } from "../../types/queue/process-que
 const RETENTION_TARGETS: readonly RetentionCleanupDetails["target"][] = [
     "finished_job",
     "failed_job",
-    "outbound_call",
+    "engine_call",
     "audit_entry",
     "message",
     "received_message",

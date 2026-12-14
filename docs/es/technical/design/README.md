@@ -74,7 +74,7 @@ Las mismas imágenes se ejecutan con Docker Compose (`etc/compose/docker-compose
 | `transcription` | `media_window` | Cada ventana de una solicitud en curso: sus regiones y, cuando termina, sus palabras. | El montaje, un fallo o una cancelación |
 | `transcription` | `transcript` | El resultado: segmentos, palabras si se pidieron, huella, modelos y tiempo de cálculo. | `RESULT_RETENTION_HOURS` después de completarse, o una cancelación |
 | `operations` | `process_queue` | Los trabajos con su estado, intentos, disponibilidad y reserva. | `RETENTION_FINISHED_JOB_DAYS` o `RETENTION_FAILED_JOB_DAYS` |
-| `operations` | `webservice_log` | Cada llamada al motor: ruta, resultado y `durationMs`. | `RETENTION_OUTBOUND_CALL_DAYS` |
+| `operations` | `engine_call` | Cada llamada al motor: ruta, resultado y `durationMs`. | `RETENTION_ENGINE_CALL_DAYS` |
 | `operations` | `audit_log` | Quién pidió o canceló qué, y cada rechazo. Nunca contenido ni credenciales. | `RETENTION_AUDIT_DAYS` |
 | `operations` | `deleted_record` | Marcas de registros borrados, para que un mensaje tardío no los resucite. | `RETENTION_DELETED_RECORD_DAYS` |
 | `resilientmq` | `inbox_events`, `outbox_events`, `metric_events` | Órdenes recibidas, eventos por publicar y métricas de la librería de mensajería. | `RETENTION_MESSAGE_DAYS`, `RETENTION_METRIC_DAYS` |

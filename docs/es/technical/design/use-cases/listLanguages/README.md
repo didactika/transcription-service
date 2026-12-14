@@ -36,4 +36,4 @@ Análisis: [README](../../../analysis/use-cases/listLanguages/README.md)
 
 | Tabla o entidad | Operación |
 | --- | --- |
-| `operations.webservice_log` | inserta la llamada al motor |
+| `operations.engine_call` | inserta la llamada al motor |
