@@ -99,7 +99,7 @@ The figures cover the last hour.
 | `messaging.published` | Events sent to the message bus |
 | `messaging.consumed` | Orders read from the message bus |
 | `messaging.retried` | Messages tried again |
-| `messaging.dead_lettered` | Orders that ran out of attempts and went to the `.dead` queue |
+| `messaging.dead_lettered` | Orders that ran out of attempts and went to the queue `ORDER_DEAD_LETTER_QUEUE` |
 | `messaging.reconnections` | Times the connection to the broker was made again |
 | `queue.pending`, `processing`, `failed` | Jobs of every type together |
 | `engine_calls[].operation` | What the service asked the engine (for example `transcribe`): one entry per operation |
@@ -235,7 +235,7 @@ Other conditions worth an alert, from the routes above:
 | `oldest_pending_seconds` above what you accept | Queue | Not enough engine capacity, or no worker running |
 | `failed` jobs above zero | Queue | See the `notification_generated` events |
 | `engine_calls.failed` growing | Metrics | The engine fails or the media cannot be read |
-| `messaging.dead_lettered` above zero | Metrics | Orders that could not be processed wait in `<ORDER_QUEUE>.dead` |
+| `messaging.dead_lettered` above zero | Metrics | Orders that could not be processed wait in `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` by default) |
 | `messaging.reconnections` growing | Metrics | The broker or the network to it is unstable |
 | Events stop while requests complete | Bus | The publisher is down; events wait in the outbox and are sent when it returns |
 

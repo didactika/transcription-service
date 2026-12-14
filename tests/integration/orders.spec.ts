@@ -58,6 +58,8 @@ describe("the orders", () => {
             EVENTS_ENABLED: true,
             EVENT_MAX_BYTES: 1024 * 1024,
             ORDER_QUEUE: queue,
+            ORDER_RETRY_QUEUE: `${queue}-retry-queue`,
+            ORDER_DEAD_LETTER_QUEUE: `${queue}-dead-letter-queue`,
             ORDER_PREFETCH: 4,
             ORDER_MAX_ATTEMPTS: 3,
             ORDER_RETRY_DELAY_MS: 200,
@@ -73,8 +75,8 @@ describe("the orders", () => {
     afterAll(async () => {
         await subscriber.onApplicationShutdown();
         await channel.deleteQueue(queue);
-        await channel.deleteQueue(`${queue}.retry`);
-        await channel.deleteQueue(`${queue}.dead`);
+        await channel.deleteQueue(`${queue}-retry-queue`);
+        await channel.deleteQueue(`${queue}-dead-letter-queue`);
         await connection.close();
         await app.close();
     });
@@ -84,7 +86,7 @@ describe("the orders", () => {
     });
 
     afterEach(async () => {
-        await until(async () => (await channel.checkQueue(queue)).messageCount === 0 && (await channel.checkQueue(`${queue}.retry`)).messageCount === 0);
+        await until(async () => (await channel.checkQueue(queue)).messageCount === 0 && (await channel.checkQueue(`${queue}-retry-queue`)).messageCount === 0);
         await new Promise((resolve) => setTimeout(resolve, 500));
     });
 
@@ -143,7 +145,7 @@ describe("the orders", () => {
         await until(async () => (await prisma.request.count()) === 1);
         await new Promise((resolve) => setTimeout(resolve, 300));
 
-        const dead = await channel.checkQueue(`${queue}.dead`);
+        const dead = await channel.checkQueue(`${queue}-dead-letter-queue`);
 
         expect(await prisma.request.count()).toBe(1);
         expect(dead.messageCount).toBe(0);

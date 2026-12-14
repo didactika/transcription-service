@@ -137,7 +137,9 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `RABBITMQ_URL`, `EVENT_EXCHANGE` | `events` | Broker and topic exchange |
 | `EVENT_SIGNING_KEY_FILE`, `EVENT_SIGNATURE_CHECK`, `EVENT_TRUSTED_KEYS_FILE` | none, `off`, none | Sign the messages of the service and check those it takes ([Securing the messages](#securing-the-messages)) |
 | `EVENT_ENCRYPTION_KEY_FILE`, `EVENT_ENCRYPTION_CHECK`, `EVENT_RECIPIENT_KEYS_FILE` | none, `off`, none | Open the fields sealed for this service, and seal sensitive fields for their receivers |
-| `ORDER_QUEUE` | `transcription.orders` | Queue of the subscriber; `.retry` and `.dead` are added to it |
+| `ORDER_QUEUE` | `transcription.orders` | Queue of the subscriber |
+| `ORDER_RETRY_QUEUE` | `<ORDER_QUEUE>.retry` | Queue where an order waits before it is tried again |
+| `ORDER_DEAD_LETTER_QUEUE` | `<ORDER_QUEUE>.dead` | Queue of the orders that ran out of attempts; it can be shared with other services |
 | `ORDER_PREFETCH`, `ORDER_MAX_ATTEMPTS`, `ORDER_RETRY_DELAY_MS` | `16`, `5`, `10000` | How the subscriber reads and retries |
 
 The engine reads its own variables; see [The speech engine](#the-speech-engine).

@@ -273,8 +273,8 @@ A consumer that keeps, for each request, the `fired_at` of the newest event it a
 |---|---|
 | The body is not valid | The order is acknowledged and logged. It is never retried |
 | Its signature or a sealed field does not pass the checks | The order is acknowledged and logged as rejected, with the reason. It is never retried, and no event answers it |
-| Processing fails for a passing reason, such as the database being down | The order goes to the queue `<ORDER_QUEUE>.retry` and comes back after `ORDER_RETRY_DELAY_MS` (10 seconds by default) |
-| It has failed `ORDER_MAX_ATTEMPTS` times (5 by default) | The order goes to the queue `<ORDER_QUEUE>.dead` and stays there for an operator to look at |
+| Processing fails for a passing reason, such as the database being down | The order goes to the queue `ORDER_RETRY_QUEUE` (`<ORDER_QUEUE>.retry` by default) and comes back after `ORDER_RETRY_DELAY_MS` (10 seconds by default) |
+| It has failed `ORDER_MAX_ATTEMPTS` times (5 by default) | The order goes to the queue `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` by default) and stays there for an operator to look at |
 
 ## Sign and check the messages
 
@@ -400,7 +400,7 @@ The service itself sets the AMQP `message_id` of every message to its `uuid`; do
 | `PUBLISH_BATCH_SIZE` | `100` | `publisher` | Events sent per reading |
 | `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Queue of the orders |
 | `ORDER_PREFETCH` | `16` | `subscriber` | Orders taken from the bus at once |
-| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | Attempts before an order goes to `.dead` |
+| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | Attempts before an order goes to `ORDER_DEAD_LETTER_QUEUE` |
 | `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Wait between attempts |
 | `EVENT_SIGNING_KEY_FILE` | | `api`, `worker`, `subscriber` | Ed25519 private key that signs what the service publishes |
 | `EVENT_SIGNATURE_CHECK` | `off` | `api`, `worker`, `subscriber` | `off`, `verify` or `require`: how the signatures of orders are checked |

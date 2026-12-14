@@ -93,7 +93,7 @@ The address is checked twice: by the control plane when the request arrives and 
 | No event arrives | `EVENTS_ENABLED` is `false`, the publisher does not run, or your queue is not bound to the right routing key | Check the three. Routing keys are `<EVENT_NAMESPACE>.<name>` |
 | Events arrive late, all together | The publisher was down; events waited in the outbox | Nothing was lost. Check why the publisher stopped |
 | An order has no effect | The subscriber does not run, the AMQP `type` property is not the routing key, or the body is not valid and was only logged | Check the log of the subscriber |
-| Orders pile up in `<ORDER_QUEUE>.dead` | They failed `ORDER_MAX_ATTEMPTS` times | Read the log of the subscriber for the cause, fix it and publish the orders again |
+| Orders pile up in `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` by default) | They failed `ORDER_MAX_ATTEMPTS` times | Read the log of the subscriber for the cause, fix it and publish the orders again |
 | `transcription_completed` arrives several times for one request | The result did not fit in one event and came in parts; or the bus delivered a message twice | Join the parts by `part.index`; ignore a message whose `uuid` you already processed |
 | The fingerprint does not match | The segments were not joined in the order of `part.index`, a part is missing, or the JSON was not written in the canonical form | See [Read the result](page:guides/read-the-result#check-the-fingerprint) |
 | Events seem out of order | No order between messages is agreed | Compare `fired_at` |
@@ -101,7 +101,7 @@ The address is checked twice: by the control plane when the request arrives and 
 
 ## Rejected messages
 
-An order refused by the checks of its signature or of its sealed fields is acknowledged and never retried, so it does not reach `.dead` and no event answers it: the requester of a rejected `transcribe_media` receives nothing. The only trace is a warning in the log of the subscriber, `Rejected the message <type> <id>: <reason>`. Find the reason in the table.
+An order refused by the checks of its signature or of its sealed fields is acknowledged and never retried, so it does not reach `ORDER_DEAD_LETTER_QUEUE` and no event answers it: the requester of a rejected `transcribe_media` receives nothing. The only trace is a warning in the log of the subscriber, `Rejected the message <type> <id>: <reason>`. Find the reason in the table.
 
 | Reason in the log | Cause | What to check |
 |---|---|---|

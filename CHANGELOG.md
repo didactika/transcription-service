@@ -6,6 +6,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- `ORDER_RETRY_QUEUE` and `ORDER_DEAD_LETTER_QUEUE` name the two helper queues of the
+  subscriber; unset, they stay `<ORDER_QUEUE>.retry` and `<ORDER_QUEUE>.dead`. The dead-letter
+  queue can be one queue shared with other services.
+
 ### Changed
 
 - The log of the calls to the engine is the table `operations.engine_call` (it was

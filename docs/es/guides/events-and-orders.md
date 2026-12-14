@@ -273,8 +273,8 @@ Un consumidor que guarda, para cada solicitud, el `fired_at` del evento más rec
 |---|---|
 | El cuerpo no es válido | Se confirma la recepción de la orden y se registra. Nunca se reintenta |
 | Su firma o un campo sellado no supera las comprobaciones | Se confirma la recepción de la orden y se registra como rechazada, con el motivo. Nunca se reintenta y ningún evento la responde |
-| El procesamiento falla por un motivo pasajero, como que la base de datos esté caída | La orden pasa a la cola `<ORDER_QUEUE>.retry` y vuelve tras `ORDER_RETRY_DELAY_MS` (10 segundos por defecto) |
-| Ha fallado `ORDER_MAX_ATTEMPTS` veces (5 por defecto) | La orden pasa a la cola `<ORDER_QUEUE>.dead` y permanece allí hasta que la revise un operador |
+| El procesamiento falla por un motivo pasajero, como que la base de datos esté caída | La orden pasa a la cola `ORDER_RETRY_QUEUE` (`<ORDER_QUEUE>.retry` por defecto) y vuelve tras `ORDER_RETRY_DELAY_MS` (10 segundos por defecto) |
+| Ha fallado `ORDER_MAX_ATTEMPTS` veces (5 por defecto) | La orden pasa a la cola `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` por defecto) y permanece allí hasta que la revise un operador |
 
 ## Firmar y comprobar los mensajes
 
@@ -400,7 +400,7 @@ El propio servicio asigna a la propiedad AMQP `message_id` de cada mensaje su `u
 | `PUBLISH_BATCH_SIZE` | `100` | `publisher` | Eventos enviados en cada lectura |
 | `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Cola de las órdenes |
 | `ORDER_PREFETCH` | `16` | `subscriber` | Órdenes que se toman del bus a la vez |
-| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | Intentos antes de que una orden pase a `.dead` |
+| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | Intentos antes de que una orden pase a `ORDER_DEAD_LETTER_QUEUE` |
 | `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Espera entre intentos |
 | `EVENT_SIGNING_KEY_FILE` | | `api`, `worker`, `subscriber` | Clave privada Ed25519 que firma lo que publica el servicio |
 | `EVENT_SIGNATURE_CHECK` | `off` | `api`, `worker`, `subscriber` | `off`, `verify` o `require`: cómo se comprueban las firmas de las órdenes |

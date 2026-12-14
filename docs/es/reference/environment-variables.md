@@ -128,9 +128,11 @@ Todas las lee `worker`. Cada una es un número entero, como mínimo 1, salvo `RE
 | `PUBLISH_INTERVAL_MS` | `2000` | `publisher` | Número entero, como mínimo 100 | Cada cuánto lee el `publisher` la bandeja de salida. Redúzcala para que los eventos lleguen antes |
 | `PUBLISH_BATCH_SIZE` | `100` | `publisher` | De 1 a 10000 | Eventos enviados en cada lectura de la bandeja de salida |
 | `RESILIENTMQ_METRICS_ENABLED` | `true` | `publisher`, `subscriber` | `true`, `false` | Conserva las cifras de la biblioteca de mensajería que muestra `GET /v1/operations/metrics` |
-| `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Los mismos caracteres que `EVENT_NAMESPACE` | Cola de la que se leen las órdenes. Para las dos colas auxiliares se añaden `.retry` y `.dead` a su nombre |
+| `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Los mismos caracteres que `EVENT_NAMESPACE` | Cola de la que se leen las órdenes |
+| `ORDER_RETRY_QUEUE` | `<ORDER_QUEUE>.retry` | `subscriber` | Los mismos caracteres que `EVENT_NAMESPACE` | Cola en la que una orden espera `ORDER_RETRY_DELAY_MS` antes de volver a intentarse |
+| `ORDER_DEAD_LETTER_QUEUE` | `<ORDER_QUEUE>.dead` | `subscriber` | Los mismos caracteres que `EVENT_NAMESPACE` | Cola de las órdenes que agotaron sus intentos. Puede ser una sola cola compartida con otros servicios |
 | `ORDER_PREFETCH` | `16` | `subscriber` | De 1 a 1000 | Órdenes que se toman del broker de mensajes a la vez |
-| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | De 1 a 100 | Intentos de una orden antes de que pase a la cola `.dead` |
+| `ORDER_MAX_ATTEMPTS` | `5` | `subscriber` | De 1 a 100 | Intentos de una orden antes de que pase a la cola `ORDER_DEAD_LETTER_QUEUE` |
 | `ORDER_RETRY_DELAY_MS` | `10000` | `subscriber` | Número entero, como mínimo 100 | Espera antes de volver a intentar una orden |
 
 ### Seguridad de los mensajes
