@@ -127,6 +127,7 @@ All are read by `worker`. Each is a whole number, at least 1, except `RETENTION_
 | `EVENT_EXCHANGE` | `events` | `publisher`, `subscriber` | Same characters as `EVENT_NAMESPACE` | The topic exchange of orders and events |
 | `PUBLISH_INTERVAL_MS` | `2000` | `publisher` | Whole number, at least 100 | How often the publisher reads the outbox. Lower it for events that arrive sooner |
 | `PUBLISH_BATCH_SIZE` | `100` | `publisher` | 1 to 10000 | Events sent per reading of the outbox |
+| `OUTBOX_ORDER_RETRY_MS` | `60000` | `publisher` | 1000 or more | Wait before an order is sent again when its receiver has no queue yet. A fact of the service that nobody listens to is not sent again: it counts as published |
 | `RESILIENTMQ_METRICS_ENABLED` | `true` | `publisher`, `subscriber` | `true`, `false` | Keep the figures of the messaging library that `GET /v1/operations/metrics` shows |
 | `ORDER_QUEUE` | `transcription.orders` | `subscriber` | Same characters as `EVENT_NAMESPACE` | Queue the orders are read from |
 | `ORDER_RETRY_QUEUE` | `<ORDER_QUEUE>.retry` | `subscriber` | Same characters as `EVENT_NAMESPACE` | Queue where an order waits `ORDER_RETRY_DELAY_MS` before it is tried again |
