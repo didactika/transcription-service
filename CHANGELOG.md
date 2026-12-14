@@ -32,6 +32,13 @@ Every change that matters to whoever deploys or calls the service. The format fo
   `service_engine_calls_failed_last_hour` and `service_engine_call_average_ms`, labelled by
   `operation`.
 
+### Removed
+
+- The table `operations.deleted_record` and `RETENTION_DELETED_RECORD_DAYS`. The service never
+  wrote a mark there: it mirrors nothing, so no late message can bring back something deleted.
+  The migration refuses to run if the table holds a row. Take the variable out of your
+  configuration; left there, it is ignored.
+
 ### Fixed
 
 - A fact nobody listens to no longer holds the outbox back. The broker returns such a message

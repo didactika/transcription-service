@@ -114,7 +114,6 @@ All are read by `worker`. Each is a whole number, at least 1, except `RETENTION_
 | `RETENTION_AUDIT_DAYS` | `365` | Days the audit log is kept |
 | `RETENTION_MESSAGE_DAYS` | `7` | Days a message already sent or processed is kept |
 | `RETENTION_METRIC_DAYS` | `30` | Days the messaging metrics are kept |
-| `RETENTION_DELETED_RECORD_DAYS` | `30` | Days the records of deleted data are kept |
 
 ### Events and orders
 

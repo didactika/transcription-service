@@ -204,7 +204,6 @@ A worker deletes old records by itself. Every `RETENTION_INTERVAL_MS` (one hour 
 | Audit log | 365 days | `RETENTION_AUDIT_DAYS` |
 | Messages already sent or processed | 7 days | `RETENTION_MESSAGE_DAYS` |
 | Messaging metrics | 30 days | `RETENTION_METRIC_DAYS` |
-| Records of deleted data | 30 days | `RETENTION_DELETED_RECORD_DAYS` |
 | Audio in the cache of the engine | 6 hours without use | `ENGINE_CACHE_TTL_SECONDS` |
 
 At least one worker must run for retention to happen.
