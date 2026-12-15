@@ -52,8 +52,12 @@ export class PlanRunner implements ProcessRunner {
 
         if (request?.status === RequestStatus.QUEUED && !request.mediaUrl) {
             return await this.media.ask(request)
-                ? { id: process.id, result: "succeeded", reason: "the medium was asked for: media_requested" }
+                ? { id: process.id, result: "notYet", reason: "the medium was asked for: media_requested", retryAfterMs: MediaRequests.WAIT_MS }
                 : { id: process.id, result: "skipped", reason: "the request is no longer queued" };
+        }
+
+        if (request?.status === RequestStatus.AWAITING_MEDIA) {
+            return { id: process.id, result: "notYet", reason: "waiting for the medium", retryAfterMs: MediaRequests.WAIT_MS };
         }
 
         if (!request || !request.mediaUrl) return { id: process.id, result: "skipped", reason: "the request no longer exists or is closed" };
@@ -69,6 +73,10 @@ export class PlanRunner implements ProcessRunner {
         try {
             prepared = await this.engine.prepare(request.mediaUrl, options.languages, request.uuid);
         } catch (error) {
+            if (MediaRequests.expired(error) && await this.media.renew({ ...request, status: RequestStatus.PLANNING })) {
+                return { id: process.id, result: "notYet", reason: "the address expired: media_requested", retryAfterMs: MediaRequests.WAIT_MS };
+            }
+
             const verdict = EngineOutcomes.judge(process, error);
 
             if (verdict.action !== "fail") return verdict.outcome;

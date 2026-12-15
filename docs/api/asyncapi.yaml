@@ -221,6 +221,9 @@ components:
       name: provide_media
       title: Provide media
       summary: Order - the address of the medium of a request that asked for it with media_requested.
+      description: >-
+        Taken by a request waiting for its medium, and by a request being transcribed that asked
+        for a new address because the previous one expired; any other request ignores it.
       tags: [{$ref: '#/components/tags/command'}]
       traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:

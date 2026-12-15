@@ -223,7 +223,9 @@ export class RequestsService {
         await runTransaction(async () => {
             const request = await activeClient().request.findUnique({ where: { uuid: order.request.uuid } });
 
-            if (!request || request.status !== RequestStatus.AWAITING_MEDIA) return;
+            const transcribing = request?.status === RequestStatus.TRANSCRIBING && !request.mediaUrl;
+
+            if (!request || (request.status !== RequestStatus.AWAITING_MEDIA && !transcribing)) return;
 
             if (!address.ok) {
                 await this.ledger.fail(request.uuid, { ...address.failure, attempts: request.mediaRequests });
@@ -231,13 +233,25 @@ export class RequestsService {
                 return;
             }
 
-            const moved = await this.ledger.move(request.uuid, [RequestStatus.AWAITING_MEDIA], RequestStatus.QUEUED, {
-                mediaUrl: order.media.url,
-                mediaHost: address.host,
-                mediaContentType: order.media.content_type ?? request.mediaContentType,
-            }, "media_provided");
+            const media = { mediaUrl: order.media.url, mediaHost: address.host, mediaContentType: order.media.content_type ?? request.mediaContentType };
 
-            if (moved) await this.queue.enqueue(ProcessType.TRANSCRIPTION_PLAN, { requestUuid: request.uuid }, { priority: QueuePriority.of(request) - 1 });
+            if (transcribing) {
+                const { count } = await activeClient().request.updateMany({ where: { uuid: request.uuid, status: RequestStatus.TRANSCRIBING, mediaUrl: null }, data: media });
+                const windows = Array.from({ length: request.windowsTotal }, (_, index) => ({ requestUuid: request.uuid, index }));
+
+                if (count === 1) await this.queue.wake(ProcessType.TRANSCRIPTION_WINDOW, windows);
+
+                return;
+            }
+
+            const moved = await this.ledger.move(request.uuid, [RequestStatus.AWAITING_MEDIA], RequestStatus.QUEUED, media, "media_provided");
+
+            if (!moved) return;
+
+            const plan = { requestUuid: request.uuid };
+
+            await this.queue.enqueue(ProcessType.TRANSCRIPTION_PLAN, plan, { priority: QueuePriority.of(request) - 1 });
+            await this.queue.wake(ProcessType.TRANSCRIPTION_PLAN, [plan]);
         });
     }
 

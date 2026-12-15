@@ -1,9 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { RequestStatus, type Request } from "@prisma/client";
+import { Prisma, ProcessType, RequestSource, RequestStatus, type Request } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
-import { runTransaction } from "../../database/transaction-context";
+import { activeClient, runTransaction } from "../../database/transaction-context";
+import { EngineError } from "../engine/engine.error";
 import { EventOutbox } from "../events/event-outbox";
+import { ProcessQueueService } from "../queue/process-queue.service";
+import QueuePriority from "../requests/queue-priority";
 import { RequestLedger } from "../requests/request-ledger";
 
 /**
@@ -14,10 +17,19 @@ import { RequestLedger } from "../requests/request-ledger";
  *
  * The address is asked for only then so that a short-lived read grant is
  * still valid when the medium is read, and only as many requests wait for it
- * at once as the engine has slots, so that few addresses are ever open.
+ * at once as the engine has slots, so that few addresses are ever open. When
+ * the grant ran out before the engine read the medium (a long wait for a
+ * window, an engine that restarted and lost it), a new address is asked for
+ * instead of failing the request.
  */
 @Injectable()
 export class MediaRequests {
+    /** How long a job whose request waits for its medium waits before looking again. */
+    public static readonly WAIT_MS = 10_000;
+
+    /** How many requests one sweep looks at, per kind of check. */
+    private static readonly SWEEP_BATCH = 500;
+
     private readonly logger = new Logger(MediaRequests.name);
 
     private readonly timeoutMs: number;
@@ -29,9 +41,21 @@ export class MediaRequests {
         private readonly prisma: PrismaService,
         private readonly ledger: RequestLedger,
         private readonly outbox: EventOutbox,
+        private readonly queue: ProcessQueueService,
     ) {
         this.timeoutMs = config.getOrThrow<number>("MEDIA_REQUEST_TIMEOUT_MS");
         this.attempts = config.getOrThrow<number>("MEDIA_REQUEST_ATTEMPTS");
+    }
+
+    /**
+     * Whether an error of the engine means the address of the medium no
+     * longer opens it: the read grant ran out.
+     *
+     * @param error - What the engine answered.
+     * @returns Whether a new address may help.
+     */
+    public static expired(error: unknown): boolean {
+        return error instanceof EngineError && error.code === "media_access_denied";
     }
 
     /**
@@ -53,14 +77,57 @@ export class MediaRequests {
     }
 
     /**
-     * Asks again for the media not given in time, and fails the requests that
-     * ran out of questions.
+     * Asks for a new address after the one given stopped opening the medium.
+     * A request being planned goes back to waiting for its medium; one being
+     * transcribed keeps its windows and only drops the address, so that its
+     * windows wait for the new one. Only orders are asked again: whoever calls
+     * the API gives the address and is told it failed.
+     *
+     * @param request - The request, as the job read it.
+     * @returns Whether the request now waits for a new address; false when it
+     *          is not an order or has run out of questions, and must fail.
+     */
+    public async renew(request: Request): Promise<boolean> {
+        if (request.source !== RequestSource.order || request.mediaRequests >= this.attempts) return false;
+
+        return await runTransaction(async () => {
+            const data = { mediaUrl: null, mediaRequestedAt: new Date(), mediaRequests: { increment: 1 } };
+            let attempt: number | null;
+
+            if (request.status === RequestStatus.PLANNING) {
+                const moved = await this.ledger.move(request.uuid, [RequestStatus.PLANNING], RequestStatus.AWAITING_MEDIA, data, "media_expired");
+
+                attempt = moved?.mediaRequests ?? null;
+            } else {
+                const { count } = await activeClient().request.updateMany({ where: { uuid: request.uuid, status: request.status, mediaUrl: request.mediaUrl }, data });
+
+                attempt = count === 1 ? request.mediaRequests + 1 : null;
+            }
+
+            if (attempt !== null) {
+                await this.outbox.record([{ name: "media_requested", body: { request: RequestLedger.referenceOf(request), attempt } }]);
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * Asks again for the media not given in time, fails the requests that ran
+     * out of questions, and queues the plan of any request that has its medium
+     * but no plan waiting for it.
      *
      * @param now - The time to judge by.
-     * @returns How many were asked again and how many failed.
+     * @returns How many were asked again, how many failed and how many plans were queued.
      */
-    public async sweep(now = new Date()): Promise<{ asked: number; failed: number }> {
-        const late = await this.prisma.request.findMany({ where: { status: RequestStatus.AWAITING_MEDIA, mediaRequestedAt: { lt: new Date(now.getTime() - this.timeoutMs) } }, take: 500 });
+    public async sweep(now = new Date()): Promise<{ asked: number; failed: number; requeued: number }> {
+        const late = await this.prisma.request.findMany({
+            where: {
+                mediaRequestedAt: { lt: new Date(now.getTime() - this.timeoutMs) },
+                OR: [{ status: RequestStatus.AWAITING_MEDIA }, { status: RequestStatus.TRANSCRIBING, mediaUrl: null }],
+            },
+            take: MediaRequests.SWEEP_BATCH,
+        });
         let asked = 0;
         let failed = 0;
 
@@ -72,7 +139,7 @@ export class MediaRequests {
             }
 
             await runTransaction(async () => {
-                const updated = await this.prisma.request.updateMany({ where: { uuid: request.uuid, status: RequestStatus.AWAITING_MEDIA, mediaRequests: request.mediaRequests }, data: { mediaRequestedAt: now, mediaRequests: { increment: 1 } } });
+                const updated = await activeClient().request.updateMany({ where: { uuid: request.uuid, status: request.status, mediaUrl: null, mediaRequests: request.mediaRequests }, data: { mediaRequestedAt: now, mediaRequests: { increment: 1 } } });
 
                 if (updated.count === 0) return;
 
@@ -81,8 +148,47 @@ export class MediaRequests {
             });
         }
 
-        if (asked + failed > 0) this.logger.warn(`Media not given in time: asked again for ${asked}, failed ${failed}`);
+        const requeued = await this.requeueStranded();
 
-        return { asked, failed };
+        if (asked + failed + requeued > 0) this.logger.warn(`Media sweep: asked again for ${asked}, failed ${failed}, queued ${requeued} missing plans`);
+
+        return { asked, failed, requeued };
+    }
+
+    /**
+     * Queues the plan of the requests that have their medium and wait in the
+     * queue without one. The queue refuses what is already queued, so this
+     * only adds what is missing.
+     *
+     * @returns How many plans were queued.
+     */
+    private async requeueStranded(): Promise<number> {
+        // Raw SQL for efficiency: only the requests without an unfinished plan, found by the unique dedupe key, instead of every queued request.
+        const queued = await this.prisma.$queryRaw<Pick<Request, "uuid" | "source" | "priority">[]>(Prisma.sql`
+            SELECT r."uuid", r."source", r."priority"
+            FROM "transcription"."request" r
+            WHERE r."status" = 'QUEUED'
+              AND r."media_url" IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM "operations"."process_queue" q
+                  WHERE q."dedupe_key" = ${`${ProcessType.TRANSCRIPTION_PLAN}|`} || r."uuid"::text
+                    AND q."status" IN ('PENDING', 'RETRYING', 'PROCESSING'))
+            ORDER BY r."created_at"
+            LIMIT ${MediaRequests.SWEEP_BATCH}`);
+        const byPriority = new Map<number, { requestUuid: string }[]>();
+
+        for (const request of queued) {
+            const priority = QueuePriority.of(request) - 1;
+
+            byPriority.set(priority, [...(byPriority.get(priority) ?? []), { requestUuid: request.uuid }]);
+        }
+
+        let requeued = 0;
+
+        for (const [priority, details] of byPriority) {
+            requeued += await this.queue.enqueueMany(ProcessType.TRANSCRIPTION_PLAN, details, { priority });
+        }
+
+        return requeued;
     }
 }

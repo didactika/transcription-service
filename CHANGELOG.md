@@ -6,6 +6,20 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Fixed
+
+- A request whose medium arrived while the job that asked for it was still running stayed queued
+  with its address and no plan: the queue refused the new plan as a duplicate of the running one.
+  The job that asks now waits (it looks again every 10 seconds, and `provide_media` wakes it at
+  once), and the media sweep queues the plan of any request left with its address and no plan.
+- An expired read grant no longer fails an order: when the engine answers `media_access_denied`
+  while planning, or while reading again a medium it lost in a restart, the service asks for a new
+  address with `media_requested`, within the same `MEDIA_REQUEST_ATTEMPTS`. A request being
+  transcribed keeps its windows and takes the new address with `provide_media`.
+- Engine: the cache directory is emptied when the engine starts. Its index lives in memory, so
+  what a previous process left there could not be used again, and every restart left its audio on
+  the volume until the time to live (6 hours), filling it.
+
 ### Changed
 
 - The subscriber only records each order: it stores the message in the inbox, as before, and the
