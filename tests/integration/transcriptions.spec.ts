@@ -341,7 +341,7 @@ describe("transcriptions", () => {
         expect((await call("GET", `/v1/transcriptions/${uuid}`, keys.auditor!)).json.status).toBe("completed");
     });
 
-    it("queues again the plan of a request that has its medium and no plan", async () => {
+    it("queues again the plan of a queued request that has no plan, with its medium or without it", async () => {
         engine.scenarios.set("/stranded.mp4", FakeEngine.medium([["es", 0, 10_000]]));
 
         const prisma = app.get(PrismaService);
@@ -352,6 +352,12 @@ describe("transcriptions", () => {
 
         expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 1 });
         expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 0 });
+
+        const withoutMedium = await order();
+
+        await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: withoutMedium } } });
+
+        expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 1 });
 
         await drainQueue(app);
 
