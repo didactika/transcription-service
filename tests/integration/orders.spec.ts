@@ -1,6 +1,7 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { ConfigService } from "@nestjs/config";
 import { connect, type Channel, type ChannelModel } from "amqplib";
+import { ProcessType } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaService } from "../../src/database/prisma.service";
@@ -8,7 +9,8 @@ import { EventStores } from "../../src/modules/events/event-stores";
 import { MessageGuard } from "../../src/modules/events/security/message-guard";
 import { MessageKeys } from "../../src/modules/events/security/message-keys";
 import { OrderSubscriberService } from "../../src/modules/orders/order-subscriber.service";
-import { RequestsService } from "../../src/modules/requests/requests.service";
+import { OrderIntake } from "../../src/modules/orders/order-intake";
+import { drainQueue } from "../support/queue-drain";
 import { createTestApplication, outboxEvents, resetDatabase } from "../support/test-application";
 
 const BROKER = process.env.TEST_RABBITMQ_URL ?? "amqp://guest:guest@127.0.0.1:57672";
@@ -38,6 +40,12 @@ describe("the orders", () => {
         throw new Error("The condition was not met in time");
     };
 
+    const applied = async (check: () => Promise<boolean>): Promise<void> => await until(async () => {
+        await drainQueue(app, [ProcessType.ORDER_INTAKE]);
+
+        return await check();
+    });
+
     const order = (requestUuid: string, path = "/order.mp4") => ({
         uuid: randomUUID(),
         fired_at: new Date().toISOString(),
@@ -66,7 +74,7 @@ describe("the orders", () => {
             RESILIENTMQ_METRICS_ENABLED: false,
         });
 
-        subscriber = new OrderSubscriberService(config, new EventStores(config, app.get(PrismaService)), new MessageGuard(config, new MessageKeys(config)), app.get(RequestsService));
+        subscriber = new OrderSubscriberService(config, new EventStores(config, app.get(PrismaService)), new MessageGuard(config, new MessageKeys(config)), new OrderIntake(app.get(PrismaService)));
         await subscriber.start();
         connection = await connect(BROKER);
         channel = await connection.createChannel();
@@ -99,12 +107,14 @@ describe("the orders", () => {
         send("transcribe_media", message);
         send("transcribe_media", { ...message, uuid: randomUUID() });
         await until(async () => (await prisma.resilientMqInboxEvent.count({ where: { status: "DONE" } })) === 2);
+        await drainQueue(app, [ProcessType.ORDER_INTAKE]);
 
         const request = await prisma.request.findUniqueOrThrow({ where: { uuid: requestUuid } });
 
         expect(request).toMatchObject({ source: "order", owner: "order", priority: "high", reference: "batch-2026-12/item-0042", status: "QUEUED", mediaHost: "media.example.org" });
         expect(await prisma.processQueue.count({ where: { type: "TRANSCRIPTION_PLAN" } })).toBe(1);
-        expect((await prisma.processQueue.findFirstOrThrow()).priority).toBe(50);
+        expect((await prisma.processQueue.findFirstOrThrow({ where: { type: "TRANSCRIPTION_PLAN" } })).priority).toBe(50);
+        expect(await prisma.processQueue.count({ where: { type: "ORDER_INTAKE" } })).toBe(2);
     });
 
     it("cancels a request whichever order arrives first", async () => {
@@ -113,12 +123,13 @@ describe("the orders", () => {
         const second = randomUUID();
 
         send("transcribe_media", order(first));
-        await until(async () => (await prisma.request.count({ where: { uuid: first } })) === 1);
+        await applied(async () => (await prisma.request.count({ where: { uuid: first } })) === 1);
         send("cancel_transcription", { uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: first } });
         send("cancel_transcription", { uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: second } });
-        await until(async () => (await prisma.request.count({ where: { status: "CANCELED" } })) === 2);
+        await applied(async () => (await prisma.request.count({ where: { status: "CANCELED" } })) === 2);
         send("transcribe_media", order(second));
         await until(async () => (await prisma.resilientMqInboxEvent.count({ where: { status: "DONE" } })) === 4);
+        await drainQueue(app, [ProcessType.ORDER_INTAKE]);
 
         expect((await prisma.request.findUniqueOrThrow({ where: { uuid: second } })).status).toBe("CANCELED");
         expect((await outboxEvents(app)).map((event) => event.name).sort()).toEqual(["transcription_canceled", "transcription_canceled"]);
@@ -129,12 +140,12 @@ describe("the orders", () => {
         const requestUuid = randomUUID();
 
         send("transcribe_media", { ...order(requestUuid), media: { url: "https://media.example.net/a.mp4" } });
-        await until(async () => (await prisma.request.count({ where: { uuid: requestUuid } })) === 1);
+        await applied(async () => (await prisma.request.count({ where: { uuid: requestUuid } })) === 1);
 
         const events = await outboxEvents(app);
 
         expect(events).toEqual([expect.objectContaining({ name: "transcription_failed", payload: expect.objectContaining({ request: { uuid: requestUuid, reference: "batch-2026-12/item-0042" }, failure: expect.objectContaining({ reason_code: "media_host_not_allowed", attempts: 0 }) }) })]);
-        expect(await prisma.processQueue.count()).toBe(0);
+        expect(await prisma.processQueue.count({ where: { type: "TRANSCRIPTION_PLAN" } })).toBe(0);
     });
 
     it("acknowledges and ignores an order that does not follow its schema", async () => {
@@ -142,7 +153,7 @@ describe("the orders", () => {
 
         send("transcribe_media", { uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: "not-a-uuid" }, media: { url: "https://media.example.org/a.mp4" } });
         send("transcribe_media", order(randomUUID()));
-        await until(async () => (await prisma.request.count()) === 1);
+        await applied(async () => (await prisma.request.count()) === 1);
         await new Promise((resolve) => setTimeout(resolve, 300));
 
         const dead = await channel.checkQueue(`${queue}-dead-letter-queue`);

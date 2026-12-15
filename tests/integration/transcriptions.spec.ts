@@ -8,6 +8,7 @@ import { EventOutbox } from "../../src/modules/events/event-outbox";
 import { MessageSigner } from "../../src/modules/events/security/message-signer";
 import { ProcessQueueService } from "../../src/modules/queue/process-queue.service";
 import { RequestLedger } from "../../src/modules/requests/request-ledger";
+import { OrderIntake } from "../../src/modules/orders/order-intake";
 import { RequestsService } from "../../src/modules/requests/requests.service";
 import { MediaRequests } from "../../src/modules/transcription/media-requests";
 import { ServiceWorker } from "../../src/modules/worker/service.worker";
@@ -200,6 +201,26 @@ describe("transcriptions", () => {
         expect(engine.mediaKept()).toBe(0);
         expect(await app.get(PrismaService).engineCall.count({ where: { details: { path: ["result", "code"], equals: "engine_full" } } })).toBe(0);
         expect(await app.get(PrismaService).engineCall.count({ where: { details: { path: ["result", "code"], equals: "media_not_found" } } })).toBe(0);
+    });
+
+    it("records the orders of the bus in batches and applies them in one pass of the worker, cancellations first", async () => {
+        const intake = new OrderIntake(app.get(PrismaService));
+        const prisma = app.get(PrismaService);
+        const uuids = Array.from({ length: 150 }, () => randomUUID());
+        const canceled = uuids[7]!;
+        const transcribe = (uuid: string) => intake.accept({ orderUuid: randomUUID(), name: "transcribe_media", order: { uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } } });
+
+        await Promise.all([...uuids.map(transcribe), intake.accept({ orderUuid: randomUUID(), name: "cancel_transcription", order: { uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: canceled } } })]);
+
+        expect(await prisma.processQueue.count({ where: { type: ProcessType.ORDER_INTAKE, status: "PENDING" } })).toBe(151);
+
+        const outcomes = await drainQueue(app, [ProcessType.ORDER_INTAKE]);
+
+        expect(outcomes).toHaveLength(1);
+        expect(outcomes[0]).toMatchObject({ result: "succeeded", reason: "151 orders applied" });
+        expect(await prisma.request.count({ where: { uuid: { in: uuids }, status: "QUEUED" } })).toBe(149);
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: canceled } })).toMatchObject({ status: "CANCELED" });
+        expect(await prisma.processQueue.count({ where: { type: ProcessType.TRANSCRIPTION_PLAN } })).toBe(149);
     });
 
     it("asks for the medium of an order only when its turn comes, and transcribes once it is given", async () => {

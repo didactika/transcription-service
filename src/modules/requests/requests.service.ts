@@ -99,6 +99,116 @@ export class RequestsService {
     }
 
     /**
+     * Takes many orders `transcribe_media` at once, in the transaction of the
+     * caller: one query to find those already known, one insert for the new
+     * requests and one per priority for their plans. An order whose address
+     * may not be read goes the way of {@link submitOrder}, which fails it.
+     *
+     * @param orders - The orders, validated.
+     * @returns How many requests were created.
+     */
+    public async submitOrders(orders: readonly TranscribeMediaOrder[]): Promise<number> {
+        const known = new Set((await activeClient().request.findMany({ where: { uuid: { in: orders.map((one) => one.request.uuid) } }, select: { uuid: true } })).map((one) => one.uuid));
+        const fresh: Prisma.RequestCreateManyInput[] = [];
+        const refused: TranscribeMediaOrder[] = [];
+
+        for (const order of orders) {
+            if (known.has(order.request.uuid)) continue;
+
+            known.add(order.request.uuid);
+
+            if (!order.media.url) {
+                fresh.push(this.queuedRow({ ...order, media: { ...order.media, url: "" } }, ""));
+
+                continue;
+            }
+
+            const located = { ...order, media: { ...order.media, url: order.media.url } };
+            const address = MediaAddress.check(located.media.url, this.allowedHosts, this.allowPrivate);
+
+            if (address.ok) fresh.push(this.queuedRow(located, address.host));
+            else refused.push(order);
+        }
+
+        if (fresh.length > 0) {
+            const created = await activeClient().request.createManyAndReturn({ data: fresh, skipDuplicates: true, select: { uuid: true, source: true, priority: true } });
+            const byPriority = new Map<number, { requestUuid: string }[]>();
+
+            for (const request of created) {
+                const priority = QueuePriority.of(request);
+
+                byPriority.set(priority, [...(byPriority.get(priority) ?? []), { requestUuid: request.uuid }]);
+            }
+
+            for (const [priority, plans] of byPriority) await this.queue.enqueueMany(ProcessType.TRANSCRIPTION_PLAN, plans, { priority });
+        }
+
+        for (const order of refused) await this.submitOrder(order);
+
+        return fresh.length;
+    }
+
+    /**
+     * Takes many orders `cancel_transcription` at once, in the transaction of
+     * the caller. Requests still waiting in the queue, with nothing done yet,
+     * are canceled with one statement; those already being worked on go the
+     * way of {@link RequestLedger.cancel}; an order for a request not known yet
+     * leaves it canceled, so that its order changes nothing when it arrives.
+     *
+     * @param uuids - The requests.
+     * @returns How many requests were canceled now.
+     */
+    public async cancelOrders(uuids: readonly string[]): Promise<number> {
+        const unique = [...new Set(uuids)];
+        const rows = await activeClient().request.findMany({ where: { uuid: { in: unique } }, select: { uuid: true, status: true } });
+        const known = new Map(rows.map((row) => [row.uuid, row.status]));
+        const waiting = rows.filter((row) => row.status === RequestStatus.QUEUED || row.status === RequestStatus.AWAITING_MEDIA).map((row) => row.uuid);
+        const working = rows.filter((row) => row.status !== RequestStatus.CANCELED && !waiting.includes(row.uuid)).map((row) => row.uuid);
+        const unknown = unique.filter((uuid) => !known.has(uuid));
+        let canceled = 0;
+
+        if (waiting.length > 0) {
+            // Raw SQL for efficiency: one statement cancels every waiting request and appends the step to its history.
+            const done = await activeClient().$queryRaw<{ uuid: string; reference: string | null }[]>(Prisma.sql`
+                UPDATE "transcription"."request"
+                SET "status" = 'CANCELED'::"transcription"."RequestStatus",
+                    "media_url" = NULL,
+                    "finished_at" = now(),
+                    "updated_at" = now(),
+                    "history" = "history" || jsonb_build_array(jsonb_build_object('status', 'canceled', 'reason', 'canceled', 'at', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))
+                WHERE "uuid" = ANY(${waiting}::uuid[]) AND "status" IN ('QUEUED', 'AWAITING_MEDIA')
+                RETURNING "uuid"::text AS "uuid", "reference"`);
+
+            await activeClient().processQueue.deleteMany({ where: { type: ProcessType.TRANSCRIPTION_PLAN, status: { in: ["PENDING", "RETRYING"] }, OR: done.map((one) => ({ details: { path: ["requestUuid"], equals: one.uuid } })) } });
+            await this.outbox.record(done.map((one) => ({ name: "transcription_canceled" as const, body: { request: RequestLedger.referenceOf(one) } })));
+            canceled += done.length;
+        }
+
+        for (const uuid of working) if (await this.ledger.cancel(uuid)) canceled++;
+
+        if (unknown.length > 0) {
+            const created = await activeClient().request.createManyAndReturn({
+                data: unknown.map((uuid) => ({
+                    uuid,
+                    source: RequestSource.order,
+                    owner: ORDER_REQUESTER.subject,
+                    mediaHost: "",
+                    options: {},
+                    status: RequestStatus.CANCELED,
+                    finishedAt: new Date(),
+                    history: [RequestsService.step("canceled", "canceled before it arrived")] as Prisma.InputJsonValue,
+                })),
+                skipDuplicates: true,
+            });
+
+            await this.outbox.record(created.map((one) => ({ name: "transcription_canceled" as const, body: { request: RequestLedger.referenceOf(one) } })));
+            canceled += created.length;
+        }
+
+        return canceled;
+    }
+
+    /**
      * Takes the order `provide_media`: the address of the medium of a request
      * that asked for it with `media_requested`. The request goes back to the
      * queue ahead of the others of its priority, since its turn had come. An
@@ -313,6 +423,10 @@ export class RequestsService {
         }
 
         return { request: existing, created: false };
+    }
+
+    private queuedRow(order: Pick<TranscriptionBody, "request" | "media" | "options"> & { request: { uuid: string } }, host: string): Prisma.RequestCreateManyInput {
+        return { ...this.columnsOf(ORDER_REQUESTER, order.request.uuid, order, host), status: RequestStatus.QUEUED, history: [RequestsService.step("queued")] as Prisma.InputJsonValue } as Prisma.RequestCreateManyInput;
     }
 
     private columnsOf(requester: Requester, uuid: string, body: Pick<TranscriptionBody, "request" | "media" | "options">, host: string): Prisma.RequestCreateInput {

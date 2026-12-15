@@ -1,6 +1,7 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { ConfigService } from "@nestjs/config";
 import { connect, type Channel, type ChannelModel } from "amqplib";
+import { ProcessType } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaService } from "../../src/database/prisma.service";
@@ -10,8 +11,9 @@ import { MessageGuard } from "../../src/modules/events/security/message-guard";
 import { MessageKeys } from "../../src/modules/events/security/message-keys";
 import { MessageSigner } from "../../src/modules/events/security/message-signer";
 import { OrderSubscriberService } from "../../src/modules/orders/order-subscriber.service";
-import { RequestsService } from "../../src/modules/requests/requests.service";
+import { OrderIntake } from "../../src/modules/orders/order-intake";
 import { encryptionKeyFiles, signingKeyFiles } from "../support/message-keys";
+import { drainQueue } from "../support/queue-drain";
 import { createTestApplication, resetDatabase } from "../support/test-application";
 
 const BROKER = process.env.TEST_RABBITMQ_URL ?? "amqp://guest:guest@127.0.0.1:57672";
@@ -52,12 +54,15 @@ describe("the security of the orders", () => {
         const prisma = app.get(PrismaService);
 
         for (let wait = 0; wait < 50; wait++) {
+            await drainQueue(app, [ProcessType.ORDER_INTAKE]);
+
             if ((await channel.checkQueue(queue)).messageCount === 0 && (await prisma.request.count()) >= expected) break;
 
             await new Promise((resolve) => setTimeout(resolve, 100));
         }
 
         await new Promise((resolve) => setTimeout(resolve, 500));
+        await drainQueue(app, [ProcessType.ORDER_INTAKE]);
     };
 
     beforeAll(async () => {
@@ -82,7 +87,7 @@ describe("the security of the orders", () => {
             EVENT_ENCRYPTION_KEY_FILE: receiver.privateKey,
         });
 
-        subscriber = new OrderSubscriberService(config, new EventStores(config, app.get(PrismaService)), new MessageGuard(config, new MessageKeys(config)), app.get(RequestsService));
+        subscriber = new OrderSubscriberService(config, new EventStores(config, app.get(PrismaService)), new MessageGuard(config, new MessageKeys(config)), new OrderIntake(app.get(PrismaService)));
         await subscriber.start();
         connection = await connect(BROKER);
         channel = await connection.createChannel();

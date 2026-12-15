@@ -26,6 +26,16 @@ export interface TranscriptionWindowDetails extends RequestJobDetails {
     index: number;
 }
 
+/** An order taken from the bus, as it came, applied by the worker with others in one batch. */
+export interface OrderIntakeDetails extends ProcessDetailsBase {
+    /** The `uuid` of the envelope of the order: a delivery repeated by the broker adds nothing. */
+    orderUuid: string;
+    /** `transcribe_media`, `provide_media` or `cancel_transcription`. */
+    name: "transcribe_media" | "provide_media" | "cancel_transcription";
+    /** The order, validated. */
+    order: Record<string, unknown>;
+}
+
 /** The release of a medium the engine keeps in its cache. */
 export interface MediaReleaseDetails extends ProcessDetailsBase {
     /** The identifier the engine gave the medium. */
@@ -48,6 +58,7 @@ export interface RetentionCleanupDetails extends ProcessDetailsBase {
 
 /** The details of each type of job. */
 export interface ProcessDetailsByType {
+    [ProcessType.ORDER_INTAKE]: OrderIntakeDetails;
     [ProcessType.TRANSCRIPTION_PLAN]: RequestJobDetails;
     [ProcessType.TRANSCRIPTION_WINDOW]: TranscriptionWindowDetails;
     [ProcessType.TRANSCRIPTION_ASSEMBLY]: RequestJobDetails;

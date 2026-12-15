@@ -271,6 +271,10 @@ Para reconstruir el resultado:
 
 Un resultado que cabe en un solo evento tiene `part: { "index": 0, "count": 1 }`, de modo que el mismo código trata los dos casos.
 
+## Cómo se toma una orden
+
+El suscriptor guarda cada mensaje en su inbox e inscribe la orden en la cola del worker (`ORDER_INTAKE`), las órdenes que llegan juntas con una sola sentencia, y solo entonces la confirma. El worker aplica las órdenes inscritas por lotes de hasta 200, en una transacción: primero las cancelaciones, después `provide_media` y después las solicitudes nuevas. Así la cola del broker se vacía tan deprisa como llegan las órdenes, y una orden que desbloquea trabajo (una cancelación, un medio) nunca espera detrás de miles de otras.
+
 ## Orden y repetición
 
 El bus no garantiza que los mensajes lleguen en el orden en que se enviaron, ni que lleguen una sola vez. El servicio está preparado para ello, y un consumidor también debe estarlo.
