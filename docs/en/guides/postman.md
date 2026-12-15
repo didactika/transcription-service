@@ -147,7 +147,7 @@ A `409` with `result_not_ready` means the transcription is not completed yet.
 
 ## 7. List and cancel
 
-**List transcriptions, newest first** (`GET {{baseUrl}}/v1/transcriptions`) takes the query parameters `status`, `reference`, `limit` and `cursor`. Untick the ones you do not use; the contract fills them with example values. The answer has `items` and `next_cursor`.
+**List transcriptions, newest first** (`GET {{baseUrl}}/v1/transcriptions`) takes the query parameters `page`, `limit`, `cursor`, `status` and `reference`. Untick the ones you do not use, and never send `page` with `cursor`; the contract fills them with example values. The answer is HAL: `data`, `pagination` and `_links`.
 
 **Cancel a transcription…** (`DELETE {{baseUrl}}/v1/transcriptions/:uuid`) answers `202` with the transcription in the status `canceled`. It erases the result if there was one.
 

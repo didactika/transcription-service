@@ -14,6 +14,10 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Changed
 
+- **Breaking:** `GET /v1/transcriptions` answers HAL as @didactika/prisma-autoread writes it, `{ data,
+  pagination, _links }`, instead of `{ items, next_cursor }`. A page is asked by number with
+  `page` and `limit`, or by `cursor` with the `pagination.nextCursor` of the previous page;
+  `pagination` adds `total` and `totalPages`, and the links are absolute under `PUBLIC_BASE_URL`.
 - The log of the calls to the engine is the table `operations.engine_call` (it was
   `operations.webservice_log`), with the column `operation` (`prepare`, `transcribe`…,
   without the `engine.` prefix) and the status type `EngineCallStatus`. A migration
@@ -23,6 +27,14 @@ Every change that matters to whoever deploys or calls the service. The format fo
   `outbound_calls` by `target`; the Prometheus lines are `service_engine_calls_last_hour`,
   `service_engine_calls_failed_last_hour` and `service_engine_call_average_ms`, labelled by
   `operation`.
+
+### Fixed
+
+- A fact nobody listens to no longer holds the outbox back. The broker returns such a message
+  and the publisher tried it again every five seconds, for ever and ahead of the messages never
+  sent, so with enough of them nothing else left the service. It now counts as published. An
+  order whose receiver has no queue yet still waits in the outbox and is sent again every
+  `OUTBOX_ORDER_RETRY_MS` (one minute).
 
 ## [1.0.0] - 2026-12-12
 

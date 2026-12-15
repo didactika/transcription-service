@@ -71,6 +71,9 @@ describe("the OpenAPI contract", () => {
         await call("GET", `/v1/transcriptions/${uuid}/result`, result, admin);
         await drainQueue(app);
         await call("GET", `${list}?limit=10&status=completed&reference=batch-2026-12%2Fitem-0042`, list, admin);
+        await call("GET", `${list}?cursor=eyJjcmVhdGVkX2F0IjoiMjA5OS0wMS0wMVQwMDowMDowMC4wMDBaIiwidXVpZCI6ImZmZmZmZmZmLWZmZmYtNGZmZi04ZmZmLWZmZmZmZmZmZmZmZiJ9&limit=1`, list, admin);
+        await call("GET", `${list}?page=2&limit=1`, list, admin);
+        await call("GET", `${list}?page=1&cursor=x`, list, admin);
         await call("GET", `/v1/transcriptions/${uuid}`, one, reader);
         await call("GET", "/v1/transcriptions/00000000-0000-4000-8000-000000000000", one, admin);
         await call("GET", `/v1/transcriptions/${uuid}/result?words=true`, result, admin);

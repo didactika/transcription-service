@@ -92,29 +92,35 @@ curl -H "$AUTH" "$TR/v1/transcriptions?reference=batch-2026-12/item-0042"
 
 | Parámetro | Valor | Significado |
 |---|---|---|
+| `page` | Desde 1, por defecto 1 | La página |
 | `limit` | De 1 a 200, por defecto 50 | Tamaño de la página |
-| `cursor` | El `next_cursor` de la respuesta anterior | Página siguiente |
+| `cursor` | El `pagination.nextCursor` de la respuesta anterior | Página siguiente, leída por cursor en lugar de por página |
 | `status` | Uno de los siete estados | Solo las transcripciones en ese estado |
 | `reference` | Texto, como máximo 200 caracteres | Solo las transcripciones con exactamente esa `request.reference` |
 
-La respuesta contiene las transcripciones, de la más reciente a la más antigua, y el cursor de la página siguiente:
+La respuesta es HAL, como la escribe @didactika/prisma-autoread: `data`, las transcripciones de la más reciente a la más antigua; `pagination`; y `_links`:
 
 ```json
 {
-  "items": [
+  "data": [
     {
       "uuid": "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11",
       "reference": "batch-2026-12/item-0042",
       "status": "completed"
     }
   ],
-  "next_cursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9"
+  "pagination": { "page": 1, "limit": 50, "total": 1, "totalPages": 1, "hasNext": false, "hasPrev": false },
+  "_links": {
+    "self": { "href": "https://transcription.example.org/v1/transcriptions?reference=batch-2026-12/item-0042" },
+    "first": { "href": "https://transcription.example.org/v1/transcriptions?reference=batch-2026-12/item-0042&page=1&limit=50" },
+    "last": { "href": "https://transcription.example.org/v1/transcriptions?reference=batch-2026-12/item-0042&page=1&limit=50" }
+  }
 }
 ```
 
-Cada elemento tiene todos los campos de una transcripción; el ejemplo muestra solo tres. Para leerlo todo, llame de nuevo con `?cursor=<next_cursor>` hasta que `next_cursor` sea `null`.
+Cada elemento tiene todos los campos de una transcripción; el ejemplo muestra solo tres. `pagination` tiene `page`, `limit`, `total`, `totalPages`, `hasNext` y `hasPrev`. Para leerlo todo, siga `_links.next` hasta que desaparezca, o pida cualquier página con `page`; los enlaces conservan los filtros.
 
-Un *cursor* es una marca opaca del punto en que terminó una página. La paginación por cursor no omite ni repite elementos cuando llegan transcripciones nuevas mientras se lee.
+Un *cursor* es una marca opaca del punto en que terminó una página. Para leer sin omitir ni repetir elementos cuando llegan transcripciones nuevas mientras se lee, envíe `cursor` en lugar de `page` (vacío en la primera llamada): la respuesta trae `pagination.nextCursor` y un enlace `next` hasta la última página. `page` junto con `cursor` responde `400`.
 
 La lista contiene solo sus propias transcripciones, salvo que su credencial tenga `transcriptions:read_all`.
 

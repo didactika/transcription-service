@@ -16,7 +16,7 @@ The service has one HTTP API, version 1. This page lists every endpoint. The com
 | Bodies | JSON, `content-type: application/json`. Fields that are not in the contract are refused |
 | Identifiers | Every identifier is a `uuid`. No identifier of the database is ever returned |
 | Times | ISO 8601 in UTC, by the database clock |
-| Lists | Paged with a cursor: `limit`, `cursor`, `next_cursor` |
+| Lists | HAL, as @didactika/prisma-autoread writes it: `page`, `limit` or `cursor` in; `data`, `pagination` and `_links` out |
 | Errors | `application/problem+json` with a stable `code`. See [Errors](page:reference/errors) |
 | Rate limit | `RATE_LIMIT_PER_MINUTE` requests per minute and identity, then `429 rate_limited` |
 | Visibility | A requester sees only its own requests unless it has `transcriptions:read_all` |
@@ -83,20 +83,21 @@ Guide: [Transcribe a medium](page:guides/transcribe-a-medium).
 ### List transcriptions
 
 ```http
-GET /v1/transcriptions?limit=50&cursor=…&status=completed&reference=batch-2026-12/item-0042
+GET /v1/transcriptions?page=1&limit=50&status=completed&reference=batch-2026-12/item-0042
 ```
 
 | Query parameter | Type | Meaning |
 |---|---|---|
+| `page` | Whole number from 1, default 1 | The page; not with `cursor` |
 | `limit` | Whole number, 1 to 200, default 50 | Size of the page |
-| `cursor` | Text | The `next_cursor` of the previous page |
+| `cursor` | Text | The `pagination.nextCursor` of the previous page; not with `page` |
 | `status` | One of the statuses | Only the transcriptions in this status |
 | `reference` | Text, at most 200 characters | Only the transcriptions with this `request.reference` |
 
 | Answer | Meaning |
 |---|---|
-| `200` | `items`, a list of transcriptions newest first, and `next_cursor`, `null` on the last page |
-| `400 invalid_request` | A parameter is not valid |
+| `200` | HAL: `data`, the transcriptions newest first; `pagination`, with `page`, `limit`, `total`, `totalPages`, `hasNext`, `hasPrev` and, by cursor, `nextCursor`; `_links`, with `self`, `first`, `last`, `prev` and `next` by page, or `self` and `next` by cursor |
+| `400 invalid_request` | A parameter is not valid, or `page` comes with `cursor` |
 
 ### Read a transcription
 

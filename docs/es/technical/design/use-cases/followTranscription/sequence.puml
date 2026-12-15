@@ -18,9 +18,9 @@ else visible
   S -> V : transcription(request)
   C --> R : 200 status, history, languages, progress
 end
-R -> C : GET /v1/transcriptions?status=&reference=&cursor=
+R -> C : GET /v1/transcriptions?status=&reference=&page= or &cursor=
 C -> S : list(requester, query)
-S -> D : newest first, one page past the cursor
-C --> R : 200 items and next_cursor
+S -> D : count, and newest first one page (by offset or past the cursor)
+C --> R : 200 HAL: data, pagination, _links
 
 @enduml
