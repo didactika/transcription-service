@@ -13,5 +13,6 @@ export const EngineEnvironmentSchema: EnvironmentSection = {
         ENGINE_TOKEN_FILE: z.string().optional(),
         ENGINE_TIMEOUT_MS: EnvironmentValues.integer(30 * 60 * 1000, 1000),
         ENGINE_BUSY_RETRY_MS: EnvironmentValues.integer(2000, 100),
+        ENGINE_CAPACITY_REFRESH_MS: EnvironmentValues.integer(60_000, 1000),
     },
 };

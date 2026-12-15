@@ -105,21 +105,17 @@ The engine reads the processor limit of its own container. When the container ha
 
 ## Matching workers to the engine
 
-Set `WORKER_CONCURRENCY` so that all the workers together ask for about as many windows as the engine has slots.
+Nothing to match: the worker reads the slots of the engine and never sends it more calls than it has slots. `WORKER_CONCURRENCY` is `0` by default, which means "as many windows as the engine has slots"; set it only to use fewer. Several workers can run together: a job is never taken by two of them, and an answer that the engine is full only makes the job wait.
 
-| Engine slots | Workers | `WORKER_CONCURRENCY` |
-|---|---|---|
-| 4 | 1 | 4 |
-| 8 | 1 | 8 |
-| 8 | 2 | 4 |
+Keep **one** engine replica per deployment. The audio a plan prepares stays in the cache of the replica that prepared it, so every window of that medium must reach the same replica. Grow the engine with more cores and memory, not with more replicas.
 
-Asking for more is safe: the engine answers `429` and the window waits without spending an attempt. It only adds calls that are refused. Several workers can run together: a job is never taken by two of them.
+The engine plans its slots as `min(cores / threads per slot, (memory × ENGINE_MEMORY_SHARE − model) / memory per slot)`, with about four threads per slot. The cores are the CPU limit of its container, so give it the same request and limit; with a limit higher than the request it plans for cores the node may not give it.
 
 ## More throughput
 
 | To get | Do |
 |---|---|
-| More transcriptions per hour | Give the engine more cores, and memory for the extra slots; then raise `WORKER_CONCURRENCY` |
+| More transcriptions per hour | Give the engine more cores, and memory for the extra slots; the worker follows by itself |
 | Less work repeated after a crash | Lower `WINDOW_SECONDS` |
 | Urgent requests first | Send them with `priority: high` |
 | More API traffic | Add `api` processes |

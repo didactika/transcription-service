@@ -6,6 +6,7 @@ import http from "node:http";
 import https from "node:https";
 import { PrismaService } from "../../database/prisma.service";
 import { EngineError } from "./engine.error";
+import { EngineGate } from "./engine-gate";
 import type { PreparedMedium } from "../../types/transcription/transcription.types";
 import type { EngineCapacity, EngineRegion, RawAnswer, TranscribedWindow } from "../../types/engine/engine.types";
 
@@ -14,6 +15,13 @@ import type { EngineCapacity, EngineRegion, RawAnswer, TranscribedWindow } from 
  * `operations.engine_call` with its duration and result, and every answer
  * that is not a success becomes an {@link EngineError} that says what the job
  * should do.
+ *
+ * The calls that take a slot of the engine, `prepare` and `transcribe`, go
+ * through an {@link EngineGate} as wide as the slots the engine says it has,
+ * read from `/engine/v1/capacity` every `ENGINE_CAPACITY_REFRESH_MS`: they
+ * wait here for a free slot instead of being refused. An answer that the
+ * engine is full (another replica took the slot) is not a failure: it is not
+ * written to `engine_call`, and how many there were is logged once a minute.
  *
  * It uses `node:http` rather than `fetch` because a window of ten minutes of
  * speech can take longer than the five minutes `fetch` waits for the headers.
@@ -30,6 +38,18 @@ export class EngineClient {
 
     private readonly busyRetryMs: number;
 
+    private readonly capacityRefreshMs: number;
+
+    private readonly gate = new EngineGate(1);
+
+    private capacityReadAt = 0;
+
+    private capacityReading: Promise<void> | null = null;
+
+    private busyAnswers = 0;
+
+    private busyReportedAt = Date.now();
+
     public constructor(
         config: ConfigService,
         private readonly prisma: PrismaService,
@@ -37,6 +57,7 @@ export class EngineClient {
         this.base = new URL(config.getOrThrow<string>("ENGINE_URL"));
         this.timeoutMs = config.getOrThrow<number>("ENGINE_TIMEOUT_MS");
         this.busyRetryMs = config.getOrThrow<number>("ENGINE_BUSY_RETRY_MS");
+        this.capacityRefreshMs = config.getOrThrow<number>("ENGINE_CAPACITY_REFRESH_MS");
 
         const file = config.get<string>("ENGINE_TOKEN_FILE");
 
@@ -53,7 +74,7 @@ export class EngineClient {
      * @returns The medium as the engine prepared it.
      */
     public async prepare(url: string, languages: readonly string[]): Promise<PreparedMedium> {
-        return await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages });
+        return await this.inSlot(async () => await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages }));
     }
 
     /**
@@ -64,7 +85,7 @@ export class EngineClient {
      * @returns The timed words and the model of each language.
      */
     public async transcribe(mediaId: string, regions: readonly EngineRegion[]): Promise<TranscribedWindow> {
-        return await this.call<TranscribedWindow>("transcribe", "POST", `/engine/v1/media/${encodeURIComponent(mediaId)}/windows`, { regions });
+        return await this.inSlot(async () => await this.call<TranscribedWindow>("transcribe", "POST", `/engine/v1/media/${encodeURIComponent(mediaId)}/windows`, { regions }));
     }
 
     /**
@@ -82,17 +103,71 @@ export class EngineClient {
      * @returns The capacity.
      */
     public async capacity(): Promise<EngineCapacity> {
-        return await this.call<EngineCapacity>("capacity", "GET", "/engine/v1/capacity");
+        const capacity = await this.call<EngineCapacity>("capacity", "GET", "/engine/v1/capacity", undefined, false);
+
+        this.capacityReadAt = Date.now();
+
+        if (capacity.slots > 0 && capacity.slots !== this.gate.limit) {
+            this.logger.log(`The engine has ${capacity.slots} slots (${capacity.threads_per_slot} threads each); calls to it are sent ${capacity.slots} at a time`);
+            this.gate.resize(capacity.slots);
+        }
+
+        return capacity;
     }
 
-    private async call<T>(operation: string, method: string, path: string, body?: unknown): Promise<T> {
+    /**
+     * How many calls the engine takes at once, as it last said; reads it again
+     * in the background when the last reading is older than
+     * `ENGINE_CAPACITY_REFRESH_MS`. One until the engine has answered.
+     *
+     * @returns The slots of the engine.
+     */
+    public get slots(): number {
+        void this.refreshCapacity();
+
+        return this.gate.limit;
+    }
+
+    private async inSlot<T>(work: () => Promise<T>): Promise<T> {
+        await this.refreshCapacity();
+
+        return await this.gate.run(work);
+    }
+
+    private async refreshCapacity(): Promise<void> {
+        if (Date.now() - this.capacityReadAt < this.capacityRefreshMs) return;
+
+        this.capacityReading ??= this.capacity()
+            .then(() => undefined)
+            .catch((error: unknown) => {
+                this.capacityReadAt = Date.now();
+                this.logger.warn(`Could not read the capacity of the engine; calls are sent ${this.gate.limit} at a time: ${error instanceof Error ? error.message : String(error)}`);
+            })
+            .finally(() => {
+                this.capacityReading = null;
+            });
+
+        await this.capacityReading;
+    }
+
+    private noteBusy(): void {
+        this.busyAnswers += 1;
+
+        if (Date.now() - this.busyReportedAt < 60_000) return;
+
+        this.logger.log(`The engine answered full ${this.busyAnswers} times in the last minute; the jobs wait for a slot without spending attempts`);
+        this.busyAnswers = 0;
+        this.busyReportedAt = Date.now();
+    }
+
+    private async call<T>(operation: string, method: string, path: string, body?: unknown, record = true): Promise<T> {
         const started = Date.now();
 
         try {
             const answer = await this.send(method, path, body);
 
             if (answer.status >= 200 && answer.status < 300) {
-                this.log(operation, path, EngineCallStatus.completed, started, { status: answer.status });
+                if (record) this.log(operation, path, EngineCallStatus.completed, started, { status: answer.status });
 
                 return answer.body as T;
             }
@@ -103,7 +178,12 @@ export class EngineClient {
                 ? caught
                 : new EngineError("unavailable", "engine_unavailable", caught instanceof Error ? caught.message : String(caught), true);
 
-            this.log(operation, path, EngineCallStatus.failed, started, { code: error.code, kind: error.kind });
+            if (error.kind === "busy") {
+                this.capacityReadAt = 0;
+                this.noteBusy();
+            } else {
+                this.log(operation, path, EngineCallStatus.failed, started, { code: error.code, kind: error.kind });
+            }
 
             throw error;
         }

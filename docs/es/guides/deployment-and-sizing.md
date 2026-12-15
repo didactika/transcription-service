@@ -105,21 +105,17 @@ El motor lee el límite de procesador de su propio contenedor. Cuando el contene
 
 ## Ajustar los workers al motor
 
-Defina `WORKER_CONCURRENCY` de modo que todos los workers juntos pidan aproximadamente tantas ventanas como ranuras tiene el motor.
+No hay nada que ajustar: el worker lee las ranuras del motor y nunca le envía más llamadas que ranuras tiene. `WORKER_CONCURRENCY` vale `0` por defecto, que significa «tantas ventanas como ranuras tiene el motor»; defínala solo para usar menos. Pueden ejecutarse varios workers juntos: un trabajo nunca lo toman dos de ellos, y una respuesta de motor lleno solo hace esperar al trabajo.
 
-| Ranuras del motor | Workers | `WORKER_CONCURRENCY` |
-|---|---|---|
-| 4 | 1 | 4 |
-| 8 | 1 | 8 |
-| 8 | 2 | 4 |
+Mantenga **una** réplica del motor por despliegue. El audio que prepara un plan se queda en la caché de la réplica que lo preparó, así que todas las ventanas de ese medio deben llegar a la misma réplica. Haga crecer el motor con más núcleos y memoria, no con más réplicas.
 
-Pedir más no es peligroso: el motor responde `429` y la ventana espera sin gastar un intento. Lo único que se añade son llamadas rechazadas. Pueden ejecutarse varios workers juntos: un trabajo nunca lo toman dos de ellos.
+El motor planifica sus ranuras como `min(núcleos / hilos por ranura, (memoria × ENGINE_MEMORY_SHARE − modelo) / memoria por ranura)`, con unos cuatro hilos por ranura. Los núcleos son el límite de CPU de su contenedor, así que dele la misma petición y el mismo límite; con un límite mayor que la petición planifica para núcleos que el nodo puede no darle.
 
 ## Más rendimiento
 
 | Para obtener | Haga lo siguiente |
 |---|---|
-| Más transcripciones por hora | Dé al motor más núcleos, y memoria para las ranuras adicionales; después aumente `WORKER_CONCURRENCY` |
+| Más transcripciones por hora | Dé al motor más núcleos, y memoria para las ranuras adicionales; el worker lo sigue solo |
 | Menos trabajo repetido tras una caída | Reduzca `WINDOW_SECONDS` |
 | Primero las solicitudes urgentes | Envíelas con `priority: high` |
 | Más tráfico en la API | Añada procesos `api` |

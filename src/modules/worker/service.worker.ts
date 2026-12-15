@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ProcessStatus, ProcessType, type ProcessQueue } from "@prisma/client";
 import { runTransaction } from "../../database/transaction-context";
+import { EngineClient } from "../engine/engine.client";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import { RoutedWorker } from "../queue/routed.worker";
@@ -35,9 +36,11 @@ const REQUEST_JOBS: ReadonlySet<ProcessType> = new Set([
 
 /**
  * The background worker: the plan, windows and assembly of every transcription,
- * the release of media and the retention sweep. Windows run up to
- * `WORKER_CONCURRENCY` at once, which is best set to the slots of the engine;
- * plans up to `WORKER_PLAN_CONCURRENCY`.
+ * the release of media and the retention sweep. Windows run as many at once as
+ * the engine has slots, or `WORKER_CONCURRENCY` when it is set and smaller;
+ * plans up to `WORKER_PLAN_CONCURRENCY`, never more than the slots either. The
+ * slots come from the engine itself, which works them out from the cores and
+ * the memory of its container.
  *
  * A job that ends in FAILED publishes `notification_generated` in the same
  * transaction that records the failure, and, when it belongs to a request,
@@ -67,17 +70,19 @@ export class ServiceWorker extends RoutedWorker {
         assembly: AssemblyRunner,
         release: MediaReleaseRunner,
         retention: RetentionRunner,
+        engine: EngineClient,
     ) {
         super(queue);
 
-        const concurrency = config.getOrThrow<number>("WORKER_CONCURRENCY");
+        const cap = config.getOrThrow<number>("WORKER_CONCURRENCY");
+        const plans = config.getOrThrow<number>("WORKER_PLAN_CONCURRENCY");
 
         this.maxAttempts = config.getOrThrow<number>("WORKER_MAX_ATTEMPTS");
         this.minIntervalMs = config.getOrThrow<number>("WORKER_POLL_MIN_MS");
         this.maxIntervalMs = config.getOrThrow<number>("WORKER_POLL_MAX_MS");
         this.routes = {
-            [ProcessType.TRANSCRIPTION_PLAN]: { runner: plan, concurrency: config.getOrThrow<number>("WORKER_PLAN_CONCURRENCY") },
-            [ProcessType.TRANSCRIPTION_WINDOW]: { runner: window, concurrency },
+            [ProcessType.TRANSCRIPTION_PLAN]: { runner: plan, get concurrency() { return Math.min(plans, engine.slots); } },
+            [ProcessType.TRANSCRIPTION_WINDOW]: { runner: window, get concurrency() { return cap > 0 ? Math.min(cap, engine.slots) : engine.slots; } },
             [ProcessType.TRANSCRIPTION_ASSEMBLY]: { runner: assembly, concurrency: 2 },
             [ProcessType.MEDIA_RELEASE]: { runner: release, concurrency: 2 },
             [ProcessType.RETENTION_CLEANUP]: { runner: retention, concurrency: 1 },

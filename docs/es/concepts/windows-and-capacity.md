@@ -111,15 +111,11 @@ Como el motor rechaza en lugar de poner en cola, su uso de memoria tiene un tech
 
 ## Workers y ranuras
 
-Un worker ejecuta hasta `WORKER_CONCURRENCY` ventanas a la vez (8 por defecto) y hasta `WORKER_PLAN_CONCURRENCY` planes (2 por defecto). Cada uno es una llamada que necesita una ranura.
+El worker lee las ranuras del motor en `/engine/v1/capacity` al arrancar y cada `ENGINE_CAPACITY_REFRESH_MS` (un minuto), y nunca envía al motor más llamadas a la vez que ranuras tiene. Toma tantas ventanas a la vez como ranuras tiene el motor, o `WORKER_CONCURRENCY` si está definida y es menor, y hasta `WORKER_PLAN_CONCURRENCY` planes, tampoco más que las ranuras. Un plan o una ventana que encuentra todas las ranuras ocupadas espera dentro del worker a que se libere una, sin llamar al motor.
 
-| Los workers piden | Efecto |
-|---|---|
-| Menos ventanas que ranuras hay | Quedan ranuras libres: el motor podría hacer más |
-| Aproximadamente tantas ventanas como ranuras hay | El motor se usa por completo y se rechaza poco trabajo |
-| Muchas más ventanas que ranuras hay | No se rompe nada, pero el motor rechaza muchas llamadas y los trabajos pasan el tiempo esperando y volviendo a pedir |
+Así que no hay que ajustar nada a mano: dé al motor más núcleos y memoria y el worker lo sigue en su siguiente lectura. El motor calcula sus ranuras a partir de los núcleos y la memoria de su contenedor (véase [Despliegue y dimensionado](../guides/deployment-and-sizing.md)).
 
-La regla es: ajuste `WORKER_CONCURRENCY` de modo que todos los workers juntos pidan aproximadamente tantas ventanas como ranuras tiene el motor. Con un worker y un motor de 4 ranuras, `WORKER_CONCURRENCY=4`. Con dos workers y 8 ranuras, `WORKER_CONCURRENCY=4` en cada uno.
+Cuando varios workers comparten un motor, cada uno envía hasta todas las ranuras y el motor rechaza lo que no cabe. Esa respuesta no es un fallo: el trabajo espera sin gastar un intento, no se escribe en `engine_call` y el worker registra en el log cuántas hubo, una vez por minuto.
 
 ## Límites de un medio
 

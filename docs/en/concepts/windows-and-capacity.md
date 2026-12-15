@@ -111,15 +111,11 @@ Because the engine refuses instead of queuing, its memory use has a ceiling. Thi
 
 ## Workers and slots
 
-A worker runs up to `WORKER_CONCURRENCY` windows at once (8 by default) and up to `WORKER_PLAN_CONCURRENCY` plans (2 by default). Each one is a call that needs a slot.
+The worker reads the slots of the engine from `/engine/v1/capacity` when it starts and every `ENGINE_CAPACITY_REFRESH_MS` (one minute), and sends the engine at most that many calls at once. It takes as many windows at once as the engine has slots, or `WORKER_CONCURRENCY` when that is set and smaller, and up to `WORKER_PLAN_CONCURRENCY` plans, never more than the slots either. A plan and a window that find every slot taken wait inside the worker for one to free up, without calling the engine.
 
-| Workers ask for | Effect |
-|---|---|
-| Fewer windows than there are slots | Slots stay free: the engine could do more |
-| About as many windows as there are slots | The engine is fully used and little work is refused |
-| Many more windows than there are slots | Nothing breaks, but the engine refuses many calls and jobs spend their time waiting and asking again |
+So nothing has to be matched by hand: give the engine more cores and memory, and the worker follows on its next reading. The engine works out its slots from the cores and the memory of its container (see [Deployment and sizing](../guides/deployment-and-sizing.md)).
 
-The rule is: set `WORKER_CONCURRENCY` so that all the workers together ask for about as many windows as the engine has slots. With one worker and an engine of 4 slots, `WORKER_CONCURRENCY=4`. With two workers and 8 slots, `WORKER_CONCURRENCY=4` each.
+When several workers share one engine, each sends up to all the slots, and the engine refuses what does not fit. Such an answer is not a failure: the job waits without spending an attempt, it is not written to `engine_call`, and the worker logs how many there were once a minute.
 
 ## Limits of one medium
 

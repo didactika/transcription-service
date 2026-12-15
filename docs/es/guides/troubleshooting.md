@@ -45,7 +45,7 @@ Busque el síntoma en las tablas y lea después la breve explicación que sigue 
 | Se queda en `transcribing` y `windows.done` crece despacio | El motor tiene menos ranuras de las que necesita el trabajo | Véase [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) |
 | Se queda en `transcribing` y `windows.done` no crece en absoluto | El motor está caído, o un worker murió con las ventanas reservadas | Revise el motor. Los trabajos de un worker muerto se toman de nuevo a los cinco minutos |
 | Todo se detuvo unos cinco minutos tras un reinicio y después continuó | Los trabajos reservados por el proceso que murió esperaron a que caducara su reserva | Nada; es la recuperación prevista |
-| El contador `speech_engine_refused_full_total` del motor crece deprisa | Los workers piden más ventanas que ranuras tiene el motor | Reduzca `WORKER_CONCURRENCY` o dé al motor más núcleos |
+| El contador `speech_engine_refused_full_total` del motor crece deprisa | Varios workers comparten el motor, o el motor tiene menos ranuras que cuando el worker las leyó | No se rompe nada: los trabajos esperan sin gastar intentos. Dé al motor más núcleos y memoria para avanzar más |
 
 ### Por qué un motor ocupado no es un fallo
 

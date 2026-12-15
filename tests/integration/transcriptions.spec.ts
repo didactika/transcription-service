@@ -194,6 +194,7 @@ describe("transcriptions", () => {
         expect(prepares[2]!.body).toMatchObject({ languages: ["es"] });
         expect((await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!)).json.status).toBe("completed");
         expect(engine.mediaKept()).toBe(0);
+        expect(await app.get(PrismaService).engineCall.count({ where: { details: { path: ["result", "code"], equals: "engine_full" } } })).toBe(0);
     });
 
     it("cancels a request, erases what is left of it and skips the windows that had not started", async () => {

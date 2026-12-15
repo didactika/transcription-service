@@ -77,6 +77,7 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 | `ENGINE_TOKEN_FILE` | None | `api`, `worker` | Path of a file | File with the token shared with the engine, at least 32 characters. It wins over `ENGINE_TOKEN`. One of the two is required |
 | `ENGINE_TOKEN` | None | `api`, `worker` | Text, at least 32 characters | The token itself. Prefer the file, which keeps the secret out of the environment |
 | `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Whole number, at least 1000 | Longest wait for one call to the engine, 30 minutes by default. Raise it only for very long media read from slow hosts |
+| `ENGINE_CAPACITY_REFRESH_MS` | `60000` | `api`, `worker` | Whole number, at least 1000 | How often the slots of the engine are read again; the worker never sends it more calls at once |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | `api`, `worker` | Whole number, at least 100 | How long a job waits when the engine is full and does not say for how long |
 
 ### Media and transcription
@@ -94,7 +95,7 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 
 | Variable | Default | Read by | Values | What it does |
 |---|---|---|---|---|
-| `WORKER_CONCURRENCY` | `8` | `worker` | 1 to 256 | Windows one worker runs at once. Best set to the slots of the engine divided by the number of workers |
+| `WORKER_CONCURRENCY` | `0` | `worker` | 0 to 256 | Windows one worker runs at once at most. `0`: as many as the engine has slots. A bigger value is lowered to the slots |
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | 1 to 64 | Plans one worker runs at once. Each plan reads the audio of one medium |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | 1 to 50 | Attempts of a job before it fails its request |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Whole number, at least 50 | Shortest wait between two looks at the queue |

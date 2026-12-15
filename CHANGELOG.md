@@ -8,6 +8,19 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Added
 
+- The worker reads the slots of the engine from `/engine/v1/capacity` at start and every
+  `ENGINE_CAPACITY_REFRESH_MS` (60 s), and never sends it more `prepare` and `transcribe` calls
+  at once than it has slots: the rest wait inside the worker. Windows run as many at once as the
+  engine has slots; plans never more than the slots either.
+
+### Changed
+
+- `WORKER_CONCURRENCY` is `0` by default, which follows the slots of the engine; a value set is
+  only an upper bound. Nothing has to be matched by hand when the engine gets more cores or memory.
+- An answer that the engine is full (`engine_full`, `model_not_resident`) is no longer written to
+  `operations.engine_call` as `failed`: the job waits without spending an attempt, as before, and
+  the worker logs how many there were once a minute. Reading the capacity is not written either.
+
 - `GET /v1/openapi.json`, `/v1/openapi.yaml`, `/v1/asyncapi.json` and `/v1/asyncapi.yaml` serve the
   contracts of the service, the files kept in `docs/api`, to whoever has the scope `transcriptions:read`.
   The OpenAPI document comes with the address of the deployment as its server. The image now
