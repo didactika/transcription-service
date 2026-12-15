@@ -10,7 +10,7 @@ from .capacity import Plan
 from .catalogue import Catalogue
 from .config import EngineConfig
 from .errors import EngineError
-from .media import SAMPLE_RATE, AddressGuard, extract_pcm
+from .media import SAMPLE_RATE, AddressGuard, extract_pcm, origin_of
 from .protocols import SpeechDetector
 from .regions import Region, smooth, summary
 
@@ -72,7 +72,7 @@ class SpeechEngine:
                 started = time.monotonic()
                 final = self.guard.resolve(url, timeout=30)
                 media_id, path = self.cache.new_path()
-                duration = extract_pcm(final, path, self.config.max_media_seconds, self.config.media_timeout_seconds)
+                duration = extract_pcm(final, path, self.config.max_media_seconds, self.config.media_timeout_seconds, origin_of(url))
                 media = CachedMedia(media_id, path, duration)
                 audio = media.samples(0, int(duration * 16000) + 1)
                 regions = [Region(start, end) for start, end in self.detector.regions(audio, self.config.region_max_seconds)]

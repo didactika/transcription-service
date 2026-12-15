@@ -1,7 +1,7 @@
 import pytest
 
 from speech_engine.errors import EngineError
-from speech_engine.media import AddressGuard, extract_pcm, is_private, read_pcm
+from speech_engine.media import AddressGuard, extract_pcm, is_private, origin_of, read_pcm
 from tests.conftest import silence, tone, wav
 
 
@@ -29,10 +29,42 @@ def test_every_redirection_is_checked_again(media_server):
     assert guard.resolve(f"{media_server.base}/start.wav", 5).endswith("/final.wav")
     strict = AddressGuard(("127.0.0.1",), allow_private=True)
     assert strict.resolve(f"{media_server.base}/start.wav", 5).endswith("/final.wav")
-    media_server.redirects["/elsewhere.wav"] = "http://media.example.org/x.wav"
+
+
+def test_an_allowed_host_may_redirect_to_a_host_off_the_list(media_server):
+    media_server.files["/final.wav"] = wav(tone(1, 0.5))
+    elsewhere = media_server.base.replace("127.0.0.1", "localhost")
+    media_server.redirects["/grant"] = f"{elsewhere}/final.wav"
+    strict = AddressGuard(("127.0.0.1",), allow_private=True)
+    assert strict.resolve(f"{media_server.base}/grant", 5) == f"{elsewhere}/final.wav"
     with pytest.raises(EngineError) as error:
-        strict.resolve(f"{media_server.base}/elsewhere.wav", 5)
+        strict.resolve(f"{elsewhere}/final.wav", 5)
     assert error.value.code == "media_host_not_allowed"
+
+
+def test_a_store_that_refuses_whoever_comes_from_nowhere_serves_what_the_address_led_to(media_server, tmp_path):
+    media_server.files["/kept.wav"] = wav(tone(2, 0.5))
+    elsewhere = media_server.base.replace("127.0.0.1", "localhost")
+    given = f"{media_server.base}/grant-of-kept?token=secret-example"
+    media_server.redirects["/grant-of-kept?token=secret-example"] = f"{elsewhere}/kept.wav"
+    media_server.referers["/kept.wav"] = f"{media_server.base}/"
+    guard = AddressGuard((), allow_private=True)
+    assert origin_of(given) == f"{media_server.base}/"
+    assert origin_of("https://user:pass@media.example.org:8443/a/b.mp4?token=x") == "https://media.example.org:8443/"
+    final = guard.resolve(given, 5)
+    assert final == f"{elsewhere}/kept.wav"
+    assert round(extract_pcm(final, tmp_path / "kept.pcm", 3600, 60, origin_of(given)), 1) == 2.0
+    with pytest.raises(EngineError) as error:
+        extract_pcm(final, tmp_path / "refused.pcm", 3600, 60)
+    assert error.value.code == "media_unsupported"
+
+
+def test_a_redirection_is_still_refused_when_it_is_not_https_or_leads_to_a_private_address():
+    guard = AddressGuard(("media.example.org",), allow_private=False)
+    for url in ["http://cdn.example.org/a.mp4", "https://user:pass@cdn.example.org/a.mp4", "https://127.0.0.1/a.mp4", "https://169.254.169.254/latest"]:
+        with pytest.raises(EngineError) as error:
+            guard.check(url, redirected=True)
+        assert error.value.code == "media_host_not_allowed"
 
 
 def test_an_address_without_access_is_told_from_one_that_does_not_answer(media_server):

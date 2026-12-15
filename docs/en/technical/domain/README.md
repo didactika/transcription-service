@@ -48,7 +48,7 @@ The vertical position of an entity expresses its importance to the project objec
 | ID | Rule | Entities | Source |
 | --- | --- | --- | --- |
 | RN-001 | A repeated `request.uuid` creates no new work; one used by another requester is refused. | Request | `RequestsService.store`, `repeated` |
-| RN-002 | Only HTTPS addresses without credentials, of an allowed host and outside private networks are read; the engine checks every resolved address and redirection again. | Medium | `MediaAddress.check`, `engine/speech_engine/media.py` |
+| RN-002 | Only HTTPS addresses without credentials, of an allowed host and outside private networks are read; the engine checks every resolved address again, and that a redirection of an allowed host stays on HTTPS and public addresses. | Medium | `MediaAddress.check`, `engine/speech_engine/media.py` |
 | RN-003 | Languages are found region by region; one expected language fixes it, several narrow the choice. | Region | `engine/speech_engine/regions.py` |
 | RN-004 | No segment mixes two languages; a secondary language without a model is left out and listed with `transcribed: false`; a medium none of whose languages has a model fails with `language_unsupported`. | Segment, Model | `PlanRunner`, `SegmentBuilder` |
 | RN-005 | A medium without speech completes with no segments. | Request, Transcript | `PlanRunner`, `AssemblyRunner` |

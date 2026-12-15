@@ -31,4 +31,4 @@ Requisitos: [README](../../../requirements/use-cases/requestTranscription/README
 
 ## Notas
 
-La dirección se comprueba dos veces: aquí, antes de guardar nada, y de nuevo en el motor, que además comprueba cada dirección a la que resuelve el nombre y cada redirección. La comprobación de aquí evita que una dirección mala cueste un trabajo.
+La dirección se comprueba dos veces: aquí, antes de guardar nada, y de nuevo en el motor, que además comprueba cada dirección a la que resuelve el nombre y que cada redirección sigue en HTTPS y en direcciones públicas. La comprobación de aquí evita que una dirección mala cueste un trabajo.

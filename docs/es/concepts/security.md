@@ -58,10 +58,11 @@ Dejar que un servicio descargue cualquier dirección que se le dé es peligroso:
 **Cuando se lee el audio**, el motor comprueba de nuevo, con lo que solo él puede saber:
 
 - resuelve el nombre del host, y todas las direcciones que da el nombre deben ser públicas;
-- sigue como máximo cinco redirecciones y comprueba cada dirección nueva del mismo modo;
+- sigue como máximo cinco redirecciones, y cada dirección nueva debe ser HTTPS, sin credenciales y pública. A ellas no se les exige `MEDIA_ALLOWED_HOSTS`: la lista dice quién puede entregar un medio, y un host permitido, como un gestor de archivos, puede redirigir a donde guarda el contenido;
+- dice de dónde viene en cada petición de un medio, con un `Referer` que lleva solo el origen de la dirección que recibió (`https://files.example.org/`), nunca su ruta ni su consulta. Un almacén que rechaza las peticiones que no vienen de ningún sitio, como hace una CDN que bloquea el acceso directo, sirve entonces aquello a lo que llevó esa dirección;
 - deja que ffmpeg use solo los protocolos de red y de archivo necesarios para leer un medio por HTTPS.
 
-Asigne a `MEDIA_ALLOWED_HOSTS`, en el plano de control y en el motor, los hosts de los que realmente proceden sus medios. Con la lista vacía se lee cualquier host público.
+Asigne a `MEDIA_ALLOWED_HOSTS`, en el plano de control y en el motor, los hosts que entregan sus medios: el host de las direcciones de las solicitudes, no el almacén que hay detrás. Con la lista vacía se lee cualquier host público.
 
 > [!WARNING]
 > `ALLOW_PRIVATE_NETWORKS=true` desactiva el rechazo de HTTP y de las direcciones privadas. Existe para pruebas y redes cerradas. No lo active en un servicio que recibe direcciones de sistemas que usted no controla por completo.

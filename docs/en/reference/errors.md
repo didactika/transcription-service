@@ -77,7 +77,7 @@ The service never restarts a failed transcription. "Ask again" always means a ne
 
 | `reason_code` | Meaning | Ask again? | What to do |
 |---|---|---|---|
-| `media_host_not_allowed` | The address was refused when the request arrived as an order, or when the engine checked it: not HTTPS, credentials, a private address after resolving the name, a host not allowed, or a redirection to such an address | No | Use an allowed address. Make sure `MEDIA_ALLOWED_HOSTS` is the same in the control plane and in the engine |
+| `media_host_not_allowed` | The address was refused when the request arrived as an order, or when the engine checked it: not HTTPS, credentials, a private address after resolving the name, a host not allowed, or a redirection to an address that is not HTTPS, carries credentials or is private | No | Use an allowed address. Make sure `MEDIA_ALLOWED_HOSTS` is the same in the control plane and in the engine |
 | `media_access_denied` | The host answered `401`, `403` or `410`: the address does not give access, or no longer does, for example because its signature expired | Yes | Ask again with a fresh address |
 | `media_unreachable` | Nothing is at the address (`404`), or the host could not be reached or did not answer in time after several attempts | Only when the cause was passing | Check the address and the host |
 | `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | No | Use another file |

@@ -196,7 +196,7 @@ El punto de trabajo del estudio es de 3 ranuras, 6 hilos por ranura y lotes de 4
 
 | Variable | Valor predeterminado | Valores | Qué hace |
 |---|---|---|---|
-| `MEDIA_ALLOWED_HOSTS` | Vacía | Hosts separados por comas | Hosts de los que puede leerse un medio; se comprueban de nuevo al leer el audio. Use el mismo valor que en el plano de control |
+| `MEDIA_ALLOWED_HOSTS` | Vacía | Hosts separados por comas | Hosts que pueden entregar un medio; se comprueban de nuevo al leer el audio. A donde redirige uno de ellos no se le exige estar en la lista. Use el mismo valor que en el plano de control |
 | `ALLOW_PRIVATE_NETWORKS` | `false` | `true`, `false` | Acepta HTTP y direcciones privadas. Solo para pruebas y redes cerradas |
 | `MAX_MEDIA_SECONDS` | `43200` | Número entero, como mínimo 1 | Medio más largo que se acepta, 12 horas por defecto. Uno más largo falla con `media_too_long` |
 | `MEDIA_TIMEOUT_SECONDS` | `3600` | Número entero, como mínimo 1 | Tiempo máximo para leer el audio de un medio, una hora por defecto |

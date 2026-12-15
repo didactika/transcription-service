@@ -54,6 +54,7 @@ class MediaServer:
         self.files: dict[str, bytes] = {}
         self.redirects: dict[str, str] = {}
         self.status: dict[str, int] = {}
+        self.referers: dict[str, str] = {}
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -64,6 +65,11 @@ class MediaServer:
                 if self.path in server.redirects:
                     self.send_response(302)
                     self.send_header("Location", server.redirects[self.path])
+                    self.end_headers()
+                    return
+                if self.path in server.referers and self.headers.get("Referer") != server.referers[self.path]:
+                    self.send_response(403)
+                    self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 if self.path in server.status:
