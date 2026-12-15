@@ -54,6 +54,7 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 | `TRUST_PROXY` | `false` | `api` | `true`, `false` | Lee la dirección del cliente de las cabeceras que añade un proxy inverso. Asígnele `true` solo cuando la API esté detrás de un proxy que usted controle; de lo contrario, quien llama podría falsear su dirección |
 | `CORS_ORIGINS` | Vacía | `api` | Orígenes separados por comas | Orígenes web cuyas páginas pueden llamar a la API desde un navegador. Vacía, ese acceso queda desactivado |
 | `EXTENSION_MODULES` | Vacía | `api` | Nombres separados por comas | Módulos de extensión que se cargan desde `src/modules/extensions/<name>/`. El servicio no incluye ninguno; déjela vacía salvo que haya construido los suyos |
+| `CONTRACTS_DIR` | `docs/api` | `api` | Un directorio | De dónde se leen `openapi.yaml` y `asyncapi.yaml` para servirlos en `/v1/openapi.*` y `/v1/asyncapi.*`. La imagen los lleva en el lugar por defecto |
 
 ### Acceso
 

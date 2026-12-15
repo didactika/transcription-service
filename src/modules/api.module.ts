@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { ContractDocuments } from "./contracts/contract-documents";
+import { ContractsController } from "./contracts/contracts.controller";
 import { AuthModule } from "./auth/auth.module";
 import { AuditModule } from "./audit/audit.module";
 import { EngineModule } from "./engine/engine.module";
@@ -38,9 +40,10 @@ import { ProblemFilter } from "../shared/http/problem.filter";
             }),
         }),
     ],
-    controllers: [TranscriptionsController, EngineInfoController, OperationsController],
+    controllers: [TranscriptionsController, EngineInfoController, OperationsController, ContractsController],
     providers: [
         OperationsService,
+        ContractDocuments,
         HalPages,
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_FILTER, inject: [ConfigService], useFactory: (config: ConfigService) => new ProblemFilter(config.getOrThrow<string>("PUBLIC_BASE_URL")) },
