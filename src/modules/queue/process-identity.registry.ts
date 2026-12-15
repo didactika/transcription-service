@@ -15,6 +15,7 @@ import type {
 @Injectable()
 export class ProcessIdentityRegistry implements ProcessIdentityResolver {
     private static readonly READERS: ProcessIdentityReaders = {
+        [ProcessType.ORDER_INTAKE]: ({ orderUuid }) => [orderUuid],
         [ProcessType.TRANSCRIPTION_PLAN]: ({ requestUuid }) => [requestUuid],
         [ProcessType.TRANSCRIPTION_WINDOW]: ({ requestUuid, index }) => [requestUuid, String(index)],
         [ProcessType.TRANSCRIPTION_ASSEMBLY]: ({ requestUuid }) => [requestUuid],

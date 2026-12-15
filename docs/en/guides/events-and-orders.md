@@ -271,6 +271,10 @@ To rebuild the result:
 
 A result that fits in one event has `part: { "index": 0, "count": 1 }`, so the same code handles both cases.
 
+## How an order is taken
+
+The subscriber stores each message in its inbox and records the order in the queue of the worker (`ORDER_INTAKE`), the orders that arrive together with one statement, and only then acknowledges it. The worker applies the recorded orders in batches of up to 200, in one transaction: cancellations first, then `provide_media`, then the new requests. So the queue of the broker empties as fast as orders arrive, and an order that unblocks work (a cancellation, a medium) never waits behind thousands of others.
+
 ## Order and repetition
 
 The bus does not promise that messages arrive in the order they were sent, or only once. The service is built for that, and a consumer must be too.

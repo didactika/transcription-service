@@ -7,6 +7,7 @@ import { EngineClient } from "../engine/engine.client";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import { RoutedWorker } from "../queue/routed.worker";
+import { OrderIntakeRunner } from "../requests/order-intake.runner";
 import { RequestLedger } from "../requests/request-ledger";
 import { AssemblyRunner } from "../transcription/assembly.runner";
 import { MediaReleaseRunner } from "../transcription/media-release.runner";
@@ -69,6 +70,7 @@ export class ServiceWorker extends RoutedWorker {
         private readonly config: ConfigService,
         private readonly outbox: EventOutbox,
         private readonly ledger: RequestLedger,
+        intake: OrderIntakeRunner,
         plan: PlanRunner,
         window: WindowRunner,
         assembly: AssemblyRunner,
@@ -86,6 +88,7 @@ export class ServiceWorker extends RoutedWorker {
         this.minIntervalMs = config.getOrThrow<number>("WORKER_POLL_MIN_MS");
         this.maxIntervalMs = config.getOrThrow<number>("WORKER_POLL_MAX_MS");
         this.routes = {
+            [ProcessType.ORDER_INTAKE]: { runner: intake, concurrency: 2 },
             [ProcessType.TRANSCRIPTION_PLAN]: { runner: plan, get concurrency() { return Math.min(plans, engine.slots); } },
             [ProcessType.TRANSCRIPTION_WINDOW]: { runner: window, get concurrency() { return cap > 0 ? Math.min(cap, engine.slots) : engine.slots; } },
             [ProcessType.TRANSCRIPTION_ASSEMBLY]: { runner: assembly, concurrency: 2 },

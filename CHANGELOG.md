@@ -6,6 +6,15 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- The subscriber only records each order: it stores the message in the inbox, as before, and the
+  order in `process_queue` as an `ORDER_INTAKE` job, the orders that arrive together with one
+  insert, and then acknowledges. The worker applies them in batches of up to 200 in one
+  transaction (cancellations first, then `provide_media`, then new requests created with one
+  insert and their plans with one per priority). Orders no longer pile up in RabbitMQ behind slow
+  ones. A migration adds the job type.
+
 ### Added
 
 - Media on demand: `transcribe_media` may leave `media.url` out. The request is queued without it
