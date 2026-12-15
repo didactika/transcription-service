@@ -77,7 +77,7 @@ El servicio nunca reinicia una transcripción fallida. «Solicitar de nuevo» si
 
 | `reason_code` | Significado | Repetir la solicitud | Qué hacer |
 |---|---|---|---|
-| `media_host_not_allowed` | La dirección se rechazó cuando la solicitud llegó como orden, o cuando el motor la comprobó: no es HTTPS, lleva credenciales, es una dirección privada tras resolver el nombre, su host no está permitido o hay una redirección a una dirección así | No | Use una dirección permitida. Compruebe que `MEDIA_ALLOWED_HOSTS` es igual en el plano de control y en el motor |
+| `media_host_not_allowed` | La dirección se rechazó cuando la solicitud llegó como orden, o cuando el motor la comprobó: no es HTTPS, lleva credenciales, es una dirección privada tras resolver el nombre, su host no está permitido o hay una redirección a una dirección que no es HTTPS, lleva credenciales o es privada | No | Use una dirección permitida. Compruebe que `MEDIA_ALLOWED_HOSTS` es igual en el plano de control y en el motor |
 | `media_access_denied` | El host respondió `401`, `403` o `410`: la dirección no da acceso, o ya no lo da, por ejemplo porque su firma caducó | Sí | Solicite de nuevo con una dirección renovada |
 | `media_unreachable` | No hay nada en la dirección (`404`), o no se pudo llegar al host o este no respondió a tiempo tras varios intentos | Solo si la causa era pasajera | Revise la dirección y el host |
 | `media_unsupported` | El archivo no tiene pista de audio, o ffmpeg no puede decodificarlo | No | Use otro archivo |

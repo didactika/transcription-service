@@ -196,7 +196,7 @@ The operating point of the study is 3 slots, 6 threads per slot and batches of 4
 
 | Variable | Default | Values | What it does |
 |---|---|---|---|
-| `MEDIA_ALLOWED_HOSTS` | Empty | Hosts separated by commas | Hosts a medium may be read from, checked again when the audio is read. Use the same value as in the control plane |
+| `MEDIA_ALLOWED_HOSTS` | Empty | Hosts separated by commas | Hosts that may hand a medium over, checked again when the audio is read. Where one of them redirects to is not asked to be on the list. Use the same value as in the control plane |
 | `ALLOW_PRIVATE_NETWORKS` | `false` | `true`, `false` | Accept HTTP and private addresses. Only for tests and closed networks |
 | `MAX_MEDIA_SECONDS` | `43200` | Whole number, at least 1 | Longest medium accepted, 12 hours by default. A longer one fails with `media_too_long` |
 | `MEDIA_TIMEOUT_SECONDS` | `3600` | Whole number, at least 1 | Longest time to read the audio of one medium, one hour by default |

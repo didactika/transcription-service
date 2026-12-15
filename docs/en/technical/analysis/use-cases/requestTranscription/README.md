@@ -31,4 +31,4 @@ Requirements: [README](../../../requirements/use-cases/requestTranscription/READ
 
 ## Notes
 
-The address is checked twice: here, before anything is stored, and again in the engine, which also checks every address the name resolves to and every redirection. The check here keeps a bad address from costing a job.
+The address is checked twice: here, before anything is stored, and again in the engine, which also checks every address the name resolves to and that every redirection stays on HTTPS and public addresses. The check here keeps a bad address from costing a job.

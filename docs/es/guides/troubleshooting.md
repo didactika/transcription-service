@@ -57,7 +57,7 @@ Cuando todas las ranuras están ocupadas, el motor responde `429` y el worker de
 
 | `reason_code` | Causa | Qué hacer |
 |---|---|---|
-| `media_host_not_allowed` | Se rechazó la dirección: no es HTTPS, lleva credenciales, es una dirección privada o su host no está permitido. También cuando una redirección lleva a una dirección así | Use una dirección permitida |
+| `media_host_not_allowed` | Se rechazó la dirección: no es HTTPS, lleva credenciales, es una dirección privada o su host no está permitido. También cuando una redirección lleva a una dirección que no es HTTPS, lleva credenciales o es privada | Use una dirección permitida |
 | `media_access_denied` | El host respondió que el acceso no está permitido o que ya no lo está (`401`, `403` o `410`), normalmente por una firma caducada | Solicite de nuevo con una dirección renovada y un `request.uuid` nuevo |
 | `media_unreachable` | No hay nada en la dirección (`404`), o el host no respondió tras varios intentos | Revise la dirección y el host |
 | `media_unsupported` | El archivo no tiene pista de audio, o ffmpeg no puede decodificarlo | Use otro archivo |

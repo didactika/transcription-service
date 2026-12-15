@@ -1,8 +1,9 @@
 """Reading the audio of a media from an address, safely.
 
 The address is checked before anything is read: HTTPS only, never a private, loopback or
-link-local address, the hosts of the allowed list when there is one, and every
-redirection checked again. ffmpeg then reads the final address with a closed list of
+link-local address, and the hosts of the allowed list when there is one. Every
+redirection is checked again, except against the list: an allowed host may hand the
+medium over to wherever it keeps it. ffmpeg then reads the final address with a closed list of
 protocols and writes 16 kHz mono PCM to the cache; the video is never kept.
 """
 
@@ -46,10 +47,12 @@ class AddressGuard:
         self.allowed_hosts = allowed_hosts
         self.allow_private = allow_private
 
-    def check(self, url: str) -> str:
+    def check(self, url: str, redirected: bool = False) -> str:
         """Checks one address.
 
         :param url: The address.
+        :param redirected: Whether an address already checked led here; the allowed list
+            names who may hand a medium over, not where that host keeps it.
         :returns: The address.
         :raises EngineError: 422 `media_host_not_allowed` when it may not be read.
         """
@@ -59,7 +62,7 @@ class AddressGuard:
         if parsed.username or parsed.password or not parsed.hostname:
             raise EngineError(422, "media_host_not_allowed", "The address is not acceptable")
         host = parsed.hostname.lower()
-        if self.allowed_hosts and host not in self.allowed_hosts:
+        if self.allowed_hosts and not redirected and host not in self.allowed_hosts:
             raise EngineError(422, "media_host_not_allowed", "The host is not in the allowed list")
         if self.allow_private:
             return url
@@ -90,7 +93,7 @@ class AddressGuard:
                     return current
             except urllib.error.HTTPError as error:
                 if error.code in (301, 302, 303, 307, 308) and error.headers.get("Location"):
-                    current = self.check(urllib.parse.urljoin(current, error.headers["Location"]))
+                    current = self.check(urllib.parse.urljoin(current, error.headers["Location"]), redirected=True)
                     continue
                 if error.code in (401, 403, 410):
                     raise EngineError(422, "media_access_denied", "The address no longer gives access", retryable=True) from error

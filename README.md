@@ -122,7 +122,7 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `ENGINE_TOKEN_FILE` or `ENGINE_TOKEN` | | The token shared with the engine, at least 32 characters |
 | `ENGINE_TIMEOUT_MS` | 30 minutes | Longest wait for one call to the engine |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | Wait when the engine is full and does not say how long |
-| `MEDIA_ALLOWED_HOSTS` | any public host | Hosts a medium may come from, comma-separated |
+| `MEDIA_ALLOWED_HOSTS` | any public host | Hosts that may hand a medium over, comma-separated: the host of the address in a request, not the storage it redirects to |
 | `ALLOW_PRIVATE_NETWORKS` | `false` | Accept HTTP and private addresses; tests and closed networks only |
 | `WINDOW_SECONDS` | `600` | Length of a window of work |
 | `SEGMENT_MAX_CHARS`, `SEGMENT_MAX_SECONDS` | `84`, `6` | Default shape of a segment |

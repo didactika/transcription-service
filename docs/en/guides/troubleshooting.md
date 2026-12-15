@@ -57,7 +57,7 @@ When every slot is busy the engine answers `429` and the worker puts the job bac
 
 | `reason_code` | Cause | What to do |
 |---|---|---|
-| `media_host_not_allowed` | The address was refused: not HTTPS, credentials in it, a private address, or a host not allowed. Also when a redirection leads to such an address | Use an allowed address |
+| `media_host_not_allowed` | The address was refused: not HTTPS, credentials in it, a private address, or a host not allowed. Also when a redirection leads to an address that is not HTTPS, carries credentials or is private | Use an allowed address |
 | `media_access_denied` | The host answered that access is not allowed or no longer allowed (`401`, `403` or `410`), typically an expired signature | Ask again with a fresh address and a new `request.uuid` |
 | `media_unreachable` | Nothing is at the address (`404`), or the host did not answer after several attempts | Check the address and the host |
 | `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | Use another file |

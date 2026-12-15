@@ -18,7 +18,7 @@ info:
 
     **The media address.** An HTTPS address the requester guarantees is readable for a while. It
     is read only if its host is in `MEDIA_ALLOWED_HOSTS` (any public host when the list is
-    empty); private networks are refused and every redirection is checked again. Once the
+    empty); private networks are refused, also where an allowed host redirects to. Once the
     request is closed the address is forgotten and only its host is kept.
 
     **Languages.** A medium can hold speech in several languages; each region of speech is

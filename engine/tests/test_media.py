@@ -29,10 +29,25 @@ def test_every_redirection_is_checked_again(media_server):
     assert guard.resolve(f"{media_server.base}/start.wav", 5).endswith("/final.wav")
     strict = AddressGuard(("127.0.0.1",), allow_private=True)
     assert strict.resolve(f"{media_server.base}/start.wav", 5).endswith("/final.wav")
-    media_server.redirects["/elsewhere.wav"] = "http://media.example.org/x.wav"
+
+
+def test_an_allowed_host_may_redirect_to_a_host_off_the_list(media_server):
+    media_server.files["/final.wav"] = wav(tone(1, 0.5))
+    elsewhere = media_server.base.replace("127.0.0.1", "localhost")
+    media_server.redirects["/grant"] = f"{elsewhere}/final.wav"
+    strict = AddressGuard(("127.0.0.1",), allow_private=True)
+    assert strict.resolve(f"{media_server.base}/grant", 5) == f"{elsewhere}/final.wav"
     with pytest.raises(EngineError) as error:
-        strict.resolve(f"{media_server.base}/elsewhere.wav", 5)
+        strict.resolve(f"{elsewhere}/final.wav", 5)
     assert error.value.code == "media_host_not_allowed"
+
+
+def test_a_redirection_is_still_refused_when_it_is_not_https_or_leads_to_a_private_address():
+    guard = AddressGuard(("media.example.org",), allow_private=False)
+    for url in ["http://cdn.example.org/a.mp4", "https://user:pass@cdn.example.org/a.mp4", "https://127.0.0.1/a.mp4", "https://169.254.169.254/latest"]:
+        with pytest.raises(EngineError) as error:
+            guard.check(url, redirected=True)
+        assert error.value.code == "media_host_not_allowed"
 
 
 def test_an_address_without_access_is_told_from_one_that_does_not_answer(media_server):

@@ -16,6 +16,14 @@ Every change that matters to whoever deploys or calls the service. The format fo
   subscriber; unset, they stay `<ORDER_QUEUE>.retry` and `<ORDER_QUEUE>.dead`. The dead-letter
   queue can be one queue shared with other services.
 
+### Fixed
+
+- The engine no longer refuses a medium whose address, on an allowed host, redirects to a
+  host off `MEDIA_ALLOWED_HOSTS`: a read grant of a file manager redirects to the storage of
+  the file, and every such medium failed with `media_host_not_allowed`. The list is asked of
+  the address of the request; a redirection must still be HTTPS, without credentials and
+  public.
+
 ### Changed
 
 - **Breaking:** `GET /v1/transcriptions` answers HAL as @didactika/prisma-autoread writes it, `{ data,
