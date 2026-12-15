@@ -59,7 +59,7 @@ export class PlanRunner implements ProcessRunner {
         let prepared: PreparedMedium;
 
         try {
-            prepared = await this.engine.prepare(request.mediaUrl, options.languages);
+            prepared = await this.engine.prepare(request.mediaUrl, options.languages, request.uuid);
         } catch (error) {
             const verdict = EngineOutcomes.judge(process, error);
 

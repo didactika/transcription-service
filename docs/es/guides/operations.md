@@ -87,7 +87,7 @@ curl -H "$AUTH" $TR/v1/operations/metrics
   "messaging": { "window_seconds": 3600, "published": 120, "consumed": 40, "retried": 0, "dead_lettered": 0, "reconnections": 0 },
   "queue": { "pending": 18, "processing": 6, "failed": 0 },
   "engine_calls": [
-    { "operation": "transcribe", "total": 64, "failed": 2, "average_ms": 41250 }
+    { "operation": "transcribe", "total": 64, "retrying": 1, "failed": 2, "average_ms": 41250 }
   ]
 }
 ```
@@ -103,7 +103,7 @@ Las cifras cubren la última hora.
 | `messaging.reconnections` | Veces que se restableció la conexión con el broker de mensajes |
 | `queue.pending`, `processing`, `failed` | Trabajos de todos los tipos juntos |
 | `engine_calls[].operation` | Lo que el servicio pidió al motor (por ejemplo `transcribe`): una entrada por operación |
-| `engine_calls[].total`, `failed` | Llamadas al motor y cuántas fallaron |
+| `engine_calls[].total`, `retrying`, `failed` | Llamadas al motor que cambiaron en la última hora, cuántas se siguen reintentando y cuántas fallaron del todo |
 | `engine_calls[].average_ms` | Tiempo medio de una llamada al motor |
 
 ### Prometheus
@@ -124,6 +124,7 @@ service_engine_calls_last_hour{operation="transcribe"} 64
 | `service_messages_published_last_hour`, `…_consumed_…`, `…_retried_…`, `…_dead_lettered_…`, `…_reconnections_…` | Las cifras de mensajería |
 | `service_queue_pending`, `service_queue_processing`, `service_queue_failed` | La cola |
 | `service_engine_calls_last_hour{operation="…"}` | Llamadas al motor |
+| `service_engine_calls_retrying_last_hour{operation="…"}` | Llamadas al motor que se están reintentando |
 | `service_engine_calls_failed_last_hour{operation="…"}` | Llamadas fallidas al motor |
 | `service_engine_call_average_ms{operation="…"}` | Tiempo medio de una llamada |
 
@@ -169,7 +170,7 @@ curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 
 `history` enumera cada estado con su hora, y `failure` da el motivo y el número de intentos. Una credencial con `transcriptions:read_all` lee las solicitudes de todos los solicitantes, también las que llegaron como órdenes.
 
-En la base de datos, cada llamada al motor se guarda en la tabla `operations.engine_call` con su tipo (`prepare`, `transcribe`, `release`, `capacity`), su resultado o error y su duración. La tabla `operations.audit_log` guarda quién solicitó o canceló cada transcripción a través de la API y cada acceso rechazado, sin contenido y sin credenciales.
+En la base de datos, cada llamada al motor se guarda en la tabla `operations.engine_call` con su tipo (`prepare`, `transcribe`, `release`), su resultado o error y su duración, en una sola fila por llamada aunque se intente varias veces (`call_key`, `attempts`): `retrying` tras un intento fallido mientras aún puede salir bien, `completed` cuando salió bien y `failed` solo cuando ya nada la va a volver a llamar (su solicitud falló o se canceló, o su trabajo agotó sus intentos). Un motor lleno, un motor que no responde durante menos de `ENGINE_UNAVAILABLE_GRACE_MS` y un medio que el motor había perdido no se guardan: solo hacen esperar al trabajo, y el worker lo registra en su log. La tabla `operations.audit_log` guarda quién solicitó o canceló cada transcripción a través de la API y cada acceso rechazado, sin contenido y sin credenciales.
 
 ## Registros
 

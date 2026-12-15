@@ -3083,7 +3083,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"messaging\": {\n    \"window_seconds\": 3600,\n    \"published\": 120,\n    \"consumed\": 40,\n    \"retried\": 0,\n    \"dead_lettered\": 0,\n    \"reconnections\": 0\n  },\n  \"queue\": {\n    \"pending\": 18,\n    \"processing\": 6,\n    \"failed\": 0\n  },\n  \"engine_calls\": [\n    {\n      \"operation\": \"transcribe\",\n      \"total\": 64,\n      \"failed\": 2,\n      \"average_ms\": 41250\n    }\n  ]\n}"
+              "body": "{\n  \"messaging\": {\n    \"window_seconds\": 3600,\n    \"published\": 120,\n    \"consumed\": 40,\n    \"retried\": 0,\n    \"dead_lettered\": 0,\n    \"reconnections\": 0\n  },\n  \"queue\": {\n    \"pending\": 18,\n    \"processing\": 6,\n    \"failed\": 0\n  },\n  \"engine_calls\": [\n    {\n      \"operation\": \"transcribe\",\n      \"total\": 64,\n      \"retrying\": 1,\n      \"failed\": 2,\n      \"average_ms\": 41250\n    }\n  ]\n}"
             },
             {
               "name": "200 prometheus",

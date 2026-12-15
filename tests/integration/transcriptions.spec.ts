@@ -195,6 +195,45 @@ describe("transcriptions", () => {
         expect((await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!)).json.status).toBe("completed");
         expect(engine.mediaKept()).toBe(0);
         expect(await app.get(PrismaService).engineCall.count({ where: { details: { path: ["result", "code"], equals: "engine_full" } } })).toBe(0);
+        expect(await app.get(PrismaService).engineCall.count({ where: { details: { path: ["result", "code"], equals: "media_not_found" } } })).toBe(0);
+    });
+
+    it("waits without spending attempts nor writing failed calls while the engine restarts", async () => {
+        engine.scenarios.set("/restart.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+        engine.down = 3;
+
+        const created = await ask("/restart.mp4");
+        const first = await drainQueue(app);
+
+        expect(first[0]).toMatchObject({ result: "notYet", reason: "engine_unavailable" });
+
+        for (let pass = 0; pass < 5 && (await app.get(PrismaService).processQueue.count({ where: { status: "PENDING" } })) > 0; pass++) await drainQueue(app);
+
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!)).json.status).toBe("completed");
+        expect(await app.get(PrismaService).engineCall.count({ where: { status: "failed" } })).toBe(0);
+        expect(await app.get(PrismaService).processQueue.count({ where: { attempts: { gt: 1 }, details: { path: ["requestUuid"], equals: created.json.uuid } } })).toBe(0);
+    });
+
+    it("keeps one row per call to the engine: a retry updates it, from retrying to completed", async () => {
+        engine.scenarios.set("/flaky.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+
+        const created = await ask("/flaky.mp4");
+
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
+        engine.broken = 1;
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_WINDOW]);
+
+        const key = `transcribe:${created.json.uuid}:0`;
+
+        expect(await app.get(PrismaService).engineCall.findUniqueOrThrow({ where: { callKey: key } })).toMatchObject({ status: "retrying", attempts: 1, details: { result: { code: "engine_error" } } });
+
+        await drainQueue(app);
+
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!)).json.status).toBe("completed");
+        expect(await app.get(PrismaService).engineCall.findMany({ where: { callKey: { contains: created.json.uuid } }, orderBy: { callKey: "asc" } })).toMatchObject([
+            { callKey: `prepare:${created.json.uuid}`, status: "completed", attempts: 1 },
+            { callKey: key, status: "completed", attempts: 2 },
+        ]);
     });
 
     it("cancels a request, erases what is left of it and skips the windows that had not started", async () => {

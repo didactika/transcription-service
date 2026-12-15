@@ -87,7 +87,7 @@ curl -H "$AUTH" $TR/v1/operations/metrics
   "messaging": { "window_seconds": 3600, "published": 120, "consumed": 40, "retried": 0, "dead_lettered": 0, "reconnections": 0 },
   "queue": { "pending": 18, "processing": 6, "failed": 0 },
   "engine_calls": [
-    { "operation": "transcribe", "total": 64, "failed": 2, "average_ms": 41250 }
+    { "operation": "transcribe", "total": 64, "retrying": 1, "failed": 2, "average_ms": 41250 }
   ]
 }
 ```
@@ -103,7 +103,7 @@ The figures cover the last hour.
 | `messaging.reconnections` | Times the connection to the broker was made again |
 | `queue.pending`, `processing`, `failed` | Jobs of every type together |
 | `engine_calls[].operation` | What the service asked the engine (for example `transcribe`): one entry per operation |
-| `engine_calls[].total`, `failed` | Calls to the engine and how many failed |
+| `engine_calls[].total`, `retrying`, `failed` | Calls to the engine changed in the last hour, how many are still being retried and how many failed for good |
 | `engine_calls[].average_ms` | Average time of a call to the engine |
 
 ### Prometheus
@@ -124,6 +124,7 @@ service_engine_calls_last_hour{operation="transcribe"} 64
 | `service_messages_published_last_hour`, `…_consumed_…`, `…_retried_…`, `…_dead_lettered_…`, `…_reconnections_…` | The messaging figures |
 | `service_queue_pending`, `service_queue_processing`, `service_queue_failed` | The queue |
 | `service_engine_calls_last_hour{operation="…"}` | Calls to the engine |
+| `service_engine_calls_retrying_last_hour{operation="…"}` | Calls to the engine being retried |
 | `service_engine_calls_failed_last_hour{operation="…"}` | Failed calls to the engine |
 | `service_engine_call_average_ms{operation="…"}` | Average time of a call |
 
@@ -169,7 +170,7 @@ curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 
 `history` lists every status with its time, and `failure` gives the reason and the number of attempts. A credential with `transcriptions:read_all` reads the requests of every requester, also those that arrived as orders.
 
-In the database, every call to the engine is kept in the table `operations.engine_call` with its kind (`prepare`, `transcribe`, `release`, `capacity`), its result or error and its duration. The table `operations.audit_log` keeps who asked for or canceled each transcription through the API and every refused access, without content and without credentials.
+In the database, every call to the engine is kept in the table `operations.engine_call` with its kind (`prepare`, `transcribe`, `release`), its result or error and its duration, one row per call however many times it is tried (`call_key`, `attempts`): `retrying` after a failed attempt while it may still work, `completed` once it worked, `failed` only when nothing will call it again (its request failed or was canceled, or its job ran out of attempts). An engine that is full, an engine that does not answer for less than `ENGINE_UNAVAILABLE_GRACE_MS` and a medium the engine had lost are not written: they only make the job wait, and the worker logs them. The table `operations.audit_log` keeps who asked for or canceled each transcription through the API and every refused access, without content and without credentials.
 
 ## Logs
 

@@ -8,6 +8,7 @@ export class EngineError extends Error {
      * @param detail - What happened, without internal data.
      * @param retryable - Whether asking again, later or with a new address, may work.
      * @param retryAfterMs - How long the engine asked to wait, when it is busy.
+     * @param transient - The engine does not answer, for less than `ENGINE_UNAVAILABLE_GRACE_MS`: the job waits without spending an attempt.
      */
     public constructor(
         public readonly kind: EngineErrorKind,
@@ -15,6 +16,7 @@ export class EngineError extends Error {
         detail: string,
         public readonly retryable: boolean,
         public readonly retryAfterMs?: number,
+        public readonly transient = false,
     ) {
         super(detail);
         this.name = "EngineError";

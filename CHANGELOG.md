@@ -6,6 +6,19 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- `operations.engine_call` keeps one row per call the service means to make (`call_key`,
+  `attempts`): a retry updates its row instead of adding one. A failed attempt leaves it
+  `retrying` (new status), a later success `completed`; it turns `failed` only when nothing will
+  call it again: its request failed or was canceled, or its job ran out of attempts. The metrics
+  count `retrying` apart. A migration adds the status and the two columns; old rows stay as they are.
+- While the engine does not answer (no connection, or 502, 503 or 504, as during a restart) for
+  less than `ENGINE_UNAVAILABLE_GRACE_MS` (5 minutes), the jobs wait without spending attempts and
+  nothing is written to `engine_call`; the log tells when it stopped and came back. An answer that
+  the engine lost a medium (`media_not_found`, after a restart) is not written either: the job
+  prepares the medium again, as before.
+
 ### Added
 
 - The worker reads the slots of the engine from `/engine/v1/capacity` at start and every
