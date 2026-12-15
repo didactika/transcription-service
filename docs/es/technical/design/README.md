@@ -76,7 +76,6 @@ Las mismas imágenes se ejecutan con Docker Compose (`etc/compose/docker-compose
 | `operations` | `process_queue` | Los trabajos con su estado, intentos, disponibilidad y reserva. | `RETENTION_FINISHED_JOB_DAYS` o `RETENTION_FAILED_JOB_DAYS` |
 | `operations` | `engine_call` | Cada llamada al motor: ruta, resultado y `durationMs`. | `RETENTION_ENGINE_CALL_DAYS` |
 | `operations` | `audit_log` | Quién pidió o canceló qué, y cada rechazo. Nunca contenido ni credenciales. | `RETENTION_AUDIT_DAYS` |
-| `operations` | `deleted_record` | Marcas de registros borrados, para que un mensaje tardío no los resucite. | `RETENTION_DELETED_RECORD_DAYS` |
 | `resilientmq` | `inbox_events`, `outbox_events`, `metric_events` | Órdenes recibidas, eventos por publicar y métricas de la librería de mensajería. | `RETENTION_MESSAGE_DAYS`, `RETENTION_METRIC_DAYS` |
 
 En `public` solo vive la tabla de migraciones aplicadas, `_prisma_migrations`. Las ventanas y los resultados apuntan a su solicitud con `ON DELETE CASCADE`. La huella de un resultado se calcula sobre el JSON canónico de sus segmentos, porque PostgreSQL reordena las claves de un `jsonb`.

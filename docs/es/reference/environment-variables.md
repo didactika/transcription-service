@@ -114,7 +114,6 @@ Todas las lee `worker`. Cada una es un número entero, como mínimo 1, salvo `RE
 | `RETENTION_AUDIT_DAYS` | `365` | Días que se conserva el registro de auditoría |
 | `RETENTION_MESSAGE_DAYS` | `7` | Días que se conserva un mensaje ya enviado o procesado |
 | `RETENTION_METRIC_DAYS` | `30` | Días que se conservan las métricas de mensajería |
-| `RETENTION_DELETED_RECORD_DAYS` | `30` | Días que se conservan los registros de datos eliminados |
 
 ### Eventos y órdenes
 

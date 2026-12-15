@@ -204,7 +204,6 @@ Un worker elimina por sí mismo los registros antiguos. Cada `RETENTION_INTERVAL
 | Registro de auditoría | 365 días | `RETENTION_AUDIT_DAYS` |
 | Mensajes ya enviados o procesados | 7 días | `RETENTION_MESSAGE_DAYS` |
 | Métricas de mensajería | 30 días | `RETENTION_METRIC_DAYS` |
-| Registros de datos eliminados | 30 días | `RETENTION_DELETED_RECORD_DAYS` |
 | Audio en la caché del motor | 6 horas sin uso | `ENGINE_CACHE_TTL_SECONDS` |
 
 Para que se aplique la retención debe ejecutarse al menos un worker.
