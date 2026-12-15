@@ -77,6 +77,7 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 | `ENGINE_TOKEN_FILE` | Ninguno | `api`, `worker` | Ruta de un archivo | Archivo con el token compartido con el motor, de al menos 32 caracteres. Tiene prioridad sobre `ENGINE_TOKEN`. Una de las dos es obligatoria |
 | `ENGINE_TOKEN` | Ninguno | `api`, `worker` | Texto, de al menos 32 caracteres | El propio token. Es preferible el archivo, que mantiene el secreto fuera del entorno |
 | `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Número entero, como mínimo 1000 | Espera máxima de una llamada al motor, 30 minutos por defecto. Auméntela solo para medios muy largos leídos de hosts lentos |
+| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | `api`, `worker` | Número entero, 0 o más | Cuánto puede tardar el motor en responder (sin conexión, o 502, 503, 504) antes de que sus llamadas cuenten como fallos. Mientras tanto los trabajos esperan sin gastar intentos y no se escribe nada en `engine_call`; `0` lo desactiva |
 | `ENGINE_CAPACITY_REFRESH_MS` | `60000` | `api`, `worker` | Número entero, como mínimo 1000 | Cada cuánto se vuelven a leer las ranuras del motor; el worker nunca le envía más llamadas a la vez |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | `api`, `worker` | Número entero, como mínimo 100 | Cuánto espera un trabajo cuando el motor está lleno y no indica cuánto esperar |
 

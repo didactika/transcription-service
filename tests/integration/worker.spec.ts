@@ -60,6 +60,9 @@ describe("the background work", () => {
 
         await prisma.request.create({ data: { uuid: REQUEST_UUID, reference: "example-100001", source: "api", owner: "admin", mediaHost: "media.example.org", mediaUrl: "https://media.example.org/a.mp4", options: {}, status: "TRANSCRIBING", history: [], mediaId: "6f1f2b5e-6c1e-4d5e-9f00-000000000001" } });
 
+        await prisma.engineCall.create({ data: { callKey: `transcribe:${REQUEST_UUID}:2`, operation: "transcribe", status: "retrying", attempts: 6 } });
+        await prisma.engineCall.create({ data: { callKey: `transcribe:${REQUEST_UUID}:1`, operation: "transcribe", status: "completed" } });
+
         const job = await prisma.processQueue.create({ data: { type: ProcessType.TRANSCRIPTION_WINDOW, status: ProcessStatus.PROCESSING, details: { requestUuid: REQUEST_UUID, index: 2, failureCode: "engine_unavailable" } } });
         const worker = app.get(ServiceWorker) as unknown as { saveResult(process: unknown, update: unknown): Promise<void> };
 
@@ -73,6 +76,7 @@ describe("the background work", () => {
         expect(events[1]!.payload).toMatchObject({ notification: { kind: "transcription_job_failed", details: { job_type: "TRANSCRIPTION_WINDOW", request_uuid: REQUEST_UUID, window: 2, attempts: 6 } } });
         expect(request).toMatchObject({ status: "FAILED", mediaUrl: null });
         expect(await prisma.processQueue.count({ where: { type: ProcessType.MEDIA_RELEASE } })).toBe(1);
+        expect((await prisma.engineCall.findMany({ orderBy: { callKey: "asc" } })).map((row) => [row.callKey, row.status, row.attempts])).toEqual([[`transcribe:${REQUEST_UUID}:1`, "completed", 1], [`transcribe:${REQUEST_UUID}:2`, "failed", 6]]);
     });
 
     it("only raises the alert when a job that belongs to no request fails", async () => {

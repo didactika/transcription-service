@@ -30,6 +30,9 @@ export class FakeEngine {
     /** How many of the next calls answer 500. */
     public broken = 0;
 
+    /** How many answers to give as an engine that is not there: 503 to every call. */
+    public down = 0;
+
     private readonly media = new Map<string, FakeRegion[]>();
 
     private server: http.Server | null = null;
@@ -82,6 +85,7 @@ export class FakeEngine {
         this.media.clear();
         this.busy = 0;
         this.broken = 0;
+        this.down = 0;
         this.supported = new Set(["es", "en", "fr", "pt", "it"]);
     }
 
@@ -108,6 +112,12 @@ export class FakeEngine {
             response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(data), ...headers });
             response.end(data);
         };
+
+        if (this.down > 0) {
+            this.down -= 1;
+
+            return send(503, { code: "engine_starting", message: "The engine is starting", retryable: true });
+        }
 
         if (request.headers.authorization !== `Bearer ${FAKE_ENGINE_TOKEN}`) return send(401, { code: "unauthorized", message: "A valid engine token is required" });
         if (this.busy > 0 && request.method === "POST") {

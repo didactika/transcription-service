@@ -121,6 +121,7 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `ENGINE_URL` | `http://engine:8090` | Where the engine is |
 | `ENGINE_TOKEN_FILE` or `ENGINE_TOKEN` | | The token shared with the engine, at least 32 characters |
 | `ENGINE_TIMEOUT_MS` | 30 minutes | Longest wait for one call to the engine |
+| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | How long the engine may not answer before its calls count as failures; meanwhile jobs only wait |
 | `ENGINE_CAPACITY_REFRESH_MS` | `60000` | How often the slots of the engine are read again |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | Wait when the engine is full and does not say how long |
 | `MEDIA_ALLOWED_HOSTS` | any public host | Hosts that may hand a medium over, comma-separated: the host of the address in a request, not the storage it redirects to |

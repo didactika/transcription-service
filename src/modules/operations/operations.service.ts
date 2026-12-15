@@ -51,13 +51,14 @@ export class OperationsService {
             this.prisma.resilientMqMetricEvent.groupBy({ by: ["name"], where: { timestamp: { gte: since } }, _count: { _all: true } }),
             this.queue(),
             // Raw SQL because the average reads `durationMs` inside `details`, which Prisma cannot aggregate.
-            this.prisma.$queryRaw<{ operation: string; total: bigint; failed: bigint; average_ms: number | null }[]>(Prisma.sql`
+            this.prisma.$queryRaw<{ operation: string; total: bigint; retrying: bigint; failed: bigint; average_ms: number | null }[]>(Prisma.sql`
                 SELECT "operation",
                        count(*) AS "total",
+                       count(*) FILTER (WHERE "status" = 'retrying') AS "retrying",
                        count(*) FILTER (WHERE "status" = 'failed') AS "failed",
                        avg(("details"->>'durationMs')::numeric)::float AS "average_ms"
                 FROM "operations"."engine_call"
-                WHERE "created_at" >= ${since}
+                WHERE "updated_at" >= ${since}
                 GROUP BY 1
                 ORDER BY 1`),
         ]);
@@ -77,7 +78,7 @@ export class OperationsService {
                 processing: queue.types.reduce((sum, one) => sum + Number(one.processing), 0),
                 failed: queue.types.reduce((sum, one) => sum + Number(one.failed), 0),
             },
-            engine_calls: calls.map((row) => ({ operation: row.operation, total: Number(row.total), failed: Number(row.failed), average_ms: Math.round(row.average_ms ?? 0) })),
+            engine_calls: calls.map((row) => ({ operation: row.operation, total: Number(row.total), retrying: Number(row.retrying), failed: Number(row.failed), average_ms: Math.round(row.average_ms ?? 0) })),
         };
     }
 
@@ -95,8 +96,9 @@ export class OperationsService {
         for (const [name, value] of Object.entries(messaging)) if (name !== "window_seconds") lines.push(`service_messages_${name}_last_hour ${value}`);
         for (const [name, value] of Object.entries(queue)) lines.push(`service_queue_${name} ${value}`);
 
-        for (const call of metrics.engine_calls as { operation: string; total: number; failed: number; average_ms: number }[]) {
+        for (const call of metrics.engine_calls as { operation: string; total: number; retrying: number; failed: number; average_ms: number }[]) {
             lines.push(`service_engine_calls_last_hour{operation="${call.operation}"} ${call.total}`);
+            lines.push(`service_engine_calls_retrying_last_hour{operation="${call.operation}"} ${call.retrying}`);
             lines.push(`service_engine_calls_failed_last_hour{operation="${call.operation}"} ${call.failed}`);
             lines.push(`service_engine_call_average_ms{operation="${call.operation}"} ${call.average_ms}`);
         }

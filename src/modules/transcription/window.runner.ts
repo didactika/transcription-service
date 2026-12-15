@@ -4,6 +4,7 @@ import { PrismaService } from "../../database/prisma.service";
 import { activeClient, runTransaction } from "../../database/transaction-context";
 import { EngineClient } from "../engine/engine.client";
 import type { EngineRegion, TranscribedWindow } from "../../types/engine/engine.types";
+import EngineCallKeys from "../engine/engine-call-keys";
 import { EngineError } from "../engine/engine.error";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
@@ -60,7 +61,7 @@ export class WindowRunner implements ProcessRunner {
         let result: TranscribedWindow;
 
         try {
-            result = await this.transcribe(request, regions);
+            result = await this.transcribe(request, regions, EngineCallKeys.transcribe(request.uuid, index));
         } catch (error) {
             const verdict = EngineOutcomes.judge(process, error);
 
@@ -76,13 +77,13 @@ export class WindowRunner implements ProcessRunner {
         return { id: process.id, result: "succeeded", reason: `${result.words.length} words` };
     }
 
-    private async transcribe(request: Request, regions: readonly EngineRegion[]): Promise<TranscribedWindow> {
+    private async transcribe(request: Request, regions: readonly EngineRegion[], callKey: string): Promise<TranscribedWindow> {
         try {
-            return await this.engine.transcribe(request.mediaId!, regions);
+            return await this.engine.transcribe(request.mediaId!, regions, callKey);
         } catch (error) {
             if (!(error instanceof EngineError) || error.kind !== "gone") throw error;
 
-            return await this.engine.transcribe(await this.prepareAgain(request), regions);
+            return await this.engine.transcribe(await this.prepareAgain(request), regions, callKey);
         }
     }
 
@@ -96,7 +97,7 @@ export class WindowRunner implements ProcessRunner {
     private async prepareAgain(request: Request): Promise<string> {
         if (!request.mediaUrl) throw new EngineError("rejected", "media_unreachable", "The request no longer has the address of its medium", false);
 
-        const prepared = await this.engine.prepare(request.mediaUrl, request.language ? [request.language] : []);
+        const prepared = await this.engine.prepare(request.mediaUrl, request.language ? [request.language] : [], request.uuid);
         const { count } = await this.prisma.request.updateMany({ where: { uuid: request.uuid, mediaId: request.mediaId }, data: { mediaId: prepared.media_id } });
 
         if (count === 1) return prepared.media_id;

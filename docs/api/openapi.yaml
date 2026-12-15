@@ -532,7 +532,7 @@ paths:
                     messaging: { window_seconds: 3600, published: 120, consumed: 40, retried: 0, dead_lettered: 0, reconnections: 0 }
                     queue: { pending: 18, processing: 6, failed: 0 }
                     engine_calls:
-                      - { operation: transcribe, total: 64, failed: 2, average_ms: 41250 }
+                      - { operation: transcribe, total: 64, retrying: 1, failed: 2, average_ms: 41250 }
             text/plain:
               schema: { type: string }
               examples:
@@ -1056,9 +1056,10 @@ components:
           description: 'Calls to the engine in the period, from `operations.engine_call`.'
           items:
             type: object
-            required: [operation, total, failed, average_ms]
+            required: [operation, total, retrying, failed, average_ms]
             properties:
               operation: { type: string, description: 'What the service asked the engine.', example: transcribe }
-              total: { type: integer }
-              failed: { type: integer }
+              total: { type: integer, description: 'Calls changed in the period, one per call however many times it was tried.' }
+              retrying: { type: integer, description: 'Calls that failed an attempt and will be tried again.' }
+              failed: { type: integer, description: 'Calls nothing will try again.' }
               average_ms: { type: integer }

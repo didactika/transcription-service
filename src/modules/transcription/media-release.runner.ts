@@ -28,7 +28,7 @@ export class MediaReleaseRunner implements ProcessRunner {
 
             return { id: process.id, result: "succeeded", reason: "released" };
         } catch (error) {
-            if (error instanceof EngineError && error.kind === "busy") return { id: process.id, result: "notYet", reason: error.code, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) };
+            if (error instanceof EngineError && (error.kind === "busy" || error.transient)) return { id: process.id, result: "notYet", reason: error.code, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) };
 
             return { id: process.id, result: "retry", error: error instanceof Error ? error : new Error(String(error)) };
         }

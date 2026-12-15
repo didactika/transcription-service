@@ -17,7 +17,7 @@ export const FAILURE_CODES: ReadonlySet<string> = new Set([
 
 /**
  * Decides what a job does about an error of the engine: wait without spending
- * an attempt when the engine is full, try again when it failed or the medium
+ * an attempt when the engine is full or has not answered for a short while, try again when it failed or the medium
  * could not be reached for now, and fail the request when the medium is not
  * acceptable.
  */
@@ -36,7 +36,7 @@ export default class EngineOutcomes {
             return { action: "retry", outcome: { id: process.id, result: "retry", error: error instanceof Error ? error : new Error(String(error)), newDetails: { ...details, failureCode: "engine_unavailable" } } };
         }
 
-        if (error.kind === "busy") {
+        if (error.kind === "busy" || error.transient) {
             return { action: "wait", outcome: { id: process.id, result: "notYet", reason: error.code, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) } };
         }
 

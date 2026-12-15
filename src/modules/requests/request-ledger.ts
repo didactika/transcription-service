@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma, ProcessType, RequestStatus, type Request } from "@prisma/client";
+import { EngineCallStatus, Prisma, ProcessType, RequestStatus, type Request } from "@prisma/client";
 import { activeClient, runTransaction } from "../../database/transaction-context";
+import EngineCallKeys from "../engine/engine-call-keys";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import type { FailureBody, RequestReferenceBody } from "../../types/events/event.types";
@@ -118,10 +119,13 @@ export class RequestLedger {
 
     /**
      * Deletes the windows of a request and queues the release of its medium.
+     * Its calls to the engine still being retried turn `failed`: nothing will
+     * call them again.
      *
      * @param request - The request.
      */
     public async forgetWork(request: Request): Promise<void> {
+        await activeClient().engineCall.updateMany({ where: { status: EngineCallStatus.retrying, ...EngineCallKeys.ofRequest(request.uuid) }, data: { status: EngineCallStatus.failed } });
         await activeClient().mediaWindow.deleteMany({ where: { requestUuid: request.uuid } });
 
         if (request.mediaId) await this.queue.enqueue(ProcessType.MEDIA_RELEASE, { mediaId: request.mediaId });

@@ -77,6 +77,7 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 | `ENGINE_TOKEN_FILE` | None | `api`, `worker` | Path of a file | File with the token shared with the engine, at least 32 characters. It wins over `ENGINE_TOKEN`. One of the two is required |
 | `ENGINE_TOKEN` | None | `api`, `worker` | Text, at least 32 characters | The token itself. Prefer the file, which keeps the secret out of the environment |
 | `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Whole number, at least 1000 | Longest wait for one call to the engine, 30 minutes by default. Raise it only for very long media read from slow hosts |
+| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | `api`, `worker` | Whole number, 0 or more | How long the engine may not answer (no connection, or 502, 503, 504) before its calls count as failures. Meanwhile the jobs wait without spending attempts and nothing is written to `engine_call`; `0` turns it off |
 | `ENGINE_CAPACITY_REFRESH_MS` | `60000` | `api`, `worker` | Whole number, at least 1000 | How often the slots of the engine are read again; the worker never sends it more calls at once |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | `api`, `worker` | Whole number, at least 100 | How long a job waits when the engine is full and does not say for how long |
 

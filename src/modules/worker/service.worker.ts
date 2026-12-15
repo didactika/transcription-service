@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { ProcessStatus, ProcessType, type ProcessQueue } from "@prisma/client";
-import { runTransaction } from "../../database/transaction-context";
+import { EngineCallStatus, ProcessStatus, ProcessType, type ProcessQueue } from "@prisma/client";
+import { activeClient, runTransaction } from "../../database/transaction-context";
+import EngineCallKeys from "../engine/engine-call-keys";
 import { EngineClient } from "../engine/engine.client";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
@@ -108,6 +109,10 @@ export class ServiceWorker extends RoutedWorker {
 
         await runTransaction(async () => {
             await super.saveResult(process, update);
+
+            const callKey = EngineCallKeys.ofJob(process);
+
+            if (callKey) await activeClient().engineCall.updateMany({ where: { callKey, status: EngineCallStatus.retrying }, data: { status: EngineCallStatus.failed } });
 
             if (requestUuid) {
                 await this.ledger.fail(requestUuid, {
