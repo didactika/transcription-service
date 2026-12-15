@@ -123,6 +123,29 @@ export class ProcessQueueService {
     }
 
     /**
+     * Makes waiting work runnable now: the pieces of work given that are queued
+     * for later become available at once. Work that is running or finished is
+     * left alone.
+     *
+     * @param type - Kind of work.
+     * @param details - What each piece of work is about.
+     * @returns How many were woken.
+     */
+    public async wake<T extends ProcessType>(type: T, details: readonly ProcessDetailsByType[T][]): Promise<number> {
+        const keys = details.map((entry) => this.buildDedupeKey(type, entry)).filter((key): key is string => key !== null);
+
+        if (keys.length === 0) return 0;
+
+        // Raw SQL for correctness: "now" is the database clock, the one the claim compares `available_at` with.
+        return await this.client.$executeRaw(Prisma.sql`
+            UPDATE "operations"."process_queue"
+            SET "available_at" = now(), "updated_at" = now()
+            WHERE "dedupe_key" IN (${Prisma.join(keys)})
+              AND "status" IN ('PENDING', 'RETRYING')
+              AND "available_at" > now()`);
+    }
+
+    /**
      * Queues several pieces of work of the same kind, ignoring duplicates within
      * the batch and work that is already queued.
      *

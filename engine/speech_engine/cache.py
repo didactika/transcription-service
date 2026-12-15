@@ -52,6 +52,20 @@ class MediaCache:
         self._media: dict[str, CachedMedia] = {}
         self._lock = threading.Lock()
         directory.mkdir(parents=True, exist_ok=True)
+        self._clear_leftovers()
+
+    def _clear_leftovers(self) -> None:
+        """Deletes what a previous process left in the directory.
+
+        The index of the media lives in memory, so after a restart nothing on disk
+        can be used again; the directory survives container restarts, and without
+        this every restart would leave its media behind until the time to live.
+        """
+        for path in self.directory.glob("*"):
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
 
     def new_path(self) -> tuple[str, Path]:
         """A fresh identifier and the file its audio goes to.

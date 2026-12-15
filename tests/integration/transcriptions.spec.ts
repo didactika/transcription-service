@@ -294,12 +294,113 @@ describe("transcriptions", () => {
 
         const later = (minutes: number): Date => new Date(Date.now() + minutes * 60_000);
 
-        expect(await media.sweep(later(1))).toEqual({ asked: 0, failed: 0 });
-        expect(await media.sweep(later(11))).toEqual({ asked: 1, failed: 0 });
-        expect(await media.sweep(later(22))).toEqual({ asked: 1, failed: 0 });
-        expect(await media.sweep(later(33))).toEqual({ asked: 0, failed: 1 });
+        expect(await media.sweep(later(1))).toEqual({ asked: 0, failed: 0, requeued: 0 });
+        expect(await media.sweep(later(11))).toEqual({ asked: 1, failed: 0, requeued: 0 });
+        expect(await media.sweep(later(22))).toEqual({ asked: 1, failed: 0, requeued: 0 });
+        expect(await media.sweep(later(33))).toEqual({ asked: 0, failed: 1, requeued: 0 });
         expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "FAILED", failure: { reason_code: "media_unreachable" } });
         expect((await outboxEvents(app)).filter((one) => one.name === "media_requested").map((one) => one.payload.attempt)).toEqual([1, 2, 3]);
+    });
+
+    const order = async (): Promise<string> => {
+        const uuid = randomUUID();
+
+        await app.get(RequestsService).submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
+
+        return uuid;
+    };
+    const provide = async (uuid: string, path: string): Promise<void> => {
+        await app.get(RequestsService).provideMedia({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid }, media: { url: `${MEDIA}${path}` } });
+    };
+    const denied = { kind: "error", status: 422, code: "media_access_denied", message: "The address no longer gives access", retryable: true } as const;
+
+    it("plans a request whose medium arrives while the job that asked for it is still running", async () => {
+        engine.scenarios.set("/race.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+
+        const prisma = app.get(PrismaService);
+        const uuid = await order();
+
+        await drainQueue(app);
+
+        const plan = await prisma.processQueue.findFirstOrThrow({ where: { type: ProcessType.TRANSCRIPTION_PLAN, details: { path: ["requestUuid"], equals: uuid } } });
+
+        await prisma.processQueue.update({ where: { id: plan.id }, data: { status: "PROCESSING", lockedBy: "test-worker", lockedAt: new Date() } });
+        await provide(uuid, "/race.mp4");
+        await prisma.processQueue.update({ where: { id: plan.id }, data: { status: "PENDING", lockedBy: null, lockedAt: null } });
+        await drainQueue(app);
+
+        expect((await call("GET", `/v1/transcriptions/${uuid}`, keys.auditor!)).json.status).toBe("completed");
+    });
+
+    it("queues again the plan of a request that has its medium and no plan", async () => {
+        engine.scenarios.set("/stranded.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+
+        const prisma = app.get(PrismaService);
+        const uuid = await order();
+
+        await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: uuid } } });
+        await prisma.request.update({ where: { uuid }, data: { mediaUrl: `${MEDIA}/stranded.mp4`, mediaHost: "media.example.org" } });
+
+        expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 1 });
+        expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 0 });
+
+        await drainQueue(app);
+
+        expect((await call("GET", `/v1/transcriptions/${uuid}`, keys.auditor!)).json.status).toBe("completed");
+    });
+
+    it("asks for a new address when the one given expired before planning, and fails once the questions run out", async () => {
+        engine.scenarios.set("/expired-order.mp4", denied);
+        engine.scenarios.set("/fresh.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+
+        const prisma = app.get(PrismaService);
+        const renewed = await order();
+        const exhausted = await order();
+
+        await drainQueue(app);
+
+        for (const uuid of [renewed, exhausted]) await provide(uuid, "/expired-order.mp4");
+        await drainQueue(app);
+
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: renewed } })).toMatchObject({ status: "AWAITING_MEDIA", mediaUrl: null, mediaRequests: 2 });
+
+        await provide(renewed, "/fresh.mp4");
+
+        for (let question = 2; question <= 3; question++) {
+            await provide(exhausted, "/expired-order.mp4");
+            await drainQueue(app);
+        }
+
+        expect((await call("GET", `/v1/transcriptions/${renewed}`, keys.auditor!)).json.status).toBe("completed");
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: exhausted } })).toMatchObject({ status: "FAILED", mediaRequests: 3, failure: { reason_code: "media_access_denied" } });
+
+        const attempts = (await outboxEvents(app)).filter((one) => one.name === "media_requested" && (one.payload.request as { uuid: string }).uuid === exhausted).map((one) => one.payload.attempt);
+
+        expect(attempts).toEqual([1, 2, 3]);
+    });
+
+    it("asks for a new address when the engine lost the medium of a window and the address expired", async () => {
+        engine.scenarios.set("/window.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+        engine.scenarios.set("/window-again.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+
+        const prisma = app.get(PrismaService);
+        const uuid = await order();
+
+        await drainQueue(app);
+        await provide(uuid, "/window.mp4");
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
+        engine.forgetMedia();
+        engine.scenarios.set("/window.mp4", denied);
+
+        const waited = await drainQueue(app, [ProcessType.TRANSCRIPTION_WINDOW]);
+
+        expect(waited[0]).toMatchObject({ result: "notYet", reason: "the address expired: media_requested" });
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "TRANSCRIBING", mediaUrl: null, mediaRequests: 2 });
+
+        await provide(uuid, "/window-again.mp4");
+        await drainQueue(app);
+
+        expect((await call("GET", `/v1/transcriptions/${uuid}`, keys.auditor!)).json.status).toBe("completed");
     });
 
     it("waits without spending attempts nor writing failed calls while the engine restarts", async () => {

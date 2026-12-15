@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { ProcessType, RequestStatus, WindowStatus, type Prisma, type ProcessQueue, type Request } from "@prisma/client";
+import { ProcessType, RequestSource, RequestStatus, WindowStatus, type Prisma, type ProcessQueue, type Request } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
 import { activeClient, runTransaction } from "../../database/transaction-context";
 import { EngineClient } from "../engine/engine.client";
@@ -11,6 +11,7 @@ import { ProcessQueueService } from "../queue/process-queue.service";
 import { RequestLedger } from "../requests/request-ledger";
 import QueuePriority from "../requests/queue-priority";
 import EngineOutcomes from "./engine-outcomes";
+import { MediaRequests } from "./media-requests";
 import type { TranscriptionWindowDetails } from "../../types/queue/process-details.types";
 import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-queue.types";
 import type { SpeechRegion } from "../../types/transcription/transcription.types";
@@ -30,6 +31,7 @@ export class WindowRunner implements ProcessRunner {
         private readonly ledger: RequestLedger,
         private readonly outbox: EventOutbox,
         private readonly queue: ProcessQueueService,
+        private readonly media: MediaRequests,
     ) {}
 
     /**
@@ -58,11 +60,15 @@ export class WindowRunner implements ProcessRunner {
             .filter((region): region is SpeechRegion & { language: string } => region.language !== null)
             .map((region) => ({ start_ms: region.start_ms, end_ms: region.end_ms, language: region.language }));
         const started = Date.now();
-        let result: TranscribedWindow;
+        let result: TranscribedWindow | null;
 
         try {
             result = await this.transcribe(request, regions, EngineCallKeys.transcribe(request.uuid, index));
         } catch (error) {
+            if (MediaRequests.expired(error) && await this.media.renew(request)) {
+                return { id: process.id, result: "notYet", reason: "the address expired: media_requested", retryAfterMs: MediaRequests.WAIT_MS };
+            }
+
             const verdict = EngineOutcomes.judge(process, error);
 
             if (verdict.action !== "fail") return verdict.outcome;
@@ -72,18 +78,31 @@ export class WindowRunner implements ProcessRunner {
             return { id: process.id, result: "skipped", reason: `the request failed: ${verdict.code}` };
         }
 
+        if (!result) return { id: process.id, result: "notYet", reason: "waiting for the medium", retryAfterMs: MediaRequests.WAIT_MS };
+
         await this.save(request, index, result, Date.now() - started);
 
         return { id: process.id, result: "succeeded", reason: `${result.words.length} words` };
     }
 
-    private async transcribe(request: Request, regions: readonly EngineRegion[], callKey: string): Promise<TranscribedWindow> {
+    /**
+     * Transcribes the regions, reading the medium again when the engine lost it.
+     *
+     * @param request - The request.
+     * @param regions - The regions of the window.
+     * @param callKey - The key of the call.
+     * @returns The window, or null when the medium must be read again and its
+     *          new address has not come yet.
+     */
+    private async transcribe(request: Request, regions: readonly EngineRegion[], callKey: string): Promise<TranscribedWindow | null> {
         try {
             return await this.engine.transcribe(request.mediaId!, regions, callKey);
         } catch (error) {
             if (!(error instanceof EngineError) || error.kind !== "gone") throw error;
 
-            return await this.engine.transcribe(await this.prepareAgain(request), regions, callKey);
+            const mediaId = await this.prepareAgain(request);
+
+            return mediaId ? await this.engine.transcribe(mediaId, regions, callKey) : null;
         }
     }
 
@@ -92,9 +111,11 @@ export class WindowRunner implements ProcessRunner {
      * identifier unless another window already did the same.
      *
      * @param request - The request.
-     * @returns The identifier of the medium to use.
+     * @returns The identifier of the medium to use, or null when an order
+     *          waits for a new address.
      */
-    private async prepareAgain(request: Request): Promise<string> {
+    private async prepareAgain(request: Request): Promise<string | null> {
+        if (!request.mediaUrl && request.source === RequestSource.order) return null;
         if (!request.mediaUrl) throw new EngineError("rejected", "media_unreachable", "The request no longer has the address of its medium", false);
 
         const prepared = await this.engine.prepare(request.mediaUrl, request.language ? [request.language] : [], request.uuid);
