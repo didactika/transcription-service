@@ -48,7 +48,7 @@ describe("the environment", () => {
     it("asks each runtime only for what it uses", () => {
         expect(EnvironmentValidator.validate("publisher", { DATABASE_URL: base.DATABASE_URL, RABBITMQ_URL: "amqps://u:p@broker.example.org/vhost" })).toMatchObject({ EVENT_EXCHANGE: "events" });
         expect(() => EnvironmentValidator.validate("publisher", { DATABASE_URL: base.DATABASE_URL })).toThrow("RABBITMQ_URL");
-        expect(EnvironmentValidator.validate("worker", { DATABASE_URL: base.DATABASE_URL })).toMatchObject({ WORKER_CONCURRENCY: 8 });
+        expect(EnvironmentValidator.validate("worker", { DATABASE_URL: base.DATABASE_URL })).toMatchObject({ WORKER_CONCURRENCY: 0 });
         expect(EnvironmentValidator.validate("keys", {})).toMatchObject({ SERVICE_NAME: "transcription-service" });
     });
 });

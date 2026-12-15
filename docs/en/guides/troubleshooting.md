@@ -45,7 +45,7 @@ Find the symptom in the tables, then read the short explanation below the table 
 | It stays `transcribing` and `windows.done` grows slowly | The engine has fewer slots than the work needs | See [Deployment and sizing](page:guides/deployment-and-sizing) |
 | It stays `transcribing` and `windows.done` does not grow at all | The engine is down, or a worker died holding the windows | Check the engine. Jobs of a dead worker are taken again after five minutes |
 | Everything stopped for about five minutes after a restart, then went on | Jobs reserved by the process that died waited for their reservation to expire | Nothing; this is the designed recovery |
-| The counter `speech_engine_refused_full_total` of the engine grows fast | The workers ask for more windows than the engine has slots | Lower `WORKER_CONCURRENCY` or give the engine more cores |
+| The counter `speech_engine_refused_full_total` of the engine grows fast | Several workers share the engine, or the engine has fewer slots than it had when the worker last read them | Nothing breaks: the jobs wait without spending attempts. Give the engine more cores and memory to get more done |
 
 ### Why a busy engine is not a failure
 

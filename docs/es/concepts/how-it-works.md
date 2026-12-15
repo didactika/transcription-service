@@ -45,7 +45,7 @@ Dos casos especiales terminan aquí:
 
 ### 3. Las ventanas
 
-Los trabajos de ventana son independientes: se ejecutan en cualquier orden, en cualquier worker y varios a la vez. Un worker ejecuta hasta `WORKER_CONCURRENCY` al mismo tiempo. Para cada uno envía al motor las regiones de la ventana, cada una con su idioma, y guarda las palabras con sus tiempos que recibe de vuelta.
+Los trabajos de ventana son independientes: se ejecutan en cualquier orden, en cualquier worker y varios a la vez. Un worker ejecuta a la vez tantos como ranuras tiene el motor. Para cada uno envía al motor las regiones de la ventana, cada una con su idioma, y guarda las palabras con sus tiempos que recibe de vuelta.
 
 La primera ventana que empieza escribe el evento `transcription_started`. La última ventana que termina pone en cola el trabajo `TRANSCRIPTION_ASSEMBLY`.
 
@@ -82,7 +82,7 @@ Cada cambio de estado se escribe, con su hora según el reloj de la base de dato
 | Trabajo | Se ejecuta | A la vez por worker | Qué hace |
 |---|---|---|---|
 | `TRANSCRIPTION_PLAN` | Una vez por solicitud | `WORKER_PLAN_CONCURRENCY` (2) | Prepara el medio en el motor y planifica las ventanas |
-| `TRANSCRIPTION_WINDOW` | Una vez por ventana | `WORKER_CONCURRENCY` (8) | Transcribe las regiones de una ventana |
+| `TRANSCRIPTION_WINDOW` | Una vez por ventana | Las ranuras del motor | Transcribe las regiones de una ventana |
 | `TRANSCRIPTION_ASSEMBLY` | Una vez por solicitud | 2 | Forma los segmentos, guarda y publica el resultado |
 | `MEDIA_RELEASE` | Una vez por medio preparado | 2 | Pide al motor que elimine el audio en caché |
 | `RETENTION_CLEANUP` | Cada `RETENTION_INTERVAL_MS`, uno por tipo de registro | 1 | Elimina los registros que han superado su retención |

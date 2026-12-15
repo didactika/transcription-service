@@ -77,6 +77,7 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 | `ENGINE_TOKEN_FILE` | Ninguno | `api`, `worker` | Ruta de un archivo | Archivo con el token compartido con el motor, de al menos 32 caracteres. Tiene prioridad sobre `ENGINE_TOKEN`. Una de las dos es obligatoria |
 | `ENGINE_TOKEN` | Ninguno | `api`, `worker` | Texto, de al menos 32 caracteres | El propio token. Es preferible el archivo, que mantiene el secreto fuera del entorno |
 | `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Número entero, como mínimo 1000 | Espera máxima de una llamada al motor, 30 minutos por defecto. Auméntela solo para medios muy largos leídos de hosts lentos |
+| `ENGINE_CAPACITY_REFRESH_MS` | `60000` | `api`, `worker` | Número entero, como mínimo 1000 | Cada cuánto se vuelven a leer las ranuras del motor; el worker nunca le envía más llamadas a la vez |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | `api`, `worker` | Número entero, como mínimo 100 | Cuánto espera un trabajo cuando el motor está lleno y no indica cuánto esperar |
 
 ### Medios y transcripción
@@ -94,7 +95,7 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 
 | Variable | Valor predeterminado | La leen | Valores | Qué hace |
 |---|---|---|---|---|
-| `WORKER_CONCURRENCY` | `8` | `worker` | De 1 a 256 | Ventanas que un worker ejecuta a la vez. Lo mejor es asignarle las ranuras del motor divididas entre el número de workers |
+| `WORKER_CONCURRENCY` | `0` | `worker` | De 0 a 256 | Ventanas que un worker ejecuta a la vez como mucho. `0`: tantas como ranuras tiene el motor. Un valor mayor se reduce a las ranuras |
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | De 1 a 64 | Planes que un worker ejecuta a la vez. Cada plan lee el audio de un medio |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | De 1 a 50 | Intentos de un trabajo antes de que haga fallar su solicitud |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Número entero, como mínimo 50 | Espera mínima entre dos consultas a la cola |

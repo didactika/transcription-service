@@ -110,7 +110,7 @@ export class FakeEngine {
         };
 
         if (request.headers.authorization !== `Bearer ${FAKE_ENGINE_TOKEN}`) return send(401, { code: "unauthorized", message: "A valid engine token is required" });
-        if (this.busy > 0) {
+        if (this.busy > 0 && request.method === "POST") {
             this.busy -= 1;
 
             return send(429, { code: "engine_full", message: "Every slot is busy", retryable: true }, { "retry-after": "1" });

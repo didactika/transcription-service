@@ -45,7 +45,7 @@ Two special cases end here:
 
 ### 3. The windows
 
-Window jobs are independent: they run in any order, on any worker, several at once. A worker runs up to `WORKER_CONCURRENCY` of them at the same time. For each one it sends the regions of the window to the engine, each with its language, and stores the timed words that come back.
+Window jobs are independent: they run in any order, on any worker, several at once. A worker runs as many of them at once as the engine has slots. For each one it sends the regions of the window to the engine, each with its language, and stores the timed words that come back.
 
 The first window to start writes the event `transcription_started`. The last window to finish queues the `TRANSCRIPTION_ASSEMBLY` job.
 
@@ -82,7 +82,7 @@ Every change of status is written, with its time by the database clock, in the `
 | Job | Runs | At once per worker | What it does |
 |---|---|---|---|
 | `TRANSCRIPTION_PLAN` | Once per request | `WORKER_PLAN_CONCURRENCY` (2) | Prepares the medium in the engine, plans the windows |
-| `TRANSCRIPTION_WINDOW` | Once per window | `WORKER_CONCURRENCY` (8) | Transcribes the regions of one window |
+| `TRANSCRIPTION_WINDOW` | Once per window | The slots of the engine | Transcribes the regions of one window |
 | `TRANSCRIPTION_ASSEMBLY` | Once per request | 2 | Forms the segments, stores and publishes the result |
 | `MEDIA_RELEASE` | Once per prepared medium | 2 | Asks the engine to delete the cached audio |
 | `RETENTION_CLEANUP` | Every `RETENTION_INTERVAL_MS`, one per kind of record | 1 | Deletes records past their retention |
