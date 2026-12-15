@@ -114,8 +114,8 @@ export class MediaRequests {
 
     /**
      * Asks again for the media not given in time, fails the requests that ran
-     * out of questions, and queues the plan of any request that has its medium
-     * but no plan waiting for it.
+     * out of questions, and queues the plan of any queued request that has no
+     * plan waiting for it.
      *
      * @param now - The time to judge by.
      * @returns How many were asked again, how many failed and how many plans were queued.
@@ -156,19 +156,19 @@ export class MediaRequests {
     }
 
     /**
-     * Queues the plan of the requests that have their medium and wait in the
-     * queue without one. The queue refuses what is already queued, so this
-     * only adds what is missing.
+     * Queues the plan of the requests that wait in the queue without one, with
+     * their medium or without it (a plan that finished because its request
+     * was put back in the queue meanwhile). The queue refuses what is already
+     * queued, so this only adds what is missing.
      *
      * @returns How many plans were queued.
      */
     private async requeueStranded(): Promise<number> {
         // Raw SQL for efficiency: only the requests without an unfinished plan, found by the unique dedupe key, instead of every queued request.
-        const queued = await this.prisma.$queryRaw<Pick<Request, "uuid" | "source" | "priority">[]>(Prisma.sql`
-            SELECT r."uuid", r."source", r."priority"
+        const queued = await this.prisma.$queryRaw<Pick<Request, "uuid" | "source" | "priority" | "mediaUrl">[]>(Prisma.sql`
+            SELECT r."uuid", r."source", r."priority", r."media_url" AS "mediaUrl"
             FROM "transcription"."request" r
             WHERE r."status" = 'QUEUED'
-              AND r."media_url" IS NOT NULL
               AND NOT EXISTS (
                   SELECT 1 FROM "operations"."process_queue" q
                   WHERE q."dedupe_key" = ${`${ProcessType.TRANSCRIPTION_PLAN}|`} || r."uuid"::text
@@ -178,7 +178,7 @@ export class MediaRequests {
         const byPriority = new Map<number, { requestUuid: string }[]>();
 
         for (const request of queued) {
-            const priority = QueuePriority.of(request) - 1;
+            const priority = QueuePriority.of(request) - (request.mediaUrl ? 1 : 0);
 
             byPriority.set(priority, [...(byPriority.get(priority) ?? []), { requestUuid: request.uuid }]);
         }

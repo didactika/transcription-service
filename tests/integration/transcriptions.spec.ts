@@ -13,6 +13,7 @@ import { RequestsService } from "../../src/modules/requests/requests.service";
 import { MediaRequests } from "../../src/modules/transcription/media-requests";
 import { ServiceWorker } from "../../src/modules/worker/service.worker";
 import { AssemblyRunner } from "../../src/modules/transcription/assembly.runner";
+import { WindowRunner } from "../../src/modules/transcription/window.runner";
 import { EngineClient } from "../../src/modules/engine/engine.client";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
@@ -340,7 +341,7 @@ describe("transcriptions", () => {
         expect((await call("GET", `/v1/transcriptions/${uuid}`, keys.auditor!)).json.status).toBe("completed");
     });
 
-    it("queues again the plan of a request that has its medium and no plan", async () => {
+    it("queues again the plan of a queued request that has no plan, with its medium or without it", async () => {
         engine.scenarios.set("/stranded.mp4", FakeEngine.medium([["es", 0, 10_000]]));
 
         const prisma = app.get(PrismaService);
@@ -351,6 +352,12 @@ describe("transcriptions", () => {
 
         expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 1 });
         expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 0 });
+
+        const withoutMedium = await order();
+
+        await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: withoutMedium } } });
+
+        expect(await app.get(MediaRequests).sweep()).toEqual({ asked: 0, failed: 0, requeued: 1 });
 
         await drainQueue(app);
 
@@ -385,6 +392,28 @@ describe("transcriptions", () => {
         const attempts = (await outboxEvents(app)).filter((one) => one.name === "media_requested" && (one.payload.request as { uuid: string }).uuid === exhausted).map((one) => one.payload.attempt);
 
         expect(attempts).toEqual([1, 2, 3]);
+    });
+
+    it("reads a lost medium again once for all the windows of its request", async () => {
+        engine.scenarios.set("/shared.mp4", FakeEngine.medium([["es", 1000, 20_000], ["es", 70_000, 90_000], ["es", 140_000, 160_000]]));
+
+        const created = await ask("/shared.mp4");
+        const prisma = app.get(PrismaService);
+
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
+        engine.forgetMedia();
+
+        const windows = await prisma.processQueue.findMany({ where: { type: ProcessType.TRANSCRIPTION_WINDOW, details: { path: ["requestUuid"], equals: created.json.uuid } } });
+        const runner = app.get(WindowRunner);
+        const reads = (): number => engine.calls.filter((one) => one.method === "POST" && one.path === "/engine/v1/media").length;
+        const before = reads();
+
+        expect(windows.length).toBeGreaterThan(1);
+
+        const outcomes = await Promise.all(windows.map(async (one) => await runner.run(one)));
+
+        expect(outcomes.every((one) => one.result === "succeeded")).toBe(true);
+        expect(reads() - before).toBe(1);
     });
 
     it("asks for a new address when the engine lost the medium of a window and the address expired", async () => {
