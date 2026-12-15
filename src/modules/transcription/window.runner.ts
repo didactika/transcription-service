@@ -25,6 +25,9 @@ import type { SpeechRegion } from "../../types/transcription/transcription.types
  */
 @Injectable()
 export class WindowRunner implements ProcessRunner {
+    /** The media being read again in this process, by request: the windows of one request share one read. */
+    private readonly readingAgain = new Map<string, Promise<string | null>>();
+
     public constructor(
         private readonly prisma: PrismaService,
         private readonly engine: EngineClient,
@@ -100,10 +103,31 @@ export class WindowRunner implements ProcessRunner {
         } catch (error) {
             if (!(error instanceof EngineError) || error.kind !== "gone") throw error;
 
-            const mediaId = await this.prepareAgain(request);
+            const mediaId = await this.readAgain(request);
 
             return mediaId ? await this.engine.transcribe(mediaId, regions, callKey) : null;
         }
+    }
+
+    /**
+     * Reads a lost medium again once for all the windows of its request that
+     * find it lost at the same time: the first one reads it, the others wait
+     * for that read instead of downloading the same medium again.
+     *
+     * @param request - The request.
+     * @returns The identifier of the medium to use, or null when an order
+     *          waits for a new address.
+     */
+    private async readAgain(request: Request): Promise<string | null> {
+        const running = this.readingAgain.get(request.uuid);
+
+        if (running) return await running;
+
+        const reading = this.prepareAgain(request).finally(() => this.readingAgain.delete(request.uuid));
+
+        this.readingAgain.set(request.uuid, reading);
+
+        return await reading;
     }
 
     /**

@@ -8,6 +8,9 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Changed
 
+- When the engine lost a medium (it restarted), every window of the request that found it lost
+  read the whole medium again, so a medium of four windows was downloaded four times. The windows
+  of a request now share one read: the first reads it, the others wait for that read.
 - Engine: preparing a medium no longer takes a slot. Media are downloaded into audio in
   `ENGINE_DOWNLOADS` lanes (2, about 128 MB each) and analysed for their speech and languages in
   `ENGINE_PREPARE_SLOTS` lanes (1, the memory of a slot); a medium already downloaded waits for its
