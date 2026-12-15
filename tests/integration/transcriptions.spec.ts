@@ -8,10 +8,14 @@ import { EventOutbox } from "../../src/modules/events/event-outbox";
 import { MessageSigner } from "../../src/modules/events/security/message-signer";
 import { ProcessQueueService } from "../../src/modules/queue/process-queue.service";
 import { RequestLedger } from "../../src/modules/requests/request-ledger";
+import { RequestsService } from "../../src/modules/requests/requests.service";
+import { MediaRequests } from "../../src/modules/transcription/media-requests";
+import { ServiceWorker } from "../../src/modules/worker/service.worker";
 import { AssemblyRunner } from "../../src/modules/transcription/assembly.runner";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
 import { createTestApplication, outboxEvents, resetDatabase, writeKeys } from "../support/test-application";
+import { randomUUID } from "node:crypto";
 import type { TestKey } from "../support/types/test-application.types";
 import type { Json } from "../support/types/transcriptions.types";
 
@@ -196,6 +200,85 @@ describe("transcriptions", () => {
         expect(engine.mediaKept()).toBe(0);
         expect(await app.get(PrismaService).engineCall.count({ where: { details: { path: ["result", "code"], equals: "engine_full" } } })).toBe(0);
         expect(await app.get(PrismaService).engineCall.count({ where: { details: { path: ["result", "code"], equals: "media_not_found" } } })).toBe(0);
+    });
+
+    it("asks for the medium of an order only when its turn comes, and transcribes once it is given", async () => {
+        engine.scenarios.set("/later.mp4", FakeEngine.medium([["es", 0, 10_000]]));
+
+        const uuid = randomUUID();
+        const requests = app.get(RequestsService);
+        const prisma = app.get(PrismaService);
+
+        await requests.submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, reference: "example-100009", priority: "normal" }, media: { content_type: "video/mp4" }, options: { languages: [], word_timestamps: false, segmentation: {} } });
+
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "QUEUED", mediaUrl: null });
+
+        await drainQueue(app);
+
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "AWAITING_MEDIA", mediaRequests: 1 });
+        expect((await outboxEvents(app)).filter((one) => one.name === "media_requested").map((one) => one.payload)).toMatchObject([{ request: { uuid, reference: "example-100009" }, attempt: 1 }]);
+        expect(engine.calls.filter((one) => one.method === "POST")).toHaveLength(0);
+
+        await requests.provideMedia({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid }, media: { url: `${MEDIA}/later.mp4` } });
+        await drainQueue(app);
+
+        expect((await call("GET", `/v1/transcriptions/${uuid}`, keys.auditor!)).json.status).toBe("completed");
+        expect((await prisma.request.findUniqueOrThrow({ where: { uuid } })).history).toMatchObject([{ status: "queued" }, { status: "awaiting_media" }, { status: "queued" }, { status: "planning" }, { status: "transcribing" }, { status: "assembling" }, { status: "completed" }]);
+    });
+
+    it("claims the plan of a request without its medium only while fewer requests wait for theirs than the engine has slots", async () => {
+        const prisma = app.get(PrismaService);
+        const requests = app.get(RequestsService);
+        const deferred = async (): Promise<string> => {
+            const uuid = randomUUID();
+
+            await requests.submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
+
+            return uuid;
+        };
+        const worker = app.get(ServiceWorker) as unknown as { claimCondition(type: ProcessType): import("@prisma/client").Prisma.Sql };
+        const claimable = async (): Promise<string[]> => {
+            const claimed = await app.get(ProcessQueueService).claim([ProcessType.TRANSCRIPTION_PLAN], 10, "test-worker", worker.claimCondition(ProcessType.TRANSCRIPTION_PLAN));
+
+            await prisma.processQueue.updateMany({ where: { id: { in: claimed.map((one) => one.id) } }, data: { status: "PENDING", lockedBy: null, lockedAt: null } });
+
+            return claimed.map((one) => (one.details as { requestUuid: string }).requestUuid).sort();
+        };
+
+        const waiting = await deferred();
+        const alsoWaiting = await deferred();
+
+        for (const uuid of [waiting, alsoWaiting]) {
+            await prisma.request.update({ where: { uuid }, data: { status: "AWAITING_MEDIA" } });
+            await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: uuid } } });
+        }
+
+        const blocked = await deferred();
+        const located = await ask("/located.mp4");
+
+        expect(await claimable()).toEqual([located.json.uuid]);
+
+        for (const uuid of [waiting, alsoWaiting]) await prisma.request.update({ where: { uuid }, data: { status: "QUEUED", mediaUrl: `${MEDIA}/a.mp4` } });
+
+        expect(await claimable()).toEqual([blocked, located.json.uuid].sort());
+    });
+
+    it("asks again for a medium not given in time, and fails the request after the last question", async () => {
+        const uuid = randomUUID();
+        const prisma = app.get(PrismaService);
+        const media = app.get(MediaRequests);
+
+        await app.get(RequestsService).submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
+        await drainQueue(app);
+
+        const later = (minutes: number): Date => new Date(Date.now() + minutes * 60_000);
+
+        expect(await media.sweep(later(1))).toEqual({ asked: 0, failed: 0 });
+        expect(await media.sweep(later(11))).toEqual({ asked: 1, failed: 0 });
+        expect(await media.sweep(later(22))).toEqual({ asked: 1, failed: 0 });
+        expect(await media.sweep(later(33))).toEqual({ asked: 0, failed: 1 });
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "FAILED", failure: { reason_code: "media_unreachable" } });
+        expect((await outboxEvents(app)).filter((one) => one.name === "media_requested").map((one) => one.payload.attempt)).toEqual([1, 2, 3]);
     });
 
     it("waits without spending attempts nor writing failed calls while the engine restarts", async () => {

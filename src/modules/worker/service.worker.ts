@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { EngineCallStatus, ProcessStatus, ProcessType, type ProcessQueue } from "@prisma/client";
+import { EngineCallStatus, Prisma, ProcessStatus, ProcessType, type ProcessQueue } from "@prisma/client";
 import { activeClient, runTransaction } from "../../database/transaction-context";
 import EngineCallKeys from "../engine/engine-call-keys";
 import { EngineClient } from "../engine/engine.client";
@@ -10,6 +10,7 @@ import { RoutedWorker } from "../queue/routed.worker";
 import { RequestLedger } from "../requests/request-ledger";
 import { AssemblyRunner } from "../transcription/assembly.runner";
 import { MediaReleaseRunner } from "../transcription/media-release.runner";
+import { MediaRequests } from "../transcription/media-requests";
 import { PlanRunner } from "../transcription/plan.runner";
 import { WindowRunner } from "../transcription/window.runner";
 import { RetentionRunner } from "./runners/retention.runner";
@@ -61,6 +62,8 @@ export class ServiceWorker extends RoutedWorker {
 
     private lastRetentionAt = 0;
 
+    private lastMediaSweepAt = 0;
+
     public constructor(
         queue: ProcessQueueService,
         private readonly config: ConfigService,
@@ -71,7 +74,8 @@ export class ServiceWorker extends RoutedWorker {
         assembly: AssemblyRunner,
         release: MediaReleaseRunner,
         retention: RetentionRunner,
-        engine: EngineClient,
+        private readonly engine: EngineClient,
+        private readonly media: MediaRequests,
     ) {
         super(queue);
 
@@ -144,9 +148,33 @@ export class ServiceWorker extends RoutedWorker {
     }
 
     /**
-     * Queues the retention sweep every `RETENTION_INTERVAL_MS`.
+     * A plan of a request that has no medium yet is claimed only while fewer
+     * requests wait for their medium than the engine has slots: the rest stay
+     * in their place in the queue without being looked at.
+     *
+     * @param type - The type of job.
+     * @returns The condition on a candidate job.
+     */
+    protected override claimCondition(type: ProcessType): Prisma.Sql {
+        if (type !== ProcessType.TRANSCRIPTION_PLAN) return Prisma.sql`TRUE`;
+
+        // Raw SQL for correctness: the claim is one SQL statement, and the turn to ask for a medium depends on other rows.
+        return Prisma.sql`(
+            EXISTS (SELECT 1 FROM "transcription"."request" r WHERE r."uuid" = (candidate."details"->>'requestUuid')::uuid AND (r."media_url" IS NOT NULL OR r."status" <> 'QUEUED'))
+            OR (SELECT count(*) FROM "transcription"."request" WHERE "status" = 'AWAITING_MEDIA') < ${Math.max(1, this.engine.slots)}
+        )`;
+    }
+
+    /**
+     * Asks again, once a minute, for the media not given in time, and queues the
+     * retention sweep every `RETENTION_INTERVAL_MS`.
      */
     protected override async onIdle(): Promise<void> {
+        if (Date.now() - this.lastMediaSweepAt >= 60_000) {
+            this.lastMediaSweepAt = Date.now();
+            await this.media.sweep();
+        }
+
         const every = this.config.getOrThrow<number>("RETENTION_INTERVAL_MS");
 
         if (Date.now() - this.lastRetentionAt < every) return;

@@ -4,12 +4,12 @@ import { IgnoredEventError, ResilientConsumer, type EventMessage, type EventProc
 import { EventStores } from "../events/event-stores";
 import { MessageGuard } from "../events/security/message-guard";
 import ResilientMqLoggingAdapter from "../events/resilient-mq-logging.adapter";
-import { CancelTranscriptionOrderSchema, TranscribeMediaOrderSchema } from "../requests/request.schemas";
+import { CancelTranscriptionOrderSchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema } from "../requests/request.schemas";
 import { RequestsService } from "../requests/requests.service";
 import type { z } from "zod";
 
 /** The orders the service takes, by name; the type of each is `<EVENT_NAMESPACE>.<name>`. */
-export const ORDER_NAMES = ["transcribe_media", "cancel_transcription"] as const;
+export const ORDER_NAMES = ["transcribe_media", "provide_media", "cancel_transcription"] as const;
 
 /**
  * Reads the orders `transcribe_media` and `cancel_transcription` from
@@ -72,7 +72,7 @@ export class OrderSubscriberService implements OnApplicationShutdown {
             processingTimeoutMs: 60_000,
             shutdownTimeoutMs: 15_000,
             ignoreUnknownEvents: true,
-            middleware: [this.guard.middleware({ [`${namespace}.transcribe_media`]: ["media.url"] })],
+            middleware: [this.guard.middleware({ [`${namespace}.transcribe_media`]: ["media.url"], [`${namespace}.provide_media`]: ["media.url"] })],
             ...stores.consumerOptions,
             eventsToProcess: this.handlers(namespace),
         });
@@ -108,6 +108,12 @@ export class OrderSubscriberService implements OnApplicationShutdown {
                 type: `${namespace}.transcribe_media`,
                 handler: async (event: EventMessage) => {
                     await this.requests.submitOrder(this.parse(TranscribeMediaOrderSchema, event));
+                },
+            },
+            {
+                type: `${namespace}.provide_media`,
+                handler: async (event: EventMessage) => {
+                    await this.requests.provideMedia(this.parse(ProvideMediaOrderSchema, event));
                 },
             },
             {

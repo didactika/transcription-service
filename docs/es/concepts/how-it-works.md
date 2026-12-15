@@ -87,7 +87,7 @@ Cada cambio de estado se escribe, con su hora según el reloj de la base de dato
 | `MEDIA_RELEASE` | Una vez por medio preparado | 2 | Pide al motor que elimine el audio en caché |
 | `RETENTION_CLEANUP` | Cada `RETENTION_INTERVAL_MS`, uno por tipo de registro | 1 | Elimina los registros que han superado su retención |
 
-Los trabajos de una solicitud toman la prioridad de la solicitud: `high` va antes que `normal`, que va antes que `low`.
+Los trabajos de una solicitud toman la prioridad de la solicitud: `high` va antes que `normal`, que va antes que `low`. Una solicitud pedida a través de la API va antes que cualquier solicitud que llegó como orden por el bus, sean cuales sean sus prioridades; lo que ya está en marcha no se detiene, el siguiente hueco libre es para ella.
 
 ## Cancelación
 

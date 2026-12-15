@@ -828,7 +828,7 @@ components:
       pattern: '^[a-z]{2,3}(-[a-z0-9]{2,8})?$'
     Status:
       type: string
-      enum: [queued, planning, transcribing, assembling, completed, failed, canceled]
+      enum: [queued, awaiting_media, planning, transcribing, assembling, completed, failed, canceled]
       description: >-
         `queued` until a worker plans it; `planning` while the engine reads the medium and finds
         its speech; `transcribing` while its windows are transcribed; `assembling` while the

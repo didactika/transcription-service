@@ -54,4 +54,5 @@ export type ServiceEvent =
     | { name: "transcription_completed"; body: { request: RequestReferenceBody; transcript: TranscriptPartBody; metrics: { duration_ms: number; model: string | null } } }
     | { name: "transcription_failed"; body: { request: RequestReferenceBody; failure: FailureBody } }
     | { name: "transcription_canceled"; body: { request: RequestReferenceBody } }
+    | { name: "media_requested"; body: { request: RequestReferenceBody; attempt: number } }
     | { name: "notification_generated"; body: { notification: { kind: string; severity: "warning" | "error"; details_version: number; details: Record<string, unknown> } } };

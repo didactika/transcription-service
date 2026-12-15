@@ -100,6 +100,8 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | 1 to 64 | Plans one worker runs at once. Each plan reads the audio of one medium |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | 1 to 50 | Attempts of a job before it fails its request |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Whole number, at least 50 | Shortest wait between two looks at the queue |
+| `MEDIA_REQUEST_TIMEOUT_MS` | `600000` | `worker` | Whole number, at least 10000 | How long a request ordered without the address of its medium waits for `provide_media` before `media_requested` is published again |
+| `MEDIA_REQUEST_ATTEMPTS` | `3` | `worker` | 1 to 20 | How many times the medium is asked for before the request fails with `media_unreachable` |
 | `WORKER_POLL_MAX_MS` | `5000` | `worker` | Whole number, at least 100 | Longest wait between two looks at the queue when it is empty. The reservation of a job lasts ten times this value and at least five minutes |
 
 ### Retention

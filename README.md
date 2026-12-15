@@ -131,6 +131,7 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `RESULT_RETENTION_HOURS` | `168` | How long a result is kept |
 | `WORKER_CONCURRENCY` | `0` | Windows at once per worker at most; `0` follows the slots of the engine, read from it |
 | `WORKER_PLAN_CONCURRENCY` | `2` | Plans at once per worker |
+| `MEDIA_REQUEST_TIMEOUT_MS`, `MEDIA_REQUEST_ATTEMPTS` | `600000`, `3` | How long a medium asked for with `media_requested` is waited for, and how many times it is asked |
 | `WORKER_MAX_ATTEMPTS` | `10` | Attempts of a job before it fails its request |
 | `RETENTION_*` | | How long each kind of record is kept; `RETENTION_REQUEST_DAYS` for finished requests |
 | `EVENTS_ENABLED` | `true` | Write events to the outbox |

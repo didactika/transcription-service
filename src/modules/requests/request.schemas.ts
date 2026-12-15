@@ -18,6 +18,15 @@ export const MediaSchema = z.object({
     duration_seconds: z.number().positive().optional(),
 }).strict();
 
+/**
+ * Where the medium is, in an order: the address may be left out, and is then
+ * asked for with `media_requested` when the request reaches its turn and given
+ * with `provide_media`, so that it is valid when it is read.
+ */
+export const OrderMediaSchema = MediaSchema.extend({
+    url: z.url({ protocol: /^https?$/ }).max(4096).optional(),
+}).strict();
+
 /** How the speech is read and how the segments are shaped. */
 export const OptionsSchema = z.object({
     languages: z.array(LanguageCodeSchema).max(16).default([]),
@@ -44,8 +53,14 @@ const EnvelopeSchema = z.object({
 /** The order `transcribe_media`: the same body, with the envelope and a required `request.uuid`. */
 export const TranscribeMediaOrderSchema = EnvelopeSchema.extend({
     request: RequestObjectSchema.extend({ uuid: z.uuid() }),
-    media: MediaSchema,
+    media: OrderMediaSchema,
     options: OptionsSchema.default({ languages: [], word_timestamps: false, segmentation: {} }),
+});
+
+/** The order `provide_media`: the address of the medium of a request that asked for it with `media_requested`. */
+export const ProvideMediaOrderSchema = EnvelopeSchema.extend({
+    request: z.object({ uuid: z.uuid() }),
+    media: MediaSchema,
 });
 
 /** The order `cancel_transcription`. */
@@ -55,7 +70,7 @@ export const CancelTranscriptionOrderSchema = EnvelopeSchema.extend({
 
 /** The filters of `GET /v1/transcriptions`. */
 export const TranscriptionListQuerySchema = PageQuerySchema.extend({
-    status: z.enum(["queued", "planning", "transcribing", "assembling", "completed", "failed", "canceled"]).optional(),
+    status: z.enum(["queued", "awaiting_media", "planning", "transcribing", "assembling", "completed", "failed", "canceled"]).optional(),
     reference: z.string().max(200).optional(),
 }).strict();
 

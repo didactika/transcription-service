@@ -1,6 +1,6 @@
 import type { Request, RequestSource } from "@prisma/client";
 import type { z } from "zod";
-import type { CancelTranscriptionOrderSchema, OptionsSchema, ResultQuerySchema, TranscribeMediaOrderSchema, TranscriptionBodySchema, TranscriptionListQuerySchema } from "../../modules/requests/request.schemas";
+import type { CancelTranscriptionOrderSchema, OptionsSchema, ResultQuerySchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema, TranscriptionBodySchema, TranscriptionListQuerySchema } from "../../modules/requests/request.schemas";
 import type { FailureBody, SegmentBody, TranscriptLanguageBody } from "../events/event.types";
 import type { TimedWord } from "../transcription/transcription.types";
 import type { HistoryEntry } from "./request-ledger.types";
@@ -10,6 +10,9 @@ export type TranscriptionBody = z.infer<typeof TranscriptionBodySchema>;
 
 /** What {@link TranscribeMediaOrderSchema} accepts, once validated. */
 export type TranscribeMediaOrder = z.infer<typeof TranscribeMediaOrderSchema>;
+
+/** The order `provide_media`, as validated. */
+export type ProvideMediaOrder = z.infer<typeof ProvideMediaOrderSchema>;
 
 /** What {@link CancelTranscriptionOrderSchema} accepts, once validated. */
 export type CancelTranscriptionOrder = z.infer<typeof CancelTranscriptionOrderSchema>;
