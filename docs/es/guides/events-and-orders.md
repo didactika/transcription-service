@@ -78,6 +78,8 @@ Publique en el exchange con:
 }
 ```
 
+Deje fuera `media.url` para darla más tarde: la solicitud queda en cola y, cuando le llega el turno, `media_requested` la pide.
+
 `request.uuid` y `media.url` son obligatorios. Los campos son los de [Transcribir un medio](page:guides/transcribe-a-medium), con una diferencia: en una orden, `request.uuid` es obligatorio, porque es la única forma de reconocer los eventos que la responden.
 
 `media.url` también puede llegar sellado para el servicio, como `sealed:v1:…`, de modo que solo el servicio pueda leer la dirección. La sección sobre cómo firmar y comprobar los mensajes, más abajo, muestra cómo hacerlo.
@@ -88,6 +90,14 @@ Publique en el exchange con:
 | Vuelve a llegar el mismo `request.uuid` | Nada: no se crea trabajo nuevo |
 | No está permitido leer la dirección del medio | Guarda la solicitud como fallida y publica `transcription_failed` con `media_host_not_allowed` y `attempts: 0` |
 | El cuerpo no sigue el contrato | Confirma la recepción del mensaje, lo escribe en el registro y nunca lo reintenta |
+
+### `provide_media`
+
+La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud vuelve a la cola por delante de las demás de su prioridad, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace fallar la solicitud.
+
+```json
+{ "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
+```
 
 ### `cancel_transcription`
 
@@ -196,6 +206,14 @@ Los códigos se explican en [Errores](page:reference/errors). `retryable: true` 
   "fired_at": "2026-12-11T09:03:10.000Z",
   "request": { "uuid": "ec786b8e-9100-44af-aea7-63057c93d17b", "reference": "order-100002" }
 }
+```
+
+### `media_requested`
+
+Una solicitud ordenada sin `media.url` ha llegado a su turno: su estado es `awaiting_media`. Responda con `provide_media`. Solo esperan su medio a la vez tantas solicitudes como ranuras tiene el motor, así que un permiso de lectura corto dado ahora sigue siendo válido cuando se lee el medio. Sin respuesta, se vuelve a pedir cada `MEDIA_REQUEST_TIMEOUT_MS` (10 minutos); tras `MEDIA_REQUEST_ATTEMPTS` (3) preguntas la solicitud falla con `media_unreachable`.
+
+```json
+{ "uuid": "5a2e9b3c-8d4f-4e1a-ab3c-4d5e6f7a8b92", "fired_at": "2026-12-11T12:00:00.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c", "reference": "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" }, "attempt": 1 }
 ```
 
 ### `notification_generated`
@@ -339,7 +357,7 @@ Cada servicio que participa tiene dos pares de claves:
        {
          "name": "captioning",
          "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAq3Vx…\n-----END PUBLIC KEY-----\n",
-         "types": ["transcription.transcribe_media", "transcription.cancel_transcription"]
+         "types": ["transcription.transcribe_media", "transcription.provide_media", "transcription.cancel_transcription"]
        },
        {
          "name": "archive",

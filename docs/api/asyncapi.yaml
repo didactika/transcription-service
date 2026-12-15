@@ -57,6 +57,15 @@ channels:
     description: Order to transcribe a medium, sent by whoever needs it.
     messages: { TranscribeMedia: {$ref: '#/components/messages/TranscribeMedia'} }
     bindings: { $ref: '#/components/channelBindings/Topic' }
+  provideMedia:
+    address: transcription.provide_media
+    description: Order that gives the address of the medium of a request that asked for it.
+    messages: { ProvideMedia: {$ref: '#/components/messages/ProvideMedia'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
+  mediaRequested:
+    address: transcription.media_requested
+    messages: { MediaRequested: {$ref: '#/components/messages/MediaRequested'} }
+    bindings: { $ref: '#/components/channelBindings/Topic' }
   cancelTranscription:
     address: transcription.cancel_transcription
     description: Order to cancel a transcription.
@@ -96,6 +105,19 @@ operations:
       request at once with `transcription_failed`. An order that does not follow its schema is
       acknowledged and logged, never retried.
     messages: [{$ref: '#/channels/transcribeMedia/messages/TranscribeMedia'}]
+  receiveProvideMedia:
+    action: receive
+    channel: { $ref: '#/channels/provideMedia' }
+    summary: Give the address of the medium of a request waiting for it, which goes back to the queue ahead of the others of its priority.
+    description: >-
+      An order for a request that is not waiting for its medium does nothing. An address that may
+      not be read fails the request with `transcription_failed`.
+    messages: [{$ref: '#/channels/provideMedia/messages/ProvideMedia'}]
+  sendMediaRequested:
+    action: send
+    channel: { $ref: '#/channels/mediaRequested' }
+    summary: 'Published when a request ordered without the address of its medium reaches its turn; again every MEDIA_REQUEST_TIMEOUT_MS without an answer, up to MEDIA_REQUEST_ATTEMPTS times.'
+    messages: [{$ref: '#/channels/mediaRequested/messages/MediaRequested'}]
   receiveCancelTranscription:
     action: receive
     channel: { $ref: '#/channels/cancelTranscription' }
@@ -154,16 +176,21 @@ components:
       name: transcribe_media
       title: Transcribe media
       summary: Order - transcribe the medium at an address.
+      description: >-
+        `media.url` may be left out: the request is queued without it and, when its turn comes, the
+        service publishes `media_requested` and waits for `provide_media`. That way a short-lived
+        read grant is still valid when the medium is read, and only as many addresses are open at
+        once as the engine has slots.
       tags: [{$ref: '#/components/tags/command'}]
       traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
         allOf:
           - { $ref: '#/components/schemas/Envelope' }
           - type: object
-            required: [request, media]
+            required: [request]
             properties:
               request: { $ref: '#/components/schemas/Request' }
-              media: { $ref: '#/components/schemas/Media' }
+              media: { $ref: '#/components/schemas/OrderMedia' }
               options: { $ref: '#/components/schemas/Options' }
       examples:
         - name: detectLanguages
@@ -182,6 +209,56 @@ components:
             request: { uuid: 17938d41-e758-4182-820d-b869657cb73d, reference: batch-2026-12/item-0043, priority: high }
             media: { url: 'https://media.example.org/audio/lesson-02.m4a' }
             options: { languages: [es, en], word_timestamps: true }
+        - name: mediaOnDemand
+          summary: Without the address; it is asked for with media_requested when the turn comes
+          payload:
+            uuid: 3e0c7f1a-6b2d-4c9e-8f1a-2b3c4d5e6f70
+            fired_at: '2026-12-11T11:00:01.000Z'
+            request: { uuid: 6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c, reference: '8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', priority: low }
+            media: { content_type: video/mp4 }
+            options: { languages: [] }
+    ProvideMedia:
+      name: provide_media
+      title: Provide media
+      summary: Order - the address of the medium of a request that asked for it with media_requested.
+      tags: [{$ref: '#/components/tags/command'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request, media]
+            properties:
+              request: { type: object, required: [uuid], properties: { uuid: {type: string, format: uuid} } }
+              media: { $ref: '#/components/schemas/Media' }
+      examples:
+        - name: grant
+          payload:
+            uuid: 4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81
+            fired_at: '2026-12-11T12:00:02.000Z'
+            request: { uuid: 6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c }
+            media: { url: 'https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8', content_type: audio/mp4 }
+    MediaRequested:
+      name: media_requested
+      title: Media requested
+      summary: A request ordered without the address of its medium has reached its turn; answer with provide_media.
+      tags: [{$ref: '#/components/tags/event'}]
+      traits: [{$ref: '#/components/messageTraits/Signed'}]
+      payload:
+        allOf:
+          - { $ref: '#/components/schemas/Envelope' }
+          - type: object
+            required: [request, attempt]
+            properties:
+              request: { $ref: '#/components/schemas/RequestReference' }
+              attempt: { type: integer, minimum: 1, description: 'How many times it has been asked for; after MEDIA_REQUEST_ATTEMPTS the request fails with media_unreachable.' }
+      examples:
+        - name: turn
+          payload:
+            uuid: 5a2e9b3c-8d4f-4e1a-ab3c-4d5e6f7a8b92
+            fired_at: '2026-12-11T12:00:00.000Z'
+            request: { uuid: 6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c, reference: '8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f' }
+            attempt: 1
     CancelTranscription:
       name: cancel_transcription
       title: Cancel transcription
@@ -455,6 +532,13 @@ components:
         url: { type: string, pattern: '^(https://|sealed:v1:)', description: 'An HTTPS address readable for a while, or that address sealed for this service (`sealed:v1:…`, opened with `EVENT_ENCRYPTION_KEY_FILE`; see the Signed trait). Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
         content_type: { type: string, description: 'Media type, when the requester knows it.' }
         duration_seconds: { type: number, description: 'Hint; the service measures the medium itself.' }
+    OrderMedia:
+      type: object
+      description: 'The medium of an order; without url, the address is asked for with media_requested when the turn comes.'
+      properties:
+        url: { type: string, pattern: '^(https://|sealed:v1:)' }
+        content_type: { type: string }
+        duration_seconds: { type: number }
     Options:
       type: object
       properties:

@@ -1,5 +1,6 @@
 enum RequestStatus {
   QUEUED
+  AWAITING_MEDIA
   PLANNING
   TRANSCRIBING
   ASSEMBLING
@@ -48,6 +49,8 @@ model Request {
   language         String?         @db.VarChar(16)
   languages        Json?
   mediaId          String?         @map("media_id") @db.VarChar(64)
+  mediaRequestedAt DateTime?       @map("media_requested_at") @db.Timestamptz(3)
+  mediaRequests    Int             @default(0) @map("media_requests")
   durationMs       Int?            @map("duration_ms")
   speechMs         Int?            @map("speech_ms")
   windowsTotal     Int             @default(0) @map("windows_total")

@@ -6,6 +6,24 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- Media on demand: `transcribe_media` may leave `media.url` out. The request is queued without it
+  and, when its turn comes, moves to the new status `awaiting_media` and publishes `media_requested`;
+  the new order `provide_media` gives the address and puts the request back in the queue ahead of
+  the others of its priority. Only as many requests wait for their medium at once as the engine has
+  slots, so a requester can give short-lived read grants and only a few are ever open. Without an
+  answer the medium is asked again every `MEDIA_REQUEST_TIMEOUT_MS` (10 minutes); after
+  `MEDIA_REQUEST_ATTEMPTS` (3) the request fails with `media_unreachable`. A migration adds the
+  status and two columns. A requester that signs its orders needs `transcription.provide_media`
+  among its `types`.
+
+### Changed
+
+- A request asked for through the API goes before every request that arrived as an order on the bus,
+  whatever their priorities (`high`, `normal`, `low` still order each group). Work already running is
+  not stopped: the next free slot goes to it.
+
 ### Changed
 
 - `operations.engine_call` keeps one row per call the service means to make (`call_key`,

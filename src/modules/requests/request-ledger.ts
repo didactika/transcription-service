@@ -9,6 +9,7 @@ import type { FailureBody, RequestReferenceBody } from "../../types/events/event
 /** The statuses of a request that is still being worked on. */
 export const ACTIVE_STATUSES: readonly RequestStatus[] = [
     RequestStatus.QUEUED,
+    RequestStatus.AWAITING_MEDIA,
     RequestStatus.PLANNING,
     RequestStatus.TRANSCRIBING,
     RequestStatus.ASSEMBLING,

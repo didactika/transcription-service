@@ -87,7 +87,7 @@ Every change of status is written, with its time by the database clock, in the `
 | `MEDIA_RELEASE` | Once per prepared medium | 2 | Asks the engine to delete the cached audio |
 | `RETENTION_CLEANUP` | Every `RETENTION_INTERVAL_MS`, one per kind of record | 1 | Deletes records past their retention |
 
-Jobs of a request take the priority of the request: `high` before `normal` before `low`.
+Jobs of a request take the priority of the request: `high` before `normal` before `low`. A request asked for through the API goes before every request that arrived as an order on the bus, whatever their priorities; work already running is not stopped, the next free slot goes to it.
 
 ## Cancellation
 

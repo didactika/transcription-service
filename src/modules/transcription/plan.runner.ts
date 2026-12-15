@@ -8,7 +8,8 @@ import { EventOutbox } from "../events/event-outbox";
 import WindowPlanner from "../planning/window-planner";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import { RequestLedger } from "../requests/request-ledger";
-import { QUEUE_PRIORITY } from "../requests/requests.service";
+import QueuePriority from "../requests/queue-priority";
+import { MediaRequests } from "./media-requests";
 import EngineOutcomes from "./engine-outcomes";
 import type { RequestOptions } from "../../types/requests/requests.types";
 import type { DetectedLanguageBody, TranscriptLanguageBody } from "../../types/events/event.types";
@@ -34,6 +35,7 @@ export class PlanRunner implements ProcessRunner {
         private readonly ledger: RequestLedger,
         private readonly outbox: EventOutbox,
         private readonly queue: ProcessQueueService,
+        private readonly media: MediaRequests,
     ) {
         this.windowSeconds = config.getOrThrow<number>("WINDOW_SECONDS");
     }
@@ -47,6 +49,12 @@ export class PlanRunner implements ProcessRunner {
     public async run(process: ProcessQueue): Promise<ProcessOutcome> {
         const { requestUuid } = process.details as unknown as RequestJobDetails;
         const request = await this.prisma.request.findUnique({ where: { uuid: requestUuid } });
+
+        if (request?.status === RequestStatus.QUEUED && !request.mediaUrl) {
+            return await this.media.ask(request)
+                ? { id: process.id, result: "succeeded", reason: "the medium was asked for: media_requested" }
+                : { id: process.id, result: "skipped", reason: "the request is no longer queued" };
+        }
 
         if (!request || !request.mediaUrl) return { id: process.id, result: "skipped", reason: "the request no longer exists or is closed" };
         if (request.status !== RequestStatus.QUEUED && request.status !== RequestStatus.PLANNING) {
@@ -100,7 +108,7 @@ export class PlanRunner implements ProcessRunner {
             transcribed: one.supported,
         }));
         const main = languages[0]?.language ?? null;
-        const priority = QUEUE_PRIORITY[request.priority];
+        const priority = QueuePriority.of(request);
 
         const planned = await runTransaction(async () => {
             const moved = await this.ledger.move(request.uuid, [RequestStatus.PLANNING], RequestStatus.TRANSCRIBING, {

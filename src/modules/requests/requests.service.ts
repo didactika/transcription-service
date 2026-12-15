@@ -9,10 +9,11 @@ import CursorUtils from "../../shared/utils/cursor.utils";
 import SubtitleFormats from "../assembly/subtitle-formats";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
+import QueuePriority from "./queue-priority";
 import MediaAddress from "./media-address";
 import { RequestLedger } from "./request-ledger";
 import RequestViews from "./request.views";
-import type { CancelTranscriptionOrder, RenderedResult, Requester, ResultQuery, Submission, TranscribeMediaOrder, TranscriptionBody, TranscriptionListQuery, TranscriptionView } from "../../types/requests/requests.types";
+import type { CancelTranscriptionOrder, RenderedResult, Requester, ResultQuery, Submission, ProvideMediaOrder, TranscribeMediaOrder, TranscriptionBody, TranscriptionListQuery, TranscriptionView } from "../../types/requests/requests.types";
 import type { PageSlice } from "../../types/http/hal.types";
 import type { TranscriptSegment } from "../../types/transcription/transcription.types";
 
@@ -20,7 +21,6 @@ import type { TranscriptSegment } from "../../types/transcription/transcription.
 export const ORDER_REQUESTER: Requester = { subject: "order", source: RequestSource.order, seesAll: true };
 
 /** How a priority of a request becomes a priority of the queue: lower is claimed first. */
-export const QUEUE_PRIORITY: Readonly<Record<string, number>> = { high: 50, normal: 100, low: 150 };
 
 /**
  * Asks for, cancels and reads transcriptions. The API and the subscriber both
@@ -69,9 +69,12 @@ export class RequestsService {
      * @returns The request and whether it is new.
      */
     public async submitOrder(order: TranscribeMediaOrder): Promise<Submission> {
-        const address = MediaAddress.check(order.media.url, this.allowedHosts, this.allowPrivate);
+        if (!order.media.url) return await this.store(ORDER_REQUESTER, order.request.uuid, { ...order, media: { ...order.media, url: "" } }, "");
 
-        if (address.ok) return await this.store(ORDER_REQUESTER, order.request.uuid, order, address.host);
+        const located = { ...order, media: { ...order.media, url: order.media.url } };
+        const address = MediaAddress.check(located.media.url, this.allowedHosts, this.allowPrivate);
+
+        if (address.ok) return await this.store(ORDER_REQUESTER, order.request.uuid, located, address.host);
 
         return await runTransaction(async () => {
             const existing = await activeClient().request.findUnique({ where: { uuid: order.request.uuid } });
@@ -80,7 +83,7 @@ export class RequestsService {
 
             const request = await activeClient().request.create({
                 data: {
-                    ...this.columnsOf(ORDER_REQUESTER, order.request.uuid, order, address.host),
+                    ...this.columnsOf(ORDER_REQUESTER, order.request.uuid, located, address.host),
                     mediaUrl: null,
                     status: RequestStatus.FAILED,
                     failure: address.failure as unknown as Prisma.InputJsonValue,
@@ -92,6 +95,39 @@ export class RequestsService {
             await this.outbox.record([{ name: "transcription_failed", body: { request: RequestLedger.referenceOf(request), failure: address.failure } }]);
 
             return { request, created: true };
+        });
+    }
+
+    /**
+     * Takes the order `provide_media`: the address of the medium of a request
+     * that asked for it with `media_requested`. The request goes back to the
+     * queue ahead of the others of its priority, since its turn had come. An
+     * address that is not allowed fails the request; an order for a request
+     * that is not waiting for its medium does nothing.
+     *
+     * @param order - The order.
+     */
+    public async provideMedia(order: ProvideMediaOrder): Promise<void> {
+        const address = MediaAddress.check(order.media.url, this.allowedHosts, this.allowPrivate);
+
+        await runTransaction(async () => {
+            const request = await activeClient().request.findUnique({ where: { uuid: order.request.uuid } });
+
+            if (!request || request.status !== RequestStatus.AWAITING_MEDIA) return;
+
+            if (!address.ok) {
+                await this.ledger.fail(request.uuid, { ...address.failure, attempts: request.mediaRequests });
+
+                return;
+            }
+
+            const moved = await this.ledger.move(request.uuid, [RequestStatus.AWAITING_MEDIA], RequestStatus.QUEUED, {
+                mediaUrl: order.media.url,
+                mediaHost: address.host,
+                mediaContentType: order.media.content_type ?? request.mediaContentType,
+            }, "media_provided");
+
+            if (moved) await this.queue.enqueue(ProcessType.TRANSCRIPTION_PLAN, { requestUuid: request.uuid }, { priority: QueuePriority.of(request) - 1 });
         });
     }
 
@@ -260,7 +296,7 @@ export class RequestsService {
                     },
                 });
 
-                await this.queue.enqueue(ProcessType.TRANSCRIPTION_PLAN, { requestUuid: uuid }, { priority: QUEUE_PRIORITY[request.priority] });
+                await this.queue.enqueue(ProcessType.TRANSCRIPTION_PLAN, { requestUuid: uuid }, { priority: QueuePriority.of(request) });
 
                 return { request, created: true };
             });
@@ -286,7 +322,7 @@ export class RequestsService {
             priority: body.request.priority,
             source: requester.source,
             owner: requester.subject,
-            mediaUrl: body.media.url,
+            mediaUrl: body.media.url || null,
             mediaHost: host,
             mediaContentType: body.media.content_type ?? null,
             options: body.options as unknown as Prisma.InputJsonValue,

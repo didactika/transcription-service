@@ -78,6 +78,8 @@ Publish to the exchange with:
 }
 ```
 
+Leave `media.url` out to give it later: the request is queued and, when its turn comes, `media_requested` asks for it.
+
 `request.uuid` and `media.url` are required. The fields are those of [Transcribe a medium](page:guides/transcribe-a-medium), with one difference: in an order `request.uuid` is required, because it is the only way to recognise the events that answer it.
 
 `media.url` may also come sealed for the service, as `sealed:v1:…`, so that only the service can read the address. The section on signing and checking the messages, below, shows how.
@@ -88,6 +90,14 @@ Publish to the exchange with:
 | The same `request.uuid` arrives again | Nothing: no new work is created |
 | The address of the medium may not be read | Stores the request as failed and publishes `transcription_failed` with `media_host_not_allowed` and `attempts: 0` |
 | The body does not follow the contract | Acknowledges the message, writes it to the log and never retries it |
+
+### `provide_media`
+
+The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request goes back to the queue ahead of the others of its priority, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). An order for a request that is not waiting for its medium does nothing; an address that may not be read fails the request.
+
+```json
+{ "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
+```
 
 ### `cancel_transcription`
 
@@ -196,6 +206,14 @@ The codes are explained in [Errors](page:reference/errors). `retryable: true` me
   "fired_at": "2026-12-11T09:03:10.000Z",
   "request": { "uuid": "ec786b8e-9100-44af-aea7-63057c93d17b", "reference": "order-100002" }
 }
+```
+
+### `media_requested`
+
+A request ordered without `media.url` has reached its turn: its status is `awaiting_media`. Answer with `provide_media`. Only as many requests wait for their medium at once as the engine has slots, so a short-lived read grant given now is still valid when the medium is read. Without an answer it is asked again every `MEDIA_REQUEST_TIMEOUT_MS` (10 minutes); after `MEDIA_REQUEST_ATTEMPTS` (3) questions the request fails with `media_unreachable`.
+
+```json
+{ "uuid": "5a2e9b3c-8d4f-4e1a-ab3c-4d5e6f7a8b92", "fired_at": "2026-12-11T12:00:00.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c", "reference": "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" }, "attempt": 1 }
 ```
 
 ### `notification_generated`
@@ -339,7 +357,7 @@ Every service that takes part has two key pairs:
        {
          "name": "captioning",
          "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAq3Vx…\n-----END PUBLIC KEY-----\n",
-         "types": ["transcription.transcribe_media", "transcription.cancel_transcription"]
+         "types": ["transcription.transcribe_media", "transcription.provide_media", "transcription.cancel_transcription"]
        },
        {
          "name": "archive",

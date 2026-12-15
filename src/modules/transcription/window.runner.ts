@@ -9,7 +9,7 @@ import { EngineError } from "../engine/engine.error";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import { RequestLedger } from "../requests/request-ledger";
-import { QUEUE_PRIORITY } from "../requests/requests.service";
+import QueuePriority from "../requests/queue-priority";
 import EngineOutcomes from "./engine-outcomes";
 import type { TranscriptionWindowDetails } from "../../types/queue/process-details.types";
 import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-queue.types";
@@ -149,7 +149,7 @@ export class WindowRunner implements ProcessRunner {
             const updated = await activeClient().request.update({ where: { uuid: request.uuid }, data: { windowsDone: { increment: 1 } } });
 
             if (updated.windowsDone >= updated.windowsTotal && updated.status === RequestStatus.TRANSCRIBING) {
-                await this.queue.enqueue(ProcessType.TRANSCRIPTION_ASSEMBLY, { requestUuid: request.uuid }, { priority: QUEUE_PRIORITY[request.priority] });
+                await this.queue.enqueue(ProcessType.TRANSCRIPTION_ASSEMBLY, { requestUuid: request.uuid }, { priority: QueuePriority.of(request) });
             }
         });
     }

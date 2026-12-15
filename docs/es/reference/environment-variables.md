@@ -100,6 +100,8 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | De 1 a 64 | Planes que un worker ejecuta a la vez. Cada plan lee el audio de un medio |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | De 1 a 50 | Intentos de un trabajo antes de que haga fallar su solicitud |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Número entero, como mínimo 50 | Espera mínima entre dos consultas a la cola |
+| `MEDIA_REQUEST_TIMEOUT_MS` | `600000` | `worker` | Número entero, como mínimo 10000 | Cuánto espera una solicitud ordenada sin la dirección de su medio a `provide_media` antes de volver a publicar `media_requested` |
+| `MEDIA_REQUEST_ATTEMPTS` | `3` | `worker` | De 1 a 20 | Cuántas veces se pide el medio antes de que la solicitud falle con `media_unreachable` |
 | `WORKER_POLL_MAX_MS` | `5000` | `worker` | Número entero, como mínimo 100 | Espera máxima entre dos consultas a la cola cuando está vacía. La reserva de un trabajo dura diez veces este valor y como mínimo cinco minutos |
 
 ### Retención

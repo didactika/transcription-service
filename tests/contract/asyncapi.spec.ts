@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Ajv2020 from "ajv/dist/2020";
 import addFormats from "ajv-formats";
 import { readFileSync } from "node:fs";
@@ -7,7 +8,8 @@ import { ProcessStatus, ProcessType } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { PrismaService } from "../../src/database/prisma.service";
-import { CancelTranscriptionOrderSchema, TranscribeMediaOrderSchema } from "../../src/modules/requests/request.schemas";
+import { CancelTranscriptionOrderSchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema } from "../../src/modules/requests/request.schemas";
+import { RequestsService } from "../../src/modules/requests/requests.service";
 import { ServiceWorker } from "../../src/modules/worker/service.worker";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
@@ -65,6 +67,7 @@ describe("the AsyncAPI contract", () => {
     it("takes every order example as the subscriber reads it", () => {
         for (const example of messages.TranscribeMedia!.examples ?? []) expect(TranscribeMediaOrderSchema.safeParse(example.payload).success).toBe(true);
         for (const example of messages.CancelTranscription!.examples ?? []) expect(CancelTranscriptionOrderSchema.safeParse(example.payload).success).toBe(true);
+        for (const example of messages.ProvideMedia!.examples ?? []) expect(ProvideMediaOrderSchema.safeParse(example.payload).success).toBe(true);
     });
 
     it("describes every event the service publishes, as it publishes it", async () => {
@@ -83,6 +86,8 @@ describe("the AsyncAPI contract", () => {
         await ask("/basque.mp4");
 
         const canceled = await ask("/cancel.mp4");
+
+        await app.get(RequestsService).submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: randomUUID(), reference: "example-100002", priority: "low" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
 
         await drainQueue(app);
         await app.inject({ method: "DELETE", url: `/v1/transcriptions/${canceled}`, headers: admin.header });
