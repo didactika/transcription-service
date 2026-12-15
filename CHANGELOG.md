@@ -23,6 +23,10 @@ Every change that matters to whoever deploys or calls the service. The format fo
   the file, and every such medium failed with `media_host_not_allowed`. The list is asked of
   the address of the request; a redirection must still be HTTPS, without credentials and
   public.
+- The engine says where it comes from when it reads a medium: every request carries a
+  `Referer` with the origin of the address it was given. A CDN that blocks direct access
+  answered `403` to the address a read grant redirected to, and every such medium failed
+  with `media_access_denied`.
 
 ### Changed
 
