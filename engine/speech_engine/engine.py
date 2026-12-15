@@ -56,6 +56,8 @@ class SpeechEngine:
         self.guard = guard or AddressGuard(config.allowed_hosts, config.allow_private_networks)
         self.cache = MediaCache(config.cache_dir, config.cache_ttl_seconds)
         self.slots = Slots(plan.slots)
+        self.preparing = Slots(plan.prepare_slots)
+        self.downloads = Slots(plan.downloads)
         self.counters = Counters()
 
     def prepare(self, url: str, languages: list[str]) -> dict:
@@ -68,19 +70,24 @@ class SpeechEngine:
         """
         expected = tuple(dict.fromkeys(language.lower() for language in languages))
         try:
-            with self.slots.take():
+            with self.downloads.take():
                 started = time.monotonic()
                 final = self.guard.resolve(url, timeout=30)
                 media_id, path = self.cache.new_path()
                 duration = extract_pcm(final, path, self.config.max_media_seconds, self.config.media_timeout_seconds, origin_of(url))
-                media = CachedMedia(media_id, path, duration)
-                audio = media.samples(0, int(duration * 16000) + 1)
-                regions = [Region(start, end) for start, end in self.detector.regions(audio, self.config.region_max_seconds)]
-                self._identify(media, regions, expected)
-                media.regions = regions
-                self.cache.add(media)
-                speech = sum(region.seconds for region in regions)
-                self.counters.add(prepared=1, audio_seconds=duration, compute_seconds=time.monotonic() - started)
+            try:
+                with self.preparing.wait(self.config.media_timeout_seconds):
+                    media = CachedMedia(media_id, path, duration)
+                    audio = media.samples(0, int(duration * 16000) + 1)
+                    regions = [Region(start, end) for start, end in self.detector.regions(audio, self.config.region_max_seconds)]
+                    self._identify(media, regions, expected)
+                    media.regions = regions
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
+            self.cache.add(media)
+            speech = sum(region.seconds for region in regions)
+            self.counters.add(prepared=1, audio_seconds=duration, compute_seconds=time.monotonic() - started)
         except EngineError as error:
             self.counters.add(refused_full=1 if error.code == "engine_full" else 0, failed=0 if error.code == "engine_full" else 1)
             raise

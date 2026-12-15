@@ -6,6 +6,21 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- Engine: preparing a medium no longer takes a slot. Media are downloaded into audio in
+  `ENGINE_DOWNLOADS` lanes (2, about 128 MB each) and analysed for their speech and languages in
+  `ENGINE_PREPARE_SLOTS` lanes (1, the memory of a slot); a medium already downloaded waits for its
+  analysis instead of being refused. The slots only transcribe, and the memory of the lanes is
+  taken from the budget before the slots are counted: with 8 GiB, 4 slots, 1 analysis lane and 2
+  downloads. `/engine/v1/capacity` and `/metrics` tell the lanes.
+- Worker: plans run as many at once as the engine downloads (at most `WORKER_PLAN_CONCURRENCY`),
+  through their own gate, so a plan never waits behind windows. An order without its medium starts
+  down the pipeline only while fewer requests are in it than `WORKER_PIPELINE_REQUESTS` (three per
+  slot by default), counting those holding their medium before their plan: before, only those
+  waiting for it counted, and media given while the engine was busy piled up until their grants
+  expired.
+
 ### Fixed
 
 - A request whose medium arrived while the job that asked for it was still running stayed queued

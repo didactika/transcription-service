@@ -13,6 +13,7 @@ import { RequestsService } from "../../src/modules/requests/requests.service";
 import { MediaRequests } from "../../src/modules/transcription/media-requests";
 import { ServiceWorker } from "../../src/modules/worker/service.worker";
 import { AssemblyRunner } from "../../src/modules/transcription/assembly.runner";
+import { EngineClient } from "../../src/modules/engine/engine.client";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
 import { createTestApplication, outboxEvents, resetDatabase, writeKeys } from "../support/test-application";
@@ -247,7 +248,7 @@ describe("transcriptions", () => {
         expect((await prisma.request.findUniqueOrThrow({ where: { uuid } })).history).toMatchObject([{ status: "queued" }, { status: "awaiting_media" }, { status: "queued" }, { status: "planning" }, { status: "transcribing" }, { status: "assembling" }, { status: "completed" }]);
     });
 
-    it("claims the plan of a request without its medium only while fewer requests wait for theirs than the engine has slots", async () => {
+    it("claims the plan of a request without its medium only while fewer requests are in the pipeline than three per slot", async () => {
         const prisma = app.get(PrismaService);
         const requests = app.get(RequestsService);
         const deferred = async (): Promise<string> => {
@@ -266,12 +267,19 @@ describe("transcriptions", () => {
             return claimed.map((one) => (one.details as { requestUuid: string }).requestUuid).sort();
         };
 
-        const waiting = await deferred();
-        const alsoWaiting = await deferred();
+        await app.get(EngineClient).capacity();
 
-        for (const uuid of [waiting, alsoWaiting]) {
-            await prisma.request.update({ where: { uuid }, data: { status: "AWAITING_MEDIA" } });
+        expect([app.get(EngineClient).slots, app.get(EngineClient).prepareWidth]).toEqual([2, 3]);
+
+        const stages = ["AWAITING_MEDIA", "AWAITING_MEDIA", "QUEUED", "PLANNING", "TRANSCRIBING"] as const;
+        const inPipeline: string[] = [];
+
+        for (const status of stages) {
+            const uuid = await deferred();
+
+            await prisma.request.update({ where: { uuid }, data: { status, ...(status === "AWAITING_MEDIA" ? {} : { mediaUrl: `${MEDIA}/a.mp4` }) } });
             await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: uuid } } });
+            inPipeline.push(uuid);
         }
 
         const blocked = await deferred();
@@ -279,7 +287,7 @@ describe("transcriptions", () => {
 
         expect(await claimable()).toEqual([located.json.uuid]);
 
-        for (const uuid of [waiting, alsoWaiting]) await prisma.request.update({ where: { uuid }, data: { status: "QUEUED", mediaUrl: `${MEDIA}/a.mp4` } });
+        await prisma.request.update({ where: { uuid: inPipeline[0] }, data: { status: "COMPLETED" } });
 
         expect(await claimable()).toEqual([blocked, located.json.uuid].sort());
     });

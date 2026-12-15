@@ -22,6 +22,10 @@ export interface EngineCapacity {
     readonly batch_size: number;
     readonly memory_budget_bytes: number;
     readonly media_prepared: number;
+    /** Media analysed at once, apart from the slots; absent on an engine that prepares inside its slots. */
+    readonly prepare_slots?: number;
+    /** Media downloaded at once, apart from the slots; absent on an engine that prepares inside its slots. */
+    readonly downloads?: number;
     /** The main model, which transcribes every language not sent to another one. */
     readonly model?: string;
     /** The model that tells the language of each stretch of speech. */

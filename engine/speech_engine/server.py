@@ -112,6 +112,10 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 "cores": plan.cores,
                 "slots": plan.slots,
                 "slots_free": engine.slots.free,
+                "prepare_slots": plan.prepare_slots,
+                "prepare_slots_free": engine.preparing.free,
+                "downloads": plan.downloads,
+                "downloads_free": engine.downloads.free,
                 "threads_per_slot": plan.threads_per_slot,
                 "batch_size": plan.batch_size,
                 "memory_budget_bytes": plan.memory_budget_bytes,
@@ -134,6 +138,8 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 f"speech_engine_compute_seconds_total {counters.compute_seconds:.1f}",
                 f"speech_engine_slots {engine.plan.slots}",
                 f"speech_engine_slots_free {engine.slots.free}",
+                f"speech_engine_prepare_slots_free {engine.preparing.free}",
+                f"speech_engine_downloads_free {engine.downloads.free}",
                 f"speech_engine_media_cached {engine.cache.count()}",
             ]
             return "\n".join(lines) + "\n"

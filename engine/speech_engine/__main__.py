@@ -23,8 +23,9 @@ def main() -> None:
     """Runs the engine until it is stopped."""
     config = EngineConfig.from_environment()
     selection = select(config.catalogue_file, config.model, config.language_model, parse_routes(config.language_routes), use_fake=config.model == "fake")
-    plan = capacity.plan(config.memory_share, config.slots, config.threads_per_slot, config.batch_size, selection.memory_bytes, selection.slot_memory_bytes)
-    catalogue = Catalogue.build(selection, config.model_dir, plan.threads_per_slot, plan.slots, plan.batch_size)
+    plan = capacity.plan(config.memory_share, config.slots, config.threads_per_slot, config.batch_size, selection.memory_bytes, selection.slot_memory_bytes,
+                         config.prepare_slots, config.downloads)
+    catalogue = Catalogue.build(selection, config.model_dir, plan.threads_per_slot, plan.slots + plan.prepare_slots, plan.batch_size)
     detector = EnergyDetector() if os.environ.get("ENGINE_DETECTOR") == "energy" else SileroDetector()
     engine = SpeechEngine(config, plan, catalogue, detector)
     ready = threading.Event()

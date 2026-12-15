@@ -225,6 +225,8 @@ GET /v1/operations/engine
 | `cores` | Whole number | Cores the engine counts |
 | `slots` | Whole number | Pieces of work the engine runs at once |
 | `slots_free` | Whole number | Slots free now |
+| `prepare_slots`, `prepare_slots_free` | Whole number | Media analysed at once, apart from the slots, and how many of those lanes are free |
+| `downloads`, `downloads_free` | Whole number | Media downloaded at once, apart from the slots, and how many of those lanes are free |
 | `threads_per_slot` | Whole number | Threads of each piece of work |
 | `batch_size` | Whole number | Regions given to a model together |
 | `memory_budget_bytes` | Whole number | Memory the engine plans for |

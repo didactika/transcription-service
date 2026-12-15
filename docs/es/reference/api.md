@@ -225,6 +225,8 @@ GET /v1/operations/engine
 | `cores` | Número entero | Núcleos que cuenta el motor |
 | `slots` | Número entero | Tareas que el motor ejecuta a la vez |
 | `slots_free` | Número entero | Ranuras libres en este momento |
+| `prepare_slots`, `prepare_slots_free` | Número entero | Medios que se analizan a la vez, aparte de las ranuras, y cuántos de esos carriles están libres |
+| `downloads`, `downloads_free` | Número entero | Medios que se descargan a la vez, aparte de las ranuras, y cuántos de esos carriles están libres |
 | `threads_per_slot` | Número entero | Hilos de cada tarea |
 | `batch_size` | Número entero | Regiones que se entregan juntas a un modelo |
 | `memory_budget_bytes` | Número entero | Memoria con la que planifica el motor |

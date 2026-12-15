@@ -130,7 +130,8 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `SEGMENT_MAX_CHARS`, `SEGMENT_MAX_SECONDS` | `84`, `6` | Default shape of a segment |
 | `RESULT_RETENTION_HOURS` | `168` | How long a result is kept |
 | `WORKER_CONCURRENCY` | `0` | Windows at once per worker at most; `0` follows the slots of the engine, read from it |
-| `WORKER_PLAN_CONCURRENCY` | `2` | Plans at once per worker |
+| `WORKER_PLAN_CONCURRENCY` | `2` | Plans at once per worker, never more than the downloads of the engine |
+| `WORKER_PIPELINE_REQUESTS` | `0` | Requests in the pipeline before another order is asked for its medium; `0`: three per slot |
 | `MEDIA_REQUEST_TIMEOUT_MS`, `MEDIA_REQUEST_ATTEMPTS` | `600000`, `3` | How long a medium asked for with `media_requested` is waited for, and how many times it is asked |
 | `WORKER_MAX_ATTEMPTS` | `10` | Attempts of a job before it fails its request |
 | `RETENTION_*` | | How long each kind of record is kept; `RETENTION_REQUEST_DAYS` for finished requests |
@@ -228,6 +229,7 @@ while it works: the weights are fetched at start-up at an exact revision.
 | `MEDIA_ALLOWED_HOSTS`, `ALLOW_PRIVATE_NETWORKS` | any public host, `false` | The same checks, again, when the audio is read |
 | `MEDIA_MAX_BYTES`, `MAX_MEDIA_SECONDS`, `MEDIA_TIMEOUT_SECONDS` | 20 GiB, 12 h, 1 h | Limits of one medium |
 | `ENGINE_MEMORY_SHARE` | `0.8` | Part of the memory of the container used as budget |
+| `ENGINE_PREPARE_SLOTS`, `ENGINE_DOWNLOADS` | `1`, `2` | Media analysed and downloaded at once, apart from the slots that transcribe |
 | `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE` | measured | Set by hand what the engine otherwise plans from its cores, its memory and the models it loads |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Seconds of each stretch of speech heard to tell its language |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | A shorter stretch takes the language around it |

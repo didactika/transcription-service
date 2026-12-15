@@ -89,7 +89,7 @@ export class ServiceWorker extends RoutedWorker {
         this.maxIntervalMs = config.getOrThrow<number>("WORKER_POLL_MAX_MS");
         this.routes = {
             [ProcessType.ORDER_INTAKE]: { runner: intake, concurrency: 2 },
-            [ProcessType.TRANSCRIPTION_PLAN]: { runner: plan, get concurrency() { return Math.min(plans, engine.slots); } },
+            [ProcessType.TRANSCRIPTION_PLAN]: { runner: plan, get concurrency() { return Math.min(plans, engine.prepareWidth); } },
             [ProcessType.TRANSCRIPTION_WINDOW]: { runner: window, get concurrency() { return cap > 0 ? Math.min(cap, engine.slots) : engine.slots; } },
             [ProcessType.TRANSCRIPTION_ASSEMBLY]: { runner: assembly, concurrency: 2 },
             [ProcessType.MEDIA_RELEASE]: { runner: release, concurrency: 2 },
@@ -151,9 +151,15 @@ export class ServiceWorker extends RoutedWorker {
     }
 
     /**
-     * A plan of a request that has no medium yet is claimed only while fewer
-     * requests wait for their medium than the engine has slots: the rest stay
-     * in their place in the queue without being looked at.
+     * A plan of a request that has no medium yet starts a new request down the
+     * pipeline, so it is claimed only while fewer requests are in it than
+     * `WORKER_PIPELINE_REQUESTS` (three per slot of the engine by default):
+     * waiting for their medium, holding it before their plan, being prepared or
+     * being transcribed. That keeps the engine fed, as the next media are asked
+     * for and prepared while the slots transcribe, without asking for more
+     * addresses than can be read before their grants run out, nor preparing
+     * more audio than the cache needs. The rest stay in their place in the
+     * queue without being looked at.
      *
      * @param type - The type of job.
      * @returns The condition on a candidate job.
@@ -164,8 +170,19 @@ export class ServiceWorker extends RoutedWorker {
         // Raw SQL for correctness: the claim is one SQL statement, and the turn to ask for a medium depends on other rows.
         return Prisma.sql`(
             EXISTS (SELECT 1 FROM "transcription"."request" r WHERE r."uuid" = (candidate."details"->>'requestUuid')::uuid AND (r."media_url" IS NOT NULL OR r."status" <> 'QUEUED'))
-            OR (SELECT count(*) FROM "transcription"."request" WHERE "status" = 'AWAITING_MEDIA') < ${Math.max(1, this.engine.slots)}
+            OR (SELECT count(*) FROM "transcription"."request" WHERE "status" IN ('AWAITING_MEDIA', 'PLANNING', 'TRANSCRIBING') OR ("status" = 'QUEUED' AND "media_url" IS NOT NULL)) < ${this.pipelineRequests()}
         )`;
+    }
+
+    /**
+     * How many requests may be in the pipeline at once.
+     *
+     * @returns `WORKER_PIPELINE_REQUESTS`, or three per slot of the engine when it is 0.
+     */
+    private pipelineRequests(): number {
+        const fixed = this.config.getOrThrow<number>("WORKER_PIPELINE_REQUESTS");
+
+        return fixed > 0 ? fixed : 3 * Math.max(1, this.engine.slots);
     }
 
     /**

@@ -364,6 +364,10 @@ paths:
                     cores: 16
                     slots: 4
                     slots_free: 3
+                    prepare_slots: 1
+                    prepare_slots_free: 1
+                    downloads: 2
+                    downloads_free: 1
                     threads_per_slot: 4
                     batch_size: 8
                     memory_budget_bytes: 25769803776
@@ -1000,8 +1004,12 @@ components:
       properties:
         device: { type: string }
         cores: { type: integer }
-        slots: { type: integer, description: Pieces of work the engine runs at once. }
+        slots: { type: integer, description: Windows the engine transcribes at once. }
         slots_free: { type: integer }
+        prepare_slots: { type: integer, description: Media analysed at once, apart from the slots. }
+        prepare_slots_free: { type: integer }
+        downloads: { type: integer, description: Media downloaded at once, apart from the slots. }
+        downloads_free: { type: integer }
         threads_per_slot: { type: integer }
         batch_size: { type: integer }
         memory_budget_bytes: { type: integer }
