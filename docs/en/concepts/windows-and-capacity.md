@@ -23,7 +23,9 @@ The progress of a request is counted in windows: `windows.done` of `windows.tota
 
 ## Slots
 
-The engine does not take every call it receives. It has a fixed number of *slots*; a slot is the right to run one piece of work, either preparing a medium or transcribing a window. A call that finds a free slot takes it and gives it back when it ends.
+The engine does not take every call it receives. It has a fixed number of *slots*; a slot is the right to transcribe one window. A call that finds a free slot takes it and gives it back when it ends.
+
+Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (2) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory of a slot. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe.
 
 The number of slots is the main limit of the service, because each piece of work needs processor cores and memory:
 
@@ -47,7 +49,7 @@ When it starts, the engine measures the processor cores and the memory its conta
 | Memory budget | Memory of the container × `ENGINE_MEMORY_SHARE` (0.8 by default) |
 | Threads per slot | 4, or the number of cores when there are fewer than 4 |
 | Slots by cores | Cores divided by the threads per slot |
-| Slots by memory | (Budget − memory of the weights of every model picked) divided by the memory one transcription needs |
+| Slots by memory | (Budget − memory of the weights of every model picked − one transcription per preparing lane − 128 MB per download) divided by the memory one transcription needs |
 | Slots | The smaller of the two, and at least 1 |
 | Batch size | Twice the threads per slot, at most 16; 8 with 4 threads |
 
@@ -59,8 +61,8 @@ An example with the default model (`cohere-transcribe-2.0-nano`: 2048 MB of weig
 budget           = 30 GiB × 0.8                 = 24 GiB (24576 MB)
 threads per slot = 4
 slots by cores   = 16 / 4                       = 4
-slots by memory  = (24576 − 2048) / 768         = 29
-slots            = the smaller of 4 and 29      = 4
+slots by memory  = (24576 − 2048 − 768 − 256) / 768 = 27
+slots            = the smaller of 4 and 27      = 4
 batch size       = 4 × 2                        = 8
 ```
 
@@ -72,6 +74,10 @@ batch size       = 4 × 2                        = 8
   "cores": 16,
   "slots": 4,
   "slots_free": 3,
+  "prepare_slots": 1,
+  "prepare_slots_free": 1,
+  "downloads": 2,
+  "downloads_free": 1,
   "threads_per_slot": 4,
   "batch_size": 8,
   "memory_budget_bytes": 25769803776,
@@ -111,7 +117,9 @@ Because the engine refuses instead of queuing, its memory use has a ceiling. Thi
 
 ## Workers and slots
 
-The worker reads the slots of the engine from `/engine/v1/capacity` when it starts and every `ENGINE_CAPACITY_REFRESH_MS` (one minute), and sends the engine at most that many calls at once. It takes as many windows at once as the engine has slots, or `WORKER_CONCURRENCY` when that is set and smaller, and up to `WORKER_PLAN_CONCURRENCY` plans, never more than the slots either. A plan and a window that find every slot taken wait inside the worker for one to free up, without calling the engine.
+The worker reads the slots of the engine from `/engine/v1/capacity` when it starts and every `ENGINE_CAPACITY_REFRESH_MS` (one minute), and sends the engine at most that many calls at once. It takes as many windows at once as the engine has slots, or `WORKER_CONCURRENCY` when that is set and smaller, and up to `WORKER_PLAN_CONCURRENCY` plans, never more than the downloads of the engine. A plan or a window that finds its lane taken waits inside the worker for it to free up, without calling the engine.
+
+The worker also keeps the engine fed without running ahead of it. A request ordered without its medium starts down the pipeline only while fewer requests are in it than `WORKER_PIPELINE_REQUESTS` (three per slot by default): waiting for their medium, holding it before their plan, being prepared or being transcribed. So the next media are asked for and prepared while the slots transcribe, and no more addresses are asked for than can be read before their grants run out.
 
 So nothing has to be matched by hand: give the engine more cores and memory, and the worker follows on its next reading. The engine works out its slots from the cores and the memory of its container (see [Deployment and sizing](../guides/deployment-and-sizing.md)).
 

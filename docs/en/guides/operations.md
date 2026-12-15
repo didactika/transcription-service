@@ -144,6 +144,7 @@ The engine serves counters since its start at `GET /metrics`, on its internal po
 | `speech_engine_speech_seconds_total` | Seconds of speech transcribed |
 | `speech_engine_compute_seconds_total` | Seconds spent working |
 | `speech_engine_slots`, `speech_engine_slots_free` | Slots and free slots |
+| `speech_engine_prepare_slots_free`, `speech_engine_downloads_free` | Free lanes to analyse and to download media, apart from the slots |
 | `speech_engine_media_cached` | Media whose audio is in the cache |
 
 ## The engine

@@ -23,7 +23,9 @@ El avance de una solicitud se cuenta en ventanas: `windows.done` de `windows.tot
 
 ## Ranuras
 
-El motor no acepta todas las llamadas que recibe. Tiene un número fijo de *ranuras*; una ranura es el derecho a ejecutar una tarea, ya sea preparar un medio o transcribir una ventana. Una llamada que encuentra una ranura libre la ocupa y la devuelve al terminar.
+El motor no acepta todas las llamadas que recibe. Tiene un número fijo de *ranuras*; una ranura es el derecho a transcribir una ventana. Una llamada que encuentra una ranura libre la ocupa y la devuelve al terminar.
+
+Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (2) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria de una ranura. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben.
 
 El número de ranuras es el principal límite del servicio, porque cada tarea necesita núcleos de procesador y memoria:
 
@@ -47,7 +49,7 @@ Al arrancar, el motor mide los núcleos de procesador y la memoria que su conten
 | Presupuesto de memoria | Memoria del contenedor × `ENGINE_MEMORY_SHARE` (0.8 por defecto) |
 | Hilos por ranura | 4, o el número de núcleos cuando hay menos de 4 |
 | Ranuras por núcleos | Núcleos divididos entre los hilos por ranura |
-| Ranuras por memoria | (Presupuesto − memoria de los pesos de todos los modelos elegidos) dividido entre la memoria que necesita una transcripción |
+| Ranuras por memoria | (Presupuesto − memoria de los pesos de todos los modelos elegidos − una transcripción por carril de análisis − 128 MB por descarga) dividido entre la memoria que necesita una transcripción |
 | Ranuras | El menor de los dos valores, y como mínimo 1 |
 | Tamaño de lote | El doble de los hilos por ranura, como máximo 16; 8 con 4 hilos |
 
@@ -59,8 +61,8 @@ Un ejemplo con el modelo predeterminado (`cohere-transcribe-2.0-nano`: 2048 MB d
 budget           = 30 GiB × 0.8                 = 24 GiB (24576 MB)
 threads per slot = 4
 slots by cores   = 16 / 4                       = 4
-slots by memory  = (24576 − 2048) / 768         = 29
-slots            = the smaller of 4 and 29      = 4
+slots by memory  = (24576 − 2048 − 768 − 256) / 768 = 27
+slots            = the smaller of 4 and 27      = 4
 batch size       = 4 × 2                        = 8
 ```
 
@@ -72,6 +74,10 @@ batch size       = 4 × 2                        = 8
   "cores": 16,
   "slots": 4,
   "slots_free": 3,
+  "prepare_slots": 1,
+  "prepare_slots_free": 1,
+  "downloads": 2,
+  "downloads_free": 1,
   "threads_per_slot": 4,
   "batch_size": 8,
   "memory_budget_bytes": 25769803776,
@@ -111,7 +117,9 @@ Como el motor rechaza en lugar de poner en cola, su uso de memoria tiene un tech
 
 ## Workers y ranuras
 
-El worker lee las ranuras del motor en `/engine/v1/capacity` al arrancar y cada `ENGINE_CAPACITY_REFRESH_MS` (un minuto), y nunca envía al motor más llamadas a la vez que ranuras tiene. Toma tantas ventanas a la vez como ranuras tiene el motor, o `WORKER_CONCURRENCY` si está definida y es menor, y hasta `WORKER_PLAN_CONCURRENCY` planes, tampoco más que las ranuras. Un plan o una ventana que encuentra todas las ranuras ocupadas espera dentro del worker a que se libere una, sin llamar al motor.
+El worker lee las ranuras del motor en `/engine/v1/capacity` al arrancar y cada `ENGINE_CAPACITY_REFRESH_MS` (un minuto), y nunca envía al motor más llamadas a la vez que ranuras tiene. Toma tantas ventanas a la vez como ranuras tiene el motor, o `WORKER_CONCURRENCY` si está definida y es menor, y hasta `WORKER_PLAN_CONCURRENCY` planes, nunca más que las descargas del motor. Un plan o una ventana que encuentra su carril ocupado espera dentro del worker a que se libere, sin llamar al motor.
+
+El worker además mantiene el motor alimentado sin adelantarse demasiado. Una solicitud ordenada sin su medio entra en la tubería solo mientras haya menos solicitudes en ella que `WORKER_PIPELINE_REQUESTS` (tres por ranura por defecto): esperando su medio, con él antes de su plan, en preparación o en transcripción. Así los siguientes medios se piden y se preparan mientras las ranuras transcriben, y no se piden más direcciones de las que se pueden leer antes de que caduquen sus permisos.
 
 Así que no hay que ajustar nada a mano: dé al motor más núcleos y memoria y el worker lo sigue en su siguiente lectura. El motor calcula sus ranuras a partir de los núcleos y la memoria de su contenedor (véase [Despliegue y dimensionado](../guides/deployment-and-sizing.md)).
 

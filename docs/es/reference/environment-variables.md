@@ -97,7 +97,8 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 | Variable | Valor predeterminado | La leen | Valores | Qué hace |
 |---|---|---|---|---|
 | `WORKER_CONCURRENCY` | `0` | `worker` | De 0 a 256 | Ventanas que un worker ejecuta a la vez como mucho. `0`: tantas como ranuras tiene el motor. Un valor mayor se reduce a las ranuras |
-| `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | De 1 a 64 | Planes que un worker ejecuta a la vez. Cada plan lee el audio de un medio |
+| `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | De 1 a 64 | Planes que un worker ejecuta a la vez, nunca más que las descargas del motor. Cada plan lee el audio de un medio |
+| `WORKER_PIPELINE_REQUESTS` | `0` | `worker` | De 0 a 1000 | Solicitudes en la tubería como máximo (esperando su medio, con él antes de su plan, en preparación o en transcripción) antes de pedir el medio de otra orden. `0`: tres por ranura del motor |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | De 1 a 50 | Intentos de un trabajo antes de que haga fallar su solicitud |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Número entero, como mínimo 50 | Espera mínima entre dos consultas a la cola |
 | `MEDIA_REQUEST_TIMEOUT_MS` | `600000` | `worker` | Número entero, como mínimo 10000 | Cuánto espera una solicitud ordenada sin la dirección de su medio a `provide_media` antes de volver a publicar `media_requested` |
@@ -182,7 +183,9 @@ Todas las variables de esta parte las lee solo el motor.
 | Variable | Valor predeterminado | Valores | Qué hace |
 |---|---|---|---|
 | `ENGINE_MEMORY_SHARE` | `0.8` | Número decimal, como mínimo 0.1 | Parte de la memoria del contenedor con la que planifica el motor. Redúzcala si el contenedor se queda sin memoria |
-| `ENGINE_SLOTS` | `0` | Número entero; `0` significa planificado | Tareas que el motor ejecuta a la vez. Defínala solo después de medir |
+| `ENGINE_SLOTS` | `0` | Número entero; `0` significa planificado | Ventanas que el motor transcribe a la vez. Defínala solo después de medir |
+| `ENGINE_PREPARE_SLOTS` | `1` | Número entero, al menos 1 | Medios que se analizan a la vez para encontrar su voz y sus idiomas, aparte de las ranuras; cada uno ocupa la memoria de una ranura |
+| `ENGINE_DOWNLOADS` | `2` | Número entero, al menos 1 | Medios que se leen a audio a la vez, aparte de las ranuras; cada uno ocupa unos 128 MB |
 | `ENGINE_THREADS_PER_SLOT` | `0` | Número entero; `0` significa planificado | Hilos de cada tarea. Se planifica en 4, o en el número de núcleos cuando hay menos |
 | `ENGINE_BATCH_SIZE` | `0` | Número entero; `0` significa planificado | Regiones que se entregan juntas a un modelo. Se planifica en el doble de los hilos por ranura, como máximo 16 |
 

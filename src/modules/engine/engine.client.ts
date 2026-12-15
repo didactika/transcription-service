@@ -66,6 +66,11 @@ export class EngineClient {
 
     private readonly gate = new EngineGate(1);
 
+    /** Preparations at once, apart from the slots, when the engine prepares apart. */
+    private readonly prepareGate = new EngineGate(1);
+
+    private preparesApart = false;
+
     private capacityReadAt = 0;
 
     private capacityReading: Promise<void> | null = null;
@@ -106,7 +111,11 @@ export class EngineClient {
      * @returns The medium as the engine prepared it.
      */
     public async prepare(url: string, languages: readonly string[], requestUuid: string): Promise<PreparedMedium> {
-        return await this.inSlot(async () => await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages }, EngineCallKeys.prepare(requestUuid)));
+        const work = async (): Promise<PreparedMedium> => await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages }, EngineCallKeys.prepare(requestUuid));
+
+        await this.refreshCapacity();
+
+        return this.preparesApart ? await this.prepareGate.run(work) : await this.gate.run(work);
     }
 
     /**
@@ -145,6 +154,13 @@ export class EngineClient {
             this.gate.resize(capacity.slots);
         }
 
+        this.preparesApart = (capacity.downloads ?? 0) > 0;
+
+        if (capacity.downloads && capacity.downloads !== this.prepareGate.limit) {
+            this.logger.log(`The engine prepares media apart from its slots: ${capacity.downloads} downloads, ${capacity.prepare_slots ?? 1} analysed at once`);
+            this.prepareGate.resize(capacity.downloads);
+        }
+
         return capacity;
     }
 
@@ -159,6 +175,18 @@ export class EngineClient {
         void this.refreshCapacity();
 
         return this.gate.limit;
+    }
+
+    /**
+     * How many media the engine prepares at once: its downloads when it prepares
+     * apart from its slots, otherwise its slots.
+     *
+     * @returns The preparations at once.
+     */
+    public get prepareWidth(): number {
+        void this.refreshCapacity();
+
+        return this.preparesApart ? this.prepareGate.limit : this.gate.limit;
     }
 
     private async inSlot<T>(work: () => Promise<T>): Promise<T> {

@@ -97,7 +97,8 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 | Variable | Default | Read by | Values | What it does |
 |---|---|---|---|---|
 | `WORKER_CONCURRENCY` | `0` | `worker` | 0 to 256 | Windows one worker runs at once at most. `0`: as many as the engine has slots. A bigger value is lowered to the slots |
-| `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | 1 to 64 | Plans one worker runs at once. Each plan reads the audio of one medium |
+| `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | 1 to 64 | Plans one worker runs at once, never more than the downloads of the engine. Each plan reads the audio of one medium |
+| `WORKER_PIPELINE_REQUESTS` | `0` | `worker` | 0 to 1000 | Requests in the pipeline at most (waiting for their medium, holding it before their plan, being prepared or transcribed) before another order is asked for its medium. `0`: three per slot of the engine |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | 1 to 50 | Attempts of a job before it fails its request |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Whole number, at least 50 | Shortest wait between two looks at the queue |
 | `MEDIA_REQUEST_TIMEOUT_MS` | `600000` | `worker` | Whole number, at least 10000 | How long a request ordered without the address of its medium waits for `provide_media` before `media_requested` is published again |
@@ -182,7 +183,9 @@ All the variables of this part are read by the engine only.
 | Variable | Default | Values | What it does |
 |---|---|---|---|
 | `ENGINE_MEMORY_SHARE` | `0.8` | Decimal number, at least 0.1 | Part of the memory of the container the engine plans for. Lower it if the container runs out of memory |
-| `ENGINE_SLOTS` | `0` | Whole number; `0` means planned | Pieces of work the engine runs at once. Set it only after measuring |
+| `ENGINE_SLOTS` | `0` | Whole number; `0` means planned | Windows the engine transcribes at once. Set it only after measuring |
+| `ENGINE_PREPARE_SLOTS` | `1` | Whole number, at least 1 | Media analysed at once for their speech and languages, apart from the slots; each takes the memory of a slot |
+| `ENGINE_DOWNLOADS` | `2` | Whole number, at least 1 | Media read into audio at once, apart from the slots; each takes about 128 MB |
 | `ENGINE_THREADS_PER_SLOT` | `0` | Whole number; `0` means planned | Threads of each piece of work. Planned as 4, or the number of cores when there are fewer |
 | `ENGINE_BATCH_SIZE` | `0` | Whole number; `0` means planned | Regions given to a model together. Planned as twice the threads per slot, at most 16 |
 

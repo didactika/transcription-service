@@ -113,10 +113,36 @@ def test_a_released_medium_is_gone(engine_url, media_server):
 def test_a_full_engine_refuses_at_once_with_429(engine_url, media_server):
     base, engine = engine_url
     media_server.files["/busy.wav"] = wav(tone(2, 0.5))
-    with engine.slots.take():
+    with engine.downloads.take(), engine.downloads.take():
         status, body = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/busy.wav"})
     assert status == 429 and body["code"] == "engine_full" and body["retryable"] is True
     assert "speech_engine_refused_full_total 1" in call("GET", f"{base}/metrics")[1]
+
+
+def test_preparing_a_medium_takes_no_transcription_slot(engine_url, media_server):
+    base, engine = engine_url
+    media_server.files["/apart.wav"] = wav(tone(2, 0.5))
+    with engine.slots.take():
+        status, body = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/apart.wav"})
+    assert status == 200 and body["media_id"]
+
+
+def test_a_downloaded_medium_waits_for_its_analysis_instead_of_being_refused(engine_url, media_server):
+    base, engine = engine_url
+    media_server.files["/turn.wav"] = wav(tone(2, 0.5))
+    held = threading.Event()
+
+    def hold() -> None:
+        with engine.preparing.take():
+            held.set()
+            threading.Event().wait(1.0)
+
+    threading.Thread(target=hold, daemon=True).start()
+    held.wait(5)
+    status, body = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/turn.wav"})
+    assert status == 200 and body["media_id"]
+    capacity = call("GET", f"{base}/engine/v1/capacity")[1]
+    assert (capacity["prepare_slots"], capacity["downloads"]) == (1, 2)
 
 
 def test_bad_requests_are_refused_with_400(engine_url):

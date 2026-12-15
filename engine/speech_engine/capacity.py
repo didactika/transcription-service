@@ -15,6 +15,7 @@ CGROUP = Path("/sys/fs/cgroup")
 MEMINFO = Path("/proc/meminfo")
 MODEL_MEMORY_BYTES = 2 * 1024**3
 SLOT_MEMORY_BYTES = 768 * 1024**2
+DOWNLOAD_MEMORY_BYTES = 128 * 1024**2
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,8 @@ class Plan:
     threads_per_slot: int
     batch_size: int
     memory_budget_bytes: Optional[int]
+    prepare_slots: int = 1
+    downloads: int = 2
 
     def describe(self) -> str:
         """One line for the log.
@@ -34,7 +37,8 @@ class Plan:
         :returns: The description.
         """
         memory = f"{self.memory_bytes / 1024**3:.1f} GiB" if self.memory_bytes else "unknown memory"
-        return f"{self.cores} cores, {memory}: {self.slots} slots x {self.threads_per_slot} threads, batches of {self.batch_size}"
+        return (f"{self.cores} cores, {memory}: {self.slots} slots x {self.threads_per_slot} threads, batches of {self.batch_size}; "
+                f"{self.prepare_slots} preparing, {self.downloads} downloads")
 
 
 def _read(path: Path) -> Optional[str]:
@@ -76,11 +80,15 @@ def memory_limit(cgroup: Path = CGROUP, meminfo: Path = MEMINFO) -> Optional[int
 
 
 def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, threads: int = 0, batch: int = 0,
-             model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES) -> Plan:
+             model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES, prepare_slots: int = 1,
+             downloads: int = 2) -> Plan:
     """The plan for a machine. Fixed values win; the rest is worked out.
 
     About four threads per slot keep a CPU model busy without the slots fighting for
-    caches; the memory left after one copy of the model bounds how many slots fit.
+    caches; the memory left after one copy of the model bounds how many slots fit. The
+    slots only transcribe: preparing a medium runs apart, so a download never holds a slot.
+    Each preparing lane takes the memory of a slot (the whole audio and the models that find
+    the speech and its language), each download a little for ffmpeg, and the slots get the rest.
 
     :param cores: Cores available.
     :param memory: Memory available, in bytes, if known.
@@ -90,18 +98,22 @@ def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, th
     :param batch: Fixed batch size, or 0.
     :param model_bytes: Memory the weights of the models take, loaded once.
     :param slot_bytes: Memory one transcription takes while it runs.
+    :param prepare_slots: Media analysed at once, apart from the slots.
+    :param downloads: Media downloaded at once, apart from the slots.
     :returns: The plan.
     """
     budget = int(memory * share) if memory else None
     threads = threads or max(1, min(4, cores))
     by_cores = max(1, cores // threads)
-    by_memory = max(1, (budget - model_bytes) // max(1, slot_bytes)) if budget else by_cores
+    apart = prepare_slots * slot_bytes + downloads * DOWNLOAD_MEMORY_BYTES
+    by_memory = max(1, (budget - model_bytes - apart) // max(1, slot_bytes)) if budget else by_cores
     slots = slots or max(1, min(by_cores, by_memory))
     batch = batch or max(1, min(16, threads * 2))
-    return Plan(cores, memory, slots, threads, batch, budget)
+    return Plan(cores, memory, slots, threads, batch, budget, prepare_slots, downloads)
 
 
-def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES) -> Plan:
+def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES,
+         prepare_slots: int = 1, downloads: int = 2) -> Plan:
     """The plan for this machine.
 
     :param share: Part of the memory the engine may plan for.
@@ -110,6 +122,8 @@ def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_b
     :param batch: Fixed batch size, or 0.
     :param model_bytes: Memory the weights of the models take, loaded once.
     :param slot_bytes: Memory one transcription takes while it runs.
+    :param prepare_slots: Media analysed at once, apart from the slots.
+    :param downloads: Media downloaded at once, apart from the slots.
     :returns: The plan.
     """
-    return work_out(available_cores(), memory_limit(), share, slots, threads, batch, model_bytes, slot_bytes)
+    return work_out(available_cores(), memory_limit(), share, slots, threads, batch, model_bytes, slot_bytes, prepare_slots, downloads)

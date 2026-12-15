@@ -144,6 +144,7 @@ El motor sirve en `GET /metrics` contadores acumulados desde su arranque, en su 
 | `speech_engine_speech_seconds_total` | Segundos de habla transcritos |
 | `speech_engine_compute_seconds_total` | Segundos dedicados a trabajar |
 | `speech_engine_slots`, `speech_engine_slots_free` | Ranuras y ranuras libres |
+| `speech_engine_prepare_slots_free`, `speech_engine_downloads_free` | Carriles libres para analizar y para descargar medios, aparte de las ranuras |
 | `speech_engine_media_cached` | Medios cuyo audio está en la caché |
 
 ## El motor

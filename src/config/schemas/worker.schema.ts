@@ -12,6 +12,7 @@ export const WorkerEnvironmentSchema: EnvironmentSection = {
         WORKER_MAX_ATTEMPTS: EnvironmentValues.integer(10, 1, 50),
         WORKER_CONCURRENCY: EnvironmentValues.integer(0, 0, 256),
         WORKER_PLAN_CONCURRENCY: EnvironmentValues.integer(2, 1, 64),
+        WORKER_PIPELINE_REQUESTS: EnvironmentValues.integer(0, 0, 1000),
         MEDIA_REQUEST_TIMEOUT_MS: EnvironmentValues.integer(600_000, 10_000),
         MEDIA_REQUEST_ATTEMPTS: EnvironmentValues.integer(3, 1, 20),
         RETENTION_INTERVAL_MS: EnvironmentValues.integer(3_600_000, 1000),
