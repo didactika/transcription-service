@@ -94,7 +94,7 @@ describe("the AsyncAPI contract", () => {
         await drainQueue(app);
 
         const prisma = app.get(PrismaService);
-        const job = await prisma.processQueue.create({ data: { type: ProcessType.MEDIA_RELEASE, status: ProcessStatus.PROCESSING, details: { mediaId: "6f1f2b5e-6c1e-4d5e-9f00-000000000001" } } });
+        const job = await prisma.processQueue.create({ data: { type: ProcessType.MEDIA_RELEASE, status: ProcessStatus.PROCESSING, lockedBy: (app.get(ServiceWorker) as unknown as { workerId: string }).workerId, details: { mediaId: "6f1f2b5e-6c1e-4d5e-9f00-000000000001" } } });
 
         await (app.get(ServiceWorker) as unknown as { saveResult(process: unknown, update: unknown): Promise<void> }).saveResult(job, { id: job.id, status: ProcessStatus.FAILED, attempts: 6, details: job.details });
 
