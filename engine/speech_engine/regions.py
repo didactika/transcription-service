@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .media import SAMPLE_RATE
+from .media import SAMPLE_RATE, as_float
 
 
 class SileroDetector:
@@ -37,7 +37,7 @@ class EnergyDetector:
     def regions(self, audio: np.ndarray, max_seconds: float) -> list[tuple[int, int]]:
         """See :class:`.protocols.SpeechDetector`."""
         step = SAMPLE_RATE // 10
-        loud = [float(np.sqrt(np.mean(audio[start:start + step] ** 2))) > self.threshold for start in range(0, len(audio), step)]
+        loud = [float(np.sqrt(np.mean(as_float(audio[start:start + step]) ** 2))) > self.threshold for start in range(0, len(audio), step)]
         regions: list[tuple[int, int]] = []
         start = None
         for index, on in enumerate(loud + [False]):

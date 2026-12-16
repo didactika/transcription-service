@@ -59,7 +59,9 @@ class SpeechDetector(Protocol):
     def regions(self, audio: np.ndarray, max_seconds: float) -> list[tuple[int, int]]:
         """Stretches of speech, in samples, none longer than `max_seconds`.
 
-        :param audio: The samples.
+        :param audio: The samples: float32 between -1 and 1, or 16-bit PCM, which is scaled. The
+            engine gives the audio of the cache mapped from its file as 16-bit PCM, so that a
+            detector that reads it piece by piece needs no memory in proportion to the medium.
         :param max_seconds: Longest region.
         :returns: (start, end) pairs, in order.
         """

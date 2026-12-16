@@ -333,10 +333,24 @@ def extract_pcm(url: str, target: Path, max_seconds: int, timeout: int, referer:
     return target.stat().st_size / 2 / SAMPLE_RATE
 
 
+def as_float(samples: np.ndarray) -> np.ndarray:
+    """Samples as float32 between -1 and 1, in one copy.
+
+    :param samples: float32 samples, returned as they are, or 16-bit PCM (an array or a slice
+        of a memory map), scaled.
+    :returns: The samples.
+    """
+    if samples.dtype != np.int16:
+        return np.asarray(samples, dtype="float32")
+    scaled = np.asarray(samples, dtype="float32")
+    scaled *= 1 / 32768.0
+    return scaled
+
+
 def read_pcm(path: Path) -> np.ndarray:
     """Reads PCM written by :func:`extract_pcm` as float32 samples.
 
     :param path: The file.
     :returns: The samples, between -1 and 1.
     """
-    return np.fromfile(path, dtype="<i2").astype("float32") / 32768.0
+    return as_float(np.fromfile(path, dtype="<i2"))
