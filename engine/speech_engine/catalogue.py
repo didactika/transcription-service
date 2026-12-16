@@ -19,7 +19,7 @@ for a model that is not in it:
                   "repository": "Systran/faster-distil-whisper-large-v3",
                   "revision": "c3058b475261292e24a5412e3a7a1a3bfbcb4cc6",
                   "languages": ["en"], "compute_type": "int8", "beam_size": 1,
-                  "memory_mb": 1800, "slot_memory_mb": 768}],
+                  "memory_mb": 1800, "slot_memory_mb": 768, "analysis_memory_mb": 512}],
       "routing": {}
     }
 
@@ -62,6 +62,16 @@ class Selection:
         :returns: Bytes.
         """
         return max(int(entry.get("slot_memory_mb", 768)) for entry in self.entries.values()) * MEBIBYTE
+
+    @property
+    def analysis_memory_bytes(self) -> int:
+        """Memory one analysis lane takes at its peak: `analysis_memory_mb` of the model that
+        identifies languages, or the memory of one transcription when its entry does not say it.
+
+        :returns: Bytes.
+        """
+        figure = self.entries[self.identifier].get("analysis_memory_mb")
+        return int(figure) * MEBIBYTE if figure else self.slot_memory_bytes
 
     @property
     def transcribers(self) -> set[str]:

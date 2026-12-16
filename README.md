@@ -238,7 +238,7 @@ while it works: the weights are fetched at start-up at an exact revision.
 | `MEDIA_ALLOWED_HOSTS`, `ALLOW_PRIVATE_NETWORKS` | any public host, `false` | The same checks, again, when the audio is read |
 | `MEDIA_MAX_BYTES`, `MAX_MEDIA_SECONDS`, `MEDIA_TIMEOUT_SECONDS` | 20 GiB, 12 h, 1 h | Limits of one medium |
 | `MEDIA_TIMEOUT_PER_SECOND`, `MEDIA_TIMEOUT_MARGIN_SECONDS` | `0.25`, `120` | A download may take this per second of media plus the margin, never more than `MEDIA_TIMEOUT_SECONDS` |
-| `ENGINE_MEMORY_SHARE` | `0.8` | Part of the memory of the container used as budget |
+| `ENGINE_MEMORY_SHARE` | `0.9` | Part of the memory of the container used as budget; the memory figures of the models are measured peaks |
 | `ENGINE_PREPARE_SLOTS`, `ENGINE_DOWNLOADS` | `1`, as many as slots | Media analysed and downloaded at once, apart from the slots that transcribe; each download is one ffmpeg on one thread |
 | `ENGINE_ANALYSIS_THREADS` | `2` | Threads of each analysis lane, which identifies languages; the lanes together take at most a quarter of the cores |
 | `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE` | measured | Set by hand what the engine otherwise plans from its cores, its memory and the models it loads; slots × threads + analysis threads + downloads stay within the cores, and threads per slot that do not fit are cut |

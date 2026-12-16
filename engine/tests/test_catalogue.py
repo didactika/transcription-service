@@ -146,3 +146,10 @@ def test_pytorch_threads_are_set_for_the_calling_thread_after_it_inherits_its_ow
     use_threads(torch, 2)
     single_inter_op(torch)
     assert torch.calls == [("get",), ("set", 2)]
+
+
+def test_an_analysis_lane_is_planned_with_the_figure_of_the_model_that_identifies_languages():
+    cohere = select(model="cohere-transcribe-2.0-nano")
+    assert (cohere.slot_memory_bytes, cohere.analysis_memory_bytes) == (1280 * 1024**2, 768 * 1024**2)
+    parakeet = select(model="parakeet-tdt-0.6b-v3-int8")
+    assert parakeet.identifier == "whisper-tiny" and parakeet.analysis_memory_bytes == parakeet.slot_memory_bytes

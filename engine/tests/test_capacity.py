@@ -5,7 +5,7 @@ import pytest
 from speech_engine.capacity import MAX_THREADS_PER_SLOT, work_out
 
 GIB = 1024**3
-COHERE = {"model_bytes": 2048 * 1024**2, "slot_bytes": 768 * 1024**2}
+COHERE = {"model_bytes": 2048 * 1024**2, "slot_bytes": 1280 * 1024**2, "analysis_bytes": 768 * 1024**2}
 
 
 def test_slots_follow_the_cores_and_the_memory():
@@ -39,12 +39,29 @@ def test_there_are_as_many_downloads_as_slots_unless_fixed_and_each_counts_in_th
 
 
 def test_the_production_container_of_20_cores_and_6_gib_uses_every_core_once():
-    plan = work_out(cores=20, memory=6 * GIB, share=0.8, **COHERE)
+    plan = work_out(cores=20, memory=6 * GIB, share=0.9, **COHERE)
     assert (plan.slots, plan.threads_per_slot, plan.batch_size) == (2, 8, 8)
     assert (plan.prepare_slots, plan.analysis_threads, plan.downloads) == (1, 2, 2)
     assert plan.thread_budget == {"slots": 16, "analysis": 2, "downloads": 2, "total": 20, "cores": 20}
     assert plan.describe() == ("20 cores, 6.0 GiB: 2 slots x 8 threads, batches of 8; 1 preparing x 2 threads, 2 downloads x 1 thread; "
-                               "20 threads for 20 cores")
+                               "20 threads for 20 cores; 5504 MiB planned of a budget of 5529 MiB")
+
+
+def test_a_third_slot_of_the_default_model_never_fits_in_6_gib_and_does_in_8_gib():
+    assert work_out(cores=20, memory=6 * GIB, share=0.95, **COHERE).slots == 2
+    assert work_out(cores=20, memory=8 * GIB, share=0.9, **COHERE).slots == 3
+
+
+def test_an_analysis_lane_takes_its_own_memory_or_that_of_a_transcription():
+    lean = work_out(cores=32, memory=6 * GIB, share=0.9, model_bytes=2048 * 1024**2, slot_bytes=1280 * 1024**2, analysis_bytes=256 * 1024**2)
+    heavy = work_out(cores=32, memory=6 * GIB, share=0.9, model_bytes=2048 * 1024**2, slot_bytes=1280 * 1024**2)
+    assert (lean.slots, heavy.slots) == (2, 1)
+    assert lean.memory_planned_bytes == (2048 + 256 + 2 * 64 + 2 * 1280) * 1024**2
+
+
+def test_slots_fixed_beyond_the_memory_are_told_in_the_log():
+    plan = work_out(cores=20, memory=6 * GIB, share=0.9, slots=3, threads=6, batch=8, downloads=1, analysis_threads=1, **COHERE)
+    assert "more memory than the budget" in plan.describe()
 
 
 def test_the_slots_get_the_cores_the_analysis_and_the_downloads_leave():

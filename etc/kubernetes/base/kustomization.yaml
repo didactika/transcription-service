@@ -32,7 +32,7 @@ configMapGenerator:
   - name: transcription-service-engine-config
     literals:
       - ENGINE_MODEL=cohere-transcribe-2.0-nano
-      - ENGINE_MEMORY_SHARE=0.8
+      - ENGINE_MEMORY_SHARE=0.9
       - MODEL_DIR=/models
       - ENGINE_CACHE_DIR=/tmp/speech-engine
 images:

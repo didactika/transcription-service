@@ -2,8 +2,13 @@
 
 Each entry names an adapter (the code that runs the model), where its weights come from
 at an exact revision, the languages it transcribes and how much memory it takes: `memory_mb`
-for the weights, loaded once, and `slot_memory_mb` for each transcription that runs at the
-same time. The engine plans its slots from those two figures.
+for the weights, loaded once, `slot_memory_mb` for each transcription that runs at the same
+time, at its peak with the planned batch of 8, and `analysis_memory_mb` for an analysis lane
+when the model identifies languages (the memory of a transcription when it is not given). The
+engine plans its slots from those figures. The figures of Cohere Transcribe were measured in the
+engine (see the study of its efficiency): 2031 MiB for the weights and the runtime, at most
+1194 MiB per transcription with three at once, and 705 MiB for an analysis lane that identifies
+the languages of an hour of audio.
 
 `ENGINE_MODEL` picks one of these by name. A catalogue file (`MODELS_FILE`) has the same
 shape and replaces this list, for a model that is not here.
@@ -45,7 +50,8 @@ LIBRARY = {
     "models": [
         {
             "name": "cohere-transcribe-2.0-nano", "adapter": "cohere", "repository": "CohereLabs/cohere-transcribe-2.0-nano",
-            "revision": "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8", "languages": COHERE_LANGUAGES, "memory_mb": 2048, "slot_memory_mb": 768,
+            "revision": "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8", "languages": COHERE_LANGUAGES, "memory_mb": 2048, "slot_memory_mb": 1280,
+            "analysis_memory_mb": 768,
         },
         _whisper("tiny", "Systran/faster-whisper-tiny", "d90ca5fe260221311c53c58e660288d3deb8d356", 192, 256),
         _whisper("base", "Systran/faster-whisper-base", "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66", 384, 384),
