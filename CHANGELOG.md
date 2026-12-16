@@ -8,6 +8,10 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- Orders: an order with a NUL character or broken UTF-16 anywhere could not be recorded in the
+  inbox (`jsonb`), and the library put it back in the queue for ever, holding a prefetch slot. The
+  inbox now records a copy with those characters written as U+FFFD (`StorableInbox`), and the
+  handler sets the order aside as off its schema, once.
 - API, rate limit: the limit counted every caller by its address, because it ran before the
   credential was checked, so callers behind one address shared one budget and a valid key got
   `429` for the failures of others. Requests are now counted per identity, and failed

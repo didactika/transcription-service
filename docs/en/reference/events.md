@@ -106,7 +106,7 @@ With two languages expected:
 |---|---|
 | A repeated `request.uuid` | No new work |
 | An address that may not be read | The request fails at once with `transcription_failed` |
-| A body that does not follow the schema, or with text holding NUL characters or broken UTF-16 | Acknowledged and logged, never retried |
+| A body that does not follow the schema, or with text holding NUL characters or broken UTF-16 anywhere (also in fields this version does not know) | Acknowledged and logged, never retried; the inbox records it once, with those characters written as U+FFFD |
 | Fields this version does not know, at any level | Left out; the order is taken |
 | A signature or a sealed address that does not pass the checks | Acknowledged and logged as rejected, never retried; no event answers it |
 

@@ -106,7 +106,7 @@ Con dos idiomas esperados:
 |---|---|
 | Un `request.uuid` repetido | No se crea trabajo nuevo |
 | Una dirección que no está permitido leer | La solicitud falla de inmediato con `transcription_failed` |
-| Un cuerpo que no sigue el esquema, o con texto que contiene caracteres NUL o UTF-16 roto | Se confirma la recepción y se registra; nunca se reintenta |
+| Un cuerpo que no sigue el esquema, o con texto que contiene caracteres NUL o UTF-16 roto en cualquier sitio (también en campos que esta versión no conoce) | Se confirma la recepción y se registra; nunca se reintenta; el inbox lo guarda una vez, con esos caracteres escritos como U+FFFD |
 | Campos que esta versión no conoce, en cualquier nivel | Se omiten; la orden se acepta |
 | Una firma o una dirección sellada que no supera las comprobaciones | Se confirma la recepción y se registra como rechazada; nunca se reintenta y ningún evento la responde |
 

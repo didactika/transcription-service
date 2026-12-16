@@ -176,4 +176,21 @@ describe("the orders", () => {
         expect(await prisma.request.count()).toBe(1);
         expect(dead.messageCount).toBe(0);
     });
+
+    it("records once, and sets aside, an order with a NUL character or broken UTF-16, which the inbox could not store as it came", async () => {
+        const prisma = app.get(PrismaService);
+        const poisoned = { ...order(randomUUID()), request: { uuid: randomUUID(), reference: "item\u0000-0042" }, note: "half \ud800 pair" };
+
+        send("transcribe_media", poisoned);
+        send("transcribe_media", { ...order(randomUUID()), note: "only an unknown field holds \u0000" });
+        send("transcribe_media", order(randomUUID()));
+        await applied(async () => (await prisma.request.count()) === 1);
+        await until(async () => (await prisma.resilientMqInboxEvent.count()) === 3);
+        await new Promise((resolve) => setTimeout(resolve, 600));
+
+        expect(await prisma.request.count()).toBe(1);
+        expect(await prisma.resilientMqInboxEvent.count()).toBe(3);
+        expect((await channel.checkQueue(`${queue}-retry-queue`)).messageCount).toBe(0);
+        expect((await channel.checkQueue(`${queue}-dead-letter-queue`)).messageCount).toBe(0);
+    });
 });
