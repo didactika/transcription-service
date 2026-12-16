@@ -194,6 +194,7 @@ Published by the assembly, with the segments. A result that does not fit in one 
 | `transcript.segment_count` | Whole number | Segments of the whole result |
 | `transcript.sha256` | 64 hexadecimal characters | SHA-256 of the canonical JSON of the whole list of segments |
 | `transcript.bytes` | Whole number | Size of that canonical JSON |
+| `transcript.review` | List | Stretches left out of the segments for someone to check, each with `start_ms`, `end_ms` and `reason` (`repetition`: the model looped there and looped again when decoded anew); the same in every part, empty when none was |
 | `transcript.part.index` | Whole number, from 0 | Position of this part |
 | `transcript.part.count` | Whole number, at least 1 | Number of parts |
 | `transcript.segments` | List | The segments of this part, in order: `start_ms`, `end_ms`, `text`, and `language` only when it is not the main language |
@@ -214,6 +215,7 @@ The whole result in one event:
     "segment_count": 2,
     "sha256": "812a1ae9a82f314f31a0a65ff30d265ae94acc2ba73964b1b976e6d6cd0a4acb",
     "bytes": 170,
+    "review": [],
     "part": { "index": 0, "count": 1 },
     "segments": [
       { "start_ms": 1200, "end_ms": 4380, "text": "Bienvenidos a la primera sesión del curso." },
@@ -238,6 +240,7 @@ A medium without speech:
     "segment_count": 0,
     "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "bytes": 2,
+    "review": [],
     "part": { "index": 0, "count": 1 },
     "segments": []
   },

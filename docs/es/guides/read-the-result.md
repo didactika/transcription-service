@@ -43,6 +43,7 @@ curl -H "$AUTH" "$TR/v1/transcriptions/17938d41-e758-4182-820d-b869657cb73d/resu
     "segment_count": 3,
     "sha256": "6e3c2615d7ac6821e878b472bbd01fbdf350d302b3f7dca64140033d524a103d",
     "bytes": 264,
+    "review": [{ "start_ms": 1833400, "end_ms": 1845100, "reason": "repetition" }],
     "segments": [
       { "start_ms": 1200, "end_ms": 4380, "text": "Bienvenidos a la primera sesión del curso." },
       { "start_ms": 4600, "end_ms": 8120, "text": "Hoy veremos cómo se organiza el material." },
@@ -67,6 +68,7 @@ curl -H "$AUTH" "$TR/v1/transcriptions/17938d41-e758-4182-820d-b869657cb73d/resu
 | `transcript.segment_count` | Número de segmentos |
 | `transcript.sha256`, `transcript.bytes` | Huella y tamaño de los segmentos: véase [Comprobar la huella](#comprobar-la-huella) |
 | `transcript.segments` | Los segmentos, en orden |
+| `transcript.review` | Tramos que quedaron fuera de los segmentos para que alguien los revise, cada uno con `start_ms`, `end_ms` y `reason`. `repetition`: el modelo de voz escribió ahí una y otra vez la misma palabra o frase, el motor decodificó el tramo de nuevo en dos partes y volvió a ocurrir, así que se descartaron sus palabras y se conservaron las de alrededor. Vacía si no quedó nada fuera; la transcripción se completa igualmente |
 | `segments[].start_ms`, `end_ms` | Inicio y fin, en milisegundos desde el comienzo del medio |
 | `segments[].text` | El texto |
 | `segments[].language` | Presente solo cuando el segmento no está en el idioma principal |
@@ -203,6 +205,7 @@ Un medio en el que nadie habla se completa con normalidad:
     "segment_count": 0,
     "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "bytes": 2,
+    "review": [],
     "segments": []
   }
 }

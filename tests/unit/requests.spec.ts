@@ -154,7 +154,7 @@ describe("the side of a failure", () => {
 });
 
 describe("the parts of a result", () => {
-    const description = { language: "es", languages: [], duration_seconds: 10 };
+    const description = { language: "es", languages: [], duration_seconds: 10, review: [] };
     const envelope = { request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11" }, metrics: { duration_ms: 1, model: "primary" } };
     const segments = Array.from({ length: 50 }, (_, index) => ({ start_ms: index * 1000, end_ms: index * 1000 + 900, text: `Segmento número ${index} del ejemplo.` }));
 

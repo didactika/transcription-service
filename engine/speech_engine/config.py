@@ -76,6 +76,7 @@ class EngineConfig:
     language_min_span_seconds: float = 4.0
     language_sample_seconds: float = 10.0
     region_max_seconds: float = 28.0
+    loop_repeats: int = 10
     extra: dict = field(default_factory=dict)
 
     @staticmethod
@@ -118,4 +119,18 @@ class EngineConfig:
             language_min_span_seconds=_decimal("LANGUAGE_MIN_SPAN_SECONDS", 4.0),
             language_sample_seconds=_decimal("LANGUAGE_SAMPLE_SECONDS", 10.0, 1.0),
             region_max_seconds=_decimal("REGION_MAX_SECONDS", 28.0, 1.0),
+            loop_repeats=_loop_repeats(),
         )
+
+
+def _loop_repeats() -> int:
+    """`ENGINE_LOOP_REPEATS`: the fewest consecutive repetitions of a word, or of a group of up
+    to four words, that make a repetition loop; 0 turns the search off.
+
+    :returns: The value, 10 by default.
+    :raises ValueError: When it is 1, which would take every word for a loop.
+    """
+    value = _integer("ENGINE_LOOP_REPEATS", 10)
+    if value == 1:
+        raise ValueError("ENGINE_LOOP_REPEATS must be 0, to turn the search off, or at least 2")
+    return value

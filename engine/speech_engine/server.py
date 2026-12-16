@@ -9,7 +9,7 @@ client closes the connection is abandoned at once, and what it held is freed.
 | `GET /engine/v1/health` | 200 once the default model is loaded |
 | `GET /engine/v1/capacity` | Slots, free slots, threads and the threads of every part against the cores, batch size, memory budget, models |
 | `POST /engine/v1/media` | Prepare a medium: `{url, languages}` |
-| `POST /engine/v1/media/{id}/windows` | Transcribe regions: `{regions: [{start_ms, end_ms, language}]}` |
+| `POST /engine/v1/media/{id}/windows` | Transcribe regions: `{regions: [{start_ms, end_ms, language}]}`; answers `{words, models, review}` |
 | `DELETE /engine/v1/media/{id}` | Release a medium |
 | `GET /metrics` | Counters in the Prometheus format |
 """
@@ -157,6 +157,9 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 f"speech_engine_audio_seconds_total {counters.audio_seconds:.1f}",
                 f"speech_engine_speech_seconds_total {counters.speech_seconds:.1f}",
                 f"speech_engine_compute_seconds_total {counters.compute_seconds:.1f}",
+                f"speech_engine_loops_found_total {counters.loops_found}",
+                f"speech_engine_loops_recovered_total {counters.loops_recovered}",
+                f"speech_engine_loops_cut_total {counters.loops_cut}",
                 f"speech_engine_slots {engine.plan.slots}",
                 f"speech_engine_slots_free {engine.slots.free}",
                 f"speech_engine_prepare_slots_free {engine.preparing.free}",

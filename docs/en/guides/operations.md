@@ -150,6 +150,9 @@ The engine serves counters since its start at `GET /metrics`, on its internal po
 | `speech_engine_prepare_slots_free`, `speech_engine_downloads_free` | Free lanes to analyse and to download media, apart from the slots |
 | `speech_engine_media_cached` | Media whose audio is in the cache |
 | `speech_engine_abandoned_total` | Work stopped because its caller hung up, for instance past `ENGINE_CALL_DEADLINE_MS`; not a failure |
+| `speech_engine_loops_found_total` | Repetition loops of the model found in the words of a piece: the same word or group of words repeated at least `ENGINE_LOOP_REPEATS` times |
+| `speech_engine_loops_recovered_total` | Loops that went away when their piece was decoded again in two parts |
+| `speech_engine_loops_cut_total` | Loops that came back: their words were left out and their stretch listed in `review` of the result |
 
 ## The engine
 

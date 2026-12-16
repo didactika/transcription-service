@@ -37,7 +37,7 @@ Analysis: [README](../../../analysis/use-cases/transcribeMedium/README.md)
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
 | `POST /engine/v1/media` | `url`, `languages` | `media_id`, regions with their language, languages with shares | `400` or `422` unreadable or unsupported, `401` token refused, `429` full, `499 client_gone` when the caller hung up |
-| `POST /engine/v1/media/{id}/windows` | regions of one window | words with times, model of each language | `404 media_not_found`, `401` token refused, `429` full |
+| `POST /engine/v1/media/{id}/windows` | regions of one window | words with times, model of each language, `review`: stretches left out after a repetition loop | `404 media_not_found`, `401` token refused, `429` full |
 | `DELETE /engine/v1/media/{id}` |  | `204` |  |
 
 ## Data touched

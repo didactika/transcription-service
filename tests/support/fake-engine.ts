@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import http from "node:http";
+import type { ReviewRange } from "../../src/types/transcription/transcription.types";
 import type { FakeCall, FakeRegion, FakeScenario } from "./types/fake-engine.types";
 
 /** The port the tests reach the fake engine on; `ENGINE_URL` points at it. */
@@ -38,6 +39,12 @@ export class FakeEngine {
 
     /** How many answers to give as an engine that refuses the token: 401 to every call. */
     public refused = 0;
+
+    /** Stretches of the medium the engine left out for review, as after a repetition loop; each window answers those inside its regions. */
+    public review: readonly ReviewRange[] = [];
+
+    /** Whether to answer windows as an engine older than `review`, without the field. */
+    public withoutReview = false;
 
     /** Runs before a POST is answered, while its caller waits: to change the world in the middle of a call. */
     public hold: ((call: FakeCall) => Promise<void>) | null = null;
@@ -102,6 +109,8 @@ export class FakeEngine {
         this.down = 0;
         this.refused = 0;
         this.hold = null;
+        this.review = [];
+        this.withoutReview = false;
         this.slots = 2;
         this.supported = new Set(["es", "en", "fr", "pt", "it"]);
     }
@@ -227,6 +236,9 @@ export class FakeEngine {
             })).map(({ index: _index, ...word }) => word);
         });
 
-        send(200, { words, models: Object.fromEntries([...new Set(regions.map((region) => region.language))].map((language) => [language, "primary"])) });
+        const models = Object.fromEntries([...new Set(regions.map((region) => region.language))].map((language) => [language, "primary"]));
+        const review = this.review.filter((range) => regions.some((region) => range.start_ms >= region.start_ms && range.end_ms <= region.end_ms));
+
+        send(200, this.withoutReview ? { words, models } : { words, models, review });
     }
 }

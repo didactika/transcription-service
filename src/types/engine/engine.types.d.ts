@@ -1,4 +1,4 @@
-import type { TimedWord } from "../transcription/transcription.types";
+import type { ReviewRange, TimedWord } from "../transcription/transcription.types";
 
 /** A region sent to the engine to transcribe, with the language it is in. */
 export interface EngineRegion {
@@ -11,6 +11,8 @@ export interface EngineRegion {
 export interface TranscribedWindow {
     readonly words: TimedWord[];
     readonly models: Record<string, string>;
+    /** Stretches whose words were left out because the model looped on them; absent on an older engine. */
+    readonly review?: ReviewRange[];
 }
 
 /** The threads the engine runs, part by part, against the cores of its container. */

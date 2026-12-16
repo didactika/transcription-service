@@ -528,6 +528,7 @@ export class RequestLedger {
                     status: WindowStatus.DONE,
                     words: result.words as unknown as Prisma.InputJsonValue,
                     models: result.models as unknown as Prisma.InputJsonValue,
+                    review: (result.review ?? []) as unknown as Prisma.InputJsonValue,
                     computeMs,
                     doneAt: new Date(),
                 },

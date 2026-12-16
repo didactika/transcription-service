@@ -3,7 +3,7 @@ import TranscriptParts from "../assembly/transcript-parts";
 import type { HistoryEntry } from "../../types/requests/request-ledger.types";
 import type { RequestOptions, ResultView, TranscriptionView } from "../../types/requests/requests.types";
 import type { FailureBody, SegmentBody, TranscriptLanguageBody } from "../../types/events/event.types";
-import type { TimedWord } from "../../types/transcription/transcription.types";
+import type { ReviewRange, TimedWord } from "../../types/transcription/transcription.types";
 
 /** Turns rows into what the API answers. */
 export default class RequestViews {
@@ -55,6 +55,7 @@ export default class RequestViews {
                 segment_count: transcript.segmentCount,
                 sha256: transcript.sha256,
                 bytes: transcript.bytes,
+                review: transcript.review as unknown as ReviewRange[],
                 segments: (transcript.segments as unknown as SegmentBody[]).map((segment) => TranscriptParts.canonical(segment)),
                 ...(words ? { words: (transcript.words ?? []) as unknown as TimedWord[] } : {}),
             },

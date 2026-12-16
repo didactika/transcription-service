@@ -32,6 +32,20 @@ export interface TimedWord {
     readonly language: string;
 }
 
+/** Why a stretch of a result was left for review. */
+export type ReviewReason = "repetition";
+
+/**
+ * A stretch of a medium whose words were left out of the result, for someone
+ * to check: `repetition` when the engine kept writing the same word or
+ * phrase there, decoded it again, and it still did.
+ */
+export interface ReviewRange {
+    readonly start_ms: number;
+    readonly end_ms: number;
+    readonly reason: ReviewReason;
+}
+
 /** A segment of the result: one line of a subtitle, in one language. */
 export interface TranscriptSegment {
     readonly start_ms: number;

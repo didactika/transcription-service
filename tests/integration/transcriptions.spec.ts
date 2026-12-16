@@ -156,6 +156,47 @@ describe("transcriptions", () => {
         expect(engine.mediaKept()).toBe(0);
     });
 
+    it("keeps the stretches the engine left out for review and gives them in the result and in the event", async () => {
+        engine.scenarios.set("/looped.mp4", FakeEngine.medium([["es", 1000, 20_000], ["es", 50_000, 70_000], ["es", 90_000, 110_000]]));
+        engine.review = [
+            { start_ms: 95_000, end_ms: 97_400, reason: "repetition" },
+            { start_ms: 4000, end_ms: 16_000, reason: "repetition" },
+        ];
+
+        const created = await ask("/looped.mp4");
+
+        await drainQueue(app);
+
+        const expected = [
+            { start_ms: 4000, end_ms: 16_000, reason: "repetition" },
+            { start_ms: 95_000, end_ms: 97_400, reason: "repetition" },
+        ];
+        const read = await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!);
+        const result = await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!);
+        const completed = (await outboxEvents(app)).find((event) => event.name === "transcription_completed")!.payload as Json;
+        const stored = await app.get(PrismaService).transcript.findUniqueOrThrow({ where: { requestUuid: created.json.uuid } });
+
+        expect(read.json.status).toBe("completed");
+        expect(stored.review).toEqual(expected);
+        expect(result.json.transcript.review).toEqual(expected);
+        expect(completed.transcript.review).toEqual(expected);
+    });
+
+    it("gives an empty review when nothing was left out, also from an engine that does not report it", async () => {
+        engine.scenarios.set("/clean.mp4", FakeEngine.medium([["es", 1000, 4000]]));
+        engine.withoutReview = true;
+
+        const created = await ask("/clean.mp4");
+
+        await drainQueue(app);
+
+        const result = await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!);
+        const completed = (await outboxEvents(app)).find((event) => event.name === "transcription_completed")!.payload as Json;
+
+        expect(result.json.transcript.review).toEqual([]);
+        expect(completed.transcript.review).toEqual([]);
+    });
+
     it("completes a medium without speech with no segments", async () => {
         engine.scenarios.set("/silence.mp4", FakeEngine.medium([], 184_000));
 

@@ -1,4 +1,5 @@
 import type { FailureCode, FailureSide } from "../requests/failure.types";
+import type { ReviewRange } from "../transcription/transcription.types";
 
 /** What an event says of the request it belongs to; nothing else of the request travels. */
 export interface RequestReferenceBody {
@@ -37,6 +38,8 @@ export interface TranscriptPartBody {
     segment_count: number;
     sha256: string;
     bytes: number;
+    /** Stretches of the medium left out of the segments, for review; empty when none was. */
+    review: ReviewRange[];
     part: { index: number; count: number };
     segments: SegmentBody[];
 }
