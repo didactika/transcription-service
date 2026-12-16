@@ -70,7 +70,7 @@ export const CancelTranscriptionOrderSchema = EnvelopeSchema.extend({
 
 /** The filters of `GET /v1/transcriptions`. */
 export const TranscriptionListQuerySchema = PageQuerySchema.extend({
-    status: z.enum(["queued", "awaiting_media", "planning", "transcribing", "assembling", "completed", "failed", "canceled"]).optional(),
+    status: z.enum(["queued", "awaiting_media", "preparing", "prepared", "transcribing", "assembling", "completed", "rejected", "failed", "canceled"]).optional(),
     reference: z.string().max(200).optional(),
 }).strict();
 

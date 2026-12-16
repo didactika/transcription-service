@@ -8,7 +8,7 @@ export class EngineError extends Error {
      * @param detail - What happened, without internal data.
      * @param retryable - Whether asking again, later or with a new address, may work.
      * @param retryAfterMs - How long the engine asked to wait, when it is busy.
-     * @param transient - The engine does not answer, for less than `ENGINE_UNAVAILABLE_GRACE_MS`: the job waits without spending an attempt.
+     * @param transient - The engine is not there (nothing answers, or it answers 502, 503 or 504): the job waits without spending an attempt.
      */
     public constructor(
         public readonly kind: EngineErrorKind,

@@ -11,7 +11,10 @@ const BATCH = 5000;
  * Deletes what has passed its retention, one target per job, in batches so that
  * no statement holds a large lock: finished jobs, calls to the engine, audit lines,
  * published and received messages, metrics, results past their `expires_at`
- * and finished requests past `RETENTION_REQUEST_DAYS`.
+ * and finished requests past `RETENTION_REQUEST_DAYS`. A finished request
+ * leaves a tombstone behind (its `uuid`, owner, status and end), so that an
+ * order repeated with its `request.uuid` does not transcribe it again; the
+ * tombstones go after `RETENTION_TOMBSTONE_DAYS`, with the same job.
  */
 @Injectable()
 export class RetentionRunner implements ProcessRunner {
@@ -30,21 +33,40 @@ export class RetentionRunner implements ProcessRunner {
         const { target } = process.details as unknown as RetentionCleanupDetails;
         let removed = 0;
 
-        for (;;) {
-            const count = await this.prisma.$executeRaw(this.statement(target));
+        for (const statement of this.statements(target)) {
+            for (;;) {
+                const count = await this.prisma.$executeRaw(statement);
 
-            removed += count;
+                removed += count;
 
-            if (count < BATCH) break;
+                if (count < BATCH) break;
+            }
         }
 
         return { id: process.id, result: "succeeded", reason: `${removed} rows removed` };
     }
 
     /**
+     * The statements that delete one batch of a target, each repeated until
+     * nothing is left.
+     *
+     * @param target - The target.
+     * @returns The statements.
+     */
+    private statements(target: RetentionCleanupDetails["target"]): Prisma.Sql[] {
+        if (target !== "request") return [this.statement(target)];
+
+        return [
+            this.statement(target),
+            Prisma.sql`DELETE FROM "transcription"."request_tombstone" WHERE "uuid" IN (SELECT "uuid" FROM "transcription"."request_tombstone" WHERE "created_at" < now() - make_interval(days => ${this.config.getOrThrow<number>("RETENTION_TOMBSTONE_DAYS")}) LIMIT ${BATCH})`,
+        ];
+    }
+
+    /**
      * The statement that deletes one batch of a target. Raw SQL because Prisma
      * cannot limit a deletion, and an unlimited one on a large table would hold
-     * its lock for minutes; every name is schema-qualified.
+     * its lock for minutes; every name is schema-qualified. The requests are
+     * moved to their tombstones in the same statement that deletes them.
      *
      * @param target - The target.
      * @returns The statement.
@@ -70,7 +92,15 @@ export class RetentionRunner implements ProcessRunner {
             case "transcript":
                 return Prisma.sql`DELETE FROM "transcription"."transcript" WHERE "request_uuid" IN (SELECT "request_uuid" FROM "transcription"."transcript" WHERE "expires_at" < now() LIMIT ${BATCH})`;
             case "request":
-                return Prisma.sql`DELETE FROM "transcription"."request" WHERE "uuid" IN (SELECT "uuid" FROM "transcription"."request" WHERE "status" IN ('COMPLETED', 'FAILED', 'CANCELED') AND "finished_at" < ${days("RETENTION_REQUEST_DAYS")} LIMIT ${BATCH})`;
+                return Prisma.sql`
+                    WITH "gone" AS (
+                        DELETE FROM "transcription"."request" WHERE "uuid" IN (
+                            SELECT "uuid" FROM "transcription"."request"
+                            WHERE "status" IN ('COMPLETED', 'REJECTED', 'FAILED', 'CANCELED') AND "finished_at" < ${days("RETENTION_REQUEST_DAYS")} LIMIT ${BATCH})
+                        RETURNING "uuid", "owner", "status", "finished_at")
+                    INSERT INTO "transcription"."request_tombstone" ("uuid", "owner", "status", "finished_at", "created_at")
+                    SELECT "uuid", "owner", "status", "finished_at", now() FROM "gone"
+                    ON CONFLICT ("uuid") DO NOTHING`;
         }
     }
 }

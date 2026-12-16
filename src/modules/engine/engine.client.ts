@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { EngineCallStatus, type Prisma } from "@prisma/client";
+import { EngineCallStatus, Prisma } from "@prisma/client";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -10,6 +10,7 @@ import { EngineError } from "./engine.error";
 import { EngineGate } from "./engine-gate";
 import type { PreparedMedium } from "../../types/transcription/transcription.types";
 import type { EngineCapacity, EngineRegion, RawAnswer, TranscribedWindow } from "../../types/engine/engine.types";
+import type { EngineCallBefore, EngineCallHooks } from "../../types/engine/engine-error.types";
 
 /** Answers that mean the engine is not there now (a restart, a rollout), not that a call failed. */
 const OUTAGE_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
@@ -19,6 +20,9 @@ const OUTAGE_CODES: ReadonlySet<string> = new Set(["ECONNREFUSED", "ECONNRESET",
 
 /** How long a job waits before asking again while the engine does not answer. */
 const OUTAGE_RETRY_MS = 5000;
+
+/** How long a job waits before asking again while the engine refuses the token of the service. */
+const UNAUTHORIZED_RETRY_MS = 60_000;
 
 /**
  * The client of the speech engine (`engine/v1`). Every call is written to
@@ -36,19 +40,25 @@ const OUTAGE_RETRY_MS = 5000;
  * (`media_not_found`, after a restart): the job prepares it again.
  *
  * While nothing answers at the address of the engine, or it answers 502, 503
- * or 504, for less than `ENGINE_UNAVAILABLE_GRACE_MS` (five minutes), the
- * calls are not written either and the jobs wait without spending attempts;
- * the log tells when the engine stopped answering and when it came back.
- * Past that time every call is written and retried as before.
+ * or 504, the calls are not written either: the error is `transient` and the
+ * jobs wait without spending attempts, as long as it lasts (see
+ * `EngineOutcomes`); the log tells when the engine stopped answering and when
+ * it came back. An engine that refuses the token (401, 403) is an error of
+ * the deployment: the jobs wait for an operator, never fail their requests.
  *
  * Each call the service means to make has one row, named by its key
- * ({@link EngineCallKeys}): a failure leaves it `retrying` and counts the
- * attempt, a later success turns it `completed`; it turns `failed` only when
- * nothing will call it again (its request failed or was canceled, or its job
- * ran out of attempts). A retry never adds a row.
+ * ({@link EngineCallKeys}): it turns `started` right before the call is sent
+ * and counts the attempt; a failure leaves it `retrying`, a success turns it
+ * `completed`, and an answer that is not an attempt (full, medium lost, not
+ * there) puts back what it held. It turns `failed` only when nothing will
+ * call it again (its request ended, or its job ran out of attempts). A retry
+ * never adds a row.
  *
- * It uses `node:http` rather than `fetch` because a window of ten minutes of
- * speech can take longer than the five minutes `fetch` waits for the headers.
+ * A call waits for an answer at most `ENGINE_TIMEOUT_MS` without a byte, and
+ * `ENGINE_CALL_DEADLINE_MS` in all; past either the connection is closed,
+ * which stops the engine working on it. It uses `node:http` rather than
+ * `fetch` because a window of ten minutes of speech can take longer than the
+ * five minutes `fetch` waits for the headers.
  */
 @Injectable()
 export class EngineClient {
@@ -59,6 +69,8 @@ export class EngineClient {
     private readonly token: string;
 
     private readonly timeoutMs: number;
+
+    private readonly deadlineMs: number;
 
     private readonly busyRetryMs: number;
 
@@ -75,8 +87,6 @@ export class EngineClient {
 
     private capacityReading: Promise<void> | null = null;
 
-    private readonly outageGraceMs: number;
-
     private outageSince: number | null = null;
 
     private busyAnswers = 0;
@@ -91,9 +101,9 @@ export class EngineClient {
     ) {
         this.base = new URL(config.getOrThrow<string>("ENGINE_URL"));
         this.timeoutMs = config.getOrThrow<number>("ENGINE_TIMEOUT_MS");
+        this.deadlineMs = config.getOrThrow<number>("ENGINE_CALL_DEADLINE_MS");
         this.busyRetryMs = config.getOrThrow<number>("ENGINE_BUSY_RETRY_MS");
         this.capacityRefreshMs = config.getOrThrow<number>("ENGINE_CAPACITY_REFRESH_MS");
-        this.outageGraceMs = config.getOrThrow<number>("ENGINE_UNAVAILABLE_GRACE_MS");
 
         const file = config.get<string>("ENGINE_TOKEN_FILE");
 
@@ -108,10 +118,15 @@ export class EngineClient {
      * @param url - Where the medium is.
      * @param languages - Languages expected: one fixes it, several narrow the choice, none leaves it open.
      * @param requestUuid - The request the medium belongs to, which names the call.
+     * @param hooks - What the job does once the call has its lane.
      * @returns The medium as the engine prepared it.
      */
-    public async prepare(url: string, languages: readonly string[], requestUuid: string): Promise<PreparedMedium> {
-        const work = async (): Promise<PreparedMedium> => await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages }, EngineCallKeys.prepare(requestUuid));
+    public async prepare(url: string, languages: readonly string[], requestUuid: string, hooks: EngineCallHooks = {}): Promise<PreparedMedium> {
+        const work = async (): Promise<PreparedMedium> => {
+            await hooks.onStart?.();
+
+            return await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages }, EngineCallKeys.prepare(requestUuid));
+        };
 
         await this.refreshCapacity();
 
@@ -124,10 +139,15 @@ export class EngineClient {
      * @param mediaId - The medium.
      * @param regions - The regions, each with its language.
      * @param callKey - The key of the call: {@link EngineCallKeys.transcribe}.
+     * @param hooks - What the job does once the call has its slot.
      * @returns The timed words and the model of each language.
      */
-    public async transcribe(mediaId: string, regions: readonly EngineRegion[], callKey: string): Promise<TranscribedWindow> {
-        return await this.inSlot(async () => await this.call<TranscribedWindow>("transcribe", "POST", `/engine/v1/media/${encodeURIComponent(mediaId)}/windows`, { regions }, callKey));
+    public async transcribe(mediaId: string, regions: readonly EngineRegion[], callKey: string, hooks: EngineCallHooks = {}): Promise<TranscribedWindow> {
+        return await this.inSlot(async () => {
+            await hooks.onStart?.();
+
+            return await this.call<TranscribedWindow>("transcribe", "POST", `/engine/v1/media/${encodeURIComponent(mediaId)}/windows`, { regions }, callKey);
+        });
     }
 
     /**
@@ -225,21 +245,16 @@ export class EngineClient {
     }
 
     /**
-     * Whether a call that met an outage is still within its grace: the engine
-     * stopped answering less than `ENGINE_UNAVAILABLE_GRACE_MS` ago.
+     * Notes that a call met the engine not there, and says so in the log the
+     * first time.
      *
      * @param error - What the call met.
-     * @returns Whether the job should only wait.
      */
-    private withinGrace(error: EngineError): boolean {
-        const now = Date.now();
+    private noteOutage(error: EngineError): void {
+        if (this.outageSince !== null) return;
 
-        if (this.outageSince === null) {
-            this.outageSince = now;
-            this.logger.warn(`The engine does not answer (${error.message}); the jobs wait up to ${Math.round(this.outageGraceMs / 1000)} s without spending attempts`);
-        }
-
-        return now - this.outageSince < this.outageGraceMs;
+        this.outageSince = Date.now();
+        this.logger.warn(`The engine does not answer (${error.message}); the jobs wait for it without spending attempts`);
     }
 
     private answered(): void {
@@ -257,6 +272,7 @@ export class EngineClient {
 
     private async call<T>(operation: string, method: string, path: string, body: unknown, key: string | null): Promise<T> {
         const started = Date.now();
+        const before = key ? await this.begin(key, operation, path) : undefined;
         let outage = false;
 
         try {
@@ -267,7 +283,7 @@ export class EngineClient {
             if (!outage) this.answered();
 
             if (answer.status >= 200 && answer.status < 300) {
-                if (key) await this.record(key, operation, path, EngineCallStatus.completed, started, { status: answer.status });
+                if (key) await this.record(key, path, EngineCallStatus.completed, started, { status: answer.status });
 
                 return answer.body as T;
             }
@@ -278,17 +294,19 @@ export class EngineClient {
                 ? caught
                 : new EngineError("unavailable", "engine_unavailable", caught instanceof Error ? caught.message : String(caught), true);
 
-            if ((outage || EngineClient.isNetworkFailure(caught)) && this.withinGrace(error)) {
+            if (outage || EngineClient.isNetworkFailure(caught)) {
+                this.noteOutage(error);
+                if (key) await this.restore(key, before ?? null);
+
                 throw new EngineError("unavailable", "engine_unavailable", error.message, true, OUTAGE_RETRY_MS, true);
             }
 
-            if (error.kind === "busy") {
-                this.capacityReadAt = 0;
-                this.noteQuiet("busy");
-            } else if (error.kind === "gone") {
-                this.noteQuiet("gone");
+            if (error.kind === "busy" || error.kind === "gone" || error.kind === "unauthorized") {
+                if (error.kind === "busy") this.capacityReadAt = 0;
+                if (error.kind !== "unauthorized") this.noteQuiet(error.kind);
+                if (key) await this.restore(key, before ?? null);
             } else if (key) {
-                await this.record(key, operation, path, EngineCallStatus.retrying, started, { code: error.code, kind: error.kind, message: error.message.slice(0, 300) });
+                await this.record(key, path, EngineCallStatus.retrying, started, { code: error.code, kind: error.kind, message: error.message.slice(0, 300) });
             }
 
             throw error;
@@ -300,7 +318,9 @@ export class EngineClient {
         const code = body.code ?? `engine_${answer.status}`;
         const message = body.message ?? `The engine answered ${answer.status}`;
 
-        if (answer.status === 429 || (answer.status === 409 && code === "model_not_resident")) {
+        if (answer.status === 401 || answer.status === 403) return new EngineError("unauthorized", "engine_unauthorized", message, true, UNAUTHORIZED_RETRY_MS);
+
+        if (answer.status === 429) {
             const seconds = Number(answer.retryAfter);
 
             return new EngineError("busy", code, message, true, Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : this.busyRetryMs);
@@ -341,8 +361,11 @@ export class EngineClient {
                 response.on("error", reject);
             });
 
+            const deadline = setTimeout(() => request.destroy(new Error(`The engine did not finish within ${this.deadlineMs} ms`)), this.deadlineMs);
+
             request.on("timeout", () => request.destroy(new Error(`The engine did not answer within ${this.timeoutMs} ms`)));
             request.on("error", reject);
+            request.on("close", () => clearTimeout(deadline));
             request.end(payload);
         });
     }
@@ -358,28 +381,74 @@ export class EngineClient {
     }
 
     /**
-     * Writes the outcome of an attempt on the row of its call, creating the
-     * row at the first attempt and counting the others. Awaited, so that the
-     * job that closes a call always finds its row.
+     * Writes that a call starts, right before it is sent: its row turns
+     * `started` and counts the attempt, created at the first one. A failure to
+     * write is reported and swallowed: the call matters more than its row.
      *
      * @param key - The key of the call.
      * @param operation - `prepare`, `transcribe` or `release`.
+     * @param path - The path asked for.
+     * @returns What the row held before, to put back when the answer is not an attempt; null when there was no row.
+     */
+    private async begin(key: string, operation: string, path: string): Promise<EngineCallBefore | null> {
+        try {
+            const before = await this.prisma.engineCall.findUnique({ where: { callKey: key }, select: { status: true, attempts: true, details: true } });
+            const details = { request: { path: EngineClient.pathOf(path) } };
+
+            if (before) await this.prisma.engineCall.update({ where: { callKey: key }, data: { status: EngineCallStatus.started, attempts: { increment: 1 } } });
+            else await this.prisma.engineCall.create({ data: { callKey: key, operation, status: EngineCallStatus.started, attempts: 1, details } });
+
+            return before;
+        } catch (error) {
+            this.logger.warn(`Could not write the call to the engine: ${error instanceof Error ? error.message : String(error)}`);
+
+            return null;
+        }
+    }
+
+    /**
+     * Puts back what the row of a call held before an attempt that was not
+     * one: the engine was full, had lost the medium or was not there.
+     *
+     * @param key - The key of the call.
+     * @param before - What the row held, or null when the attempt created it.
+     */
+    private async restore(key: string, before: EngineCallBefore | null): Promise<void> {
+        try {
+            if (before) await this.prisma.engineCall.update({ where: { callKey: key }, data: { status: before.status, attempts: before.attempts, details: before.details ?? Prisma.JsonNull } });
+            else await this.prisma.engineCall.deleteMany({ where: { callKey: key, status: EngineCallStatus.started } });
+        } catch (error) {
+            this.logger.warn(`Could not write the call to the engine: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    /**
+     * Writes the outcome of an attempt on the row of its call. Awaited, so
+     * that the job that closes a call always finds its row.
+     *
+     * @param key - The key of the call.
      * @param path - The path asked for.
      * @param status - `completed` or `retrying`.
      * @param started - When the attempt started.
      * @param result - What came back.
      */
-    private async record(key: string, operation: string, path: string, status: EngineCallStatus, started: number, result: Prisma.InputJsonObject): Promise<void> {
-        const details = { request: { path: path.replace(/[0-9a-f-]{36}/g, ":media") }, result, durationMs: Date.now() - started };
+    private async record(key: string, path: string, status: EngineCallStatus, started: number, result: Prisma.InputJsonObject): Promise<void> {
+        const details = { request: { path: EngineClient.pathOf(path) }, result, durationMs: Date.now() - started };
 
         try {
-            await this.prisma.engineCall.upsert({
-                where: { callKey: key },
-                create: { callKey: key, operation, status, details },
-                update: { status, details, attempts: { increment: 1 } },
-            });
+            await this.prisma.engineCall.updateMany({ where: { callKey: key }, data: { status, details } });
         } catch (error) {
             this.logger.warn(`Could not write the call to the engine: ${error instanceof Error ? error.message : String(error)}`);
         }
+    }
+
+    /**
+     * The path of a call as the row keeps it, without the identifier of the medium.
+     *
+     * @param path - The path asked for.
+     * @returns The path.
+     */
+    private static pathOf(path: string): string {
+        return path.replace(/[0-9a-f-]{36}/g, ":media");
     }
 }

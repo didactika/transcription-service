@@ -72,7 +72,8 @@ describe("transcriptions", () => {
         const read = await call("GET", `/v1/transcriptions/${created.json.uuid}`, keys.writer!);
 
         expect(read.json).toMatchObject({ status: "completed", language: "es", windows: { total: 2, done: 2 }, duration_seconds: 112, failure: null });
-        expect(read.json.history.map((step: Json) => step.status)).toEqual(["queued", "planning", "transcribing", "assembling", "completed"]);
+        expect(read.json.history.map((step: Json) => step.status)).toEqual(["queued", "preparing", "prepared", "transcribing", "assembling", "completed"]);
+        expect(read.json).toMatchObject({ stage: null, waiting_for: null, windows: { running: 0 }, media: { attempt: 1, requests: 0 } });
         expect(read.json.languages).toEqual([{ language: "es", speech_seconds: 59, share: 1, confidence: 0.9, transcribed: true }]);
 
         const events = await outboxEvents(app);
@@ -149,7 +150,7 @@ describe("transcriptions", () => {
 
         expect(result.json.transcript.languages.map((one: Json) => [one.language, one.transcribed])).toEqual([["es", true], ["eu", false]]);
         expect(result.json.transcript.segments.some((segment: Json) => segment.language === "eu")).toBe(false);
-        expect(failed.json).toMatchObject({ status: "failed", failure: { reason_code: "language_unsupported", retryable: false } });
+        expect(failed.json).toMatchObject({ status: "rejected", failure: { reason_code: "language_unsupported", retryable: false, side: "requester" } });
         expect((await outboxEvents(app)).filter((event) => event.name === "transcription_failed").map((event) => event.payload.request)).toEqual([{ uuid: basque.json.uuid, reference: "example-100002" }]);
         expect(engine.mediaKept()).toBe(0);
     });
@@ -177,8 +178,8 @@ describe("transcriptions", () => {
         const flaky = await ask("/flaky.mp4");
         const outcomes = await drainQueue(app);
 
-        expect((await call("GET", `/v1/transcriptions/${expired.json.uuid}`, keys.writer!)).json).toMatchObject({ status: "failed", failure: { reason_code: "media_access_denied", retryable: true } });
-        expect((await call("GET", `/v1/transcriptions/${flaky.json.uuid}`, keys.writer!)).json.status).toBe("planning");
+        expect((await call("GET", `/v1/transcriptions/${expired.json.uuid}`, keys.writer!)).json).toMatchObject({ status: "rejected", failure: { reason_code: "media_access_denied", retryable: true, side: "requester" } });
+        expect((await call("GET", `/v1/transcriptions/${flaky.json.uuid}`, keys.writer!)).json).toMatchObject({ status: "preparing", stage: "retrying", waiting_for: null });
         expect(outcomes.find((one) => one.result === "retry")).toMatchObject({ type: ProcessType.TRANSCRIPTION_PLAN, newDetails: { failureCode: "media_unreachable" } });
     });
 
@@ -232,47 +233,50 @@ describe("transcriptions", () => {
         const requests = app.get(RequestsService);
         const prisma = app.get(PrismaService);
 
-        await requests.submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, reference: "example-100009", priority: "normal" }, media: { content_type: "video/mp4" }, options: { languages: [], word_timestamps: false, segmentation: {} } });
+        await requests.submitOrders([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, reference: "example-100009", priority: "normal" }, media: { content_type: "video/mp4" }, options: { languages: [], word_timestamps: false, segmentation: {} } }]);
 
         expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "QUEUED", mediaUrl: null });
 
         await drainQueue(app);
 
-        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "AWAITING_MEDIA", mediaRequests: 1 });
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "AWAITING_MEDIA", mediaRequests: 1, waitingFor: "requester" });
         expect((await outboxEvents(app)).filter((one) => one.name === "media_requested").map((one) => one.payload)).toMatchObject([{ request: { uuid, reference: "example-100009" }, attempt: 1 }]);
         expect(engine.calls.filter((one) => one.method === "POST")).toHaveLength(0);
 
-        await requests.provideMedia({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid }, media: { url: `${MEDIA}/later.mp4` } });
+        await requests.provideMedia([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid }, media: { url: `${MEDIA}/later.mp4` } }]);
+
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "PREPARING", stage: "waiting_lane", waitingFor: "engine_lane" });
         await drainQueue(app);
 
         expect((await call("GET", `/v1/transcriptions/${uuid}`, keys.auditor!)).json.status).toBe("completed");
-        expect((await prisma.request.findUniqueOrThrow({ where: { uuid } })).history).toMatchObject([{ status: "queued" }, { status: "awaiting_media" }, { status: "queued" }, { status: "planning" }, { status: "transcribing" }, { status: "assembling" }, { status: "completed" }]);
+        expect((await prisma.request.findUniqueOrThrow({ where: { uuid } })).history).toMatchObject([{ status: "queued" }, { status: "awaiting_media", reason: "media_requested" }, { status: "preparing", reason: "media_provided" }, { status: "prepared" }, { status: "transcribing" }, { status: "assembling" }, { status: "completed" }]);
     });
 
-    it("claims the plan of a request without its medium only while fewer requests are in the pipeline than three per slot", async () => {
+    it("lets queued requests into the pipeline, from the API and from orders, one per claim and only while fewer are in it than three per slot", async () => {
         const prisma = app.get(PrismaService);
         const requests = app.get(RequestsService);
         const deferred = async (): Promise<string> => {
             const uuid = randomUUID();
 
-            await requests.submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
+            await requests.submitOrders([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } }]);
 
             return uuid;
         };
         const worker = app.get(ServiceWorker) as unknown as { claimCondition(type: ProcessType): import("@prisma/client").Prisma.Sql };
-        const claimable = async (): Promise<string[]> => {
+        const claim = async (): Promise<string[]> => {
             const claimed = await app.get(ProcessQueueService).claim([ProcessType.TRANSCRIPTION_PLAN], 10, "test-worker", worker.claimCondition(ProcessType.TRANSCRIPTION_PLAN));
 
-            await prisma.processQueue.updateMany({ where: { id: { in: claimed.map((one) => one.id) } }, data: { status: "PENDING", lockedBy: null, lockedAt: null } });
-
             return claimed.map((one) => (one.details as { requestUuid: string }).requestUuid).sort();
+        };
+        const putBack = async (): Promise<void> => {
+            await prisma.processQueue.updateMany({ where: { status: "PROCESSING" }, data: { status: "PENDING", lockedBy: null, lockedAt: null } });
         };
 
         await app.get(EngineClient).capacity();
 
         expect([app.get(EngineClient).slots, app.get(EngineClient).prepareWidth]).toEqual([2, 3]);
 
-        const stages = ["AWAITING_MEDIA", "AWAITING_MEDIA", "QUEUED", "PLANNING", "TRANSCRIBING"] as const;
+        const stages = ["AWAITING_MEDIA", "AWAITING_MEDIA", "PREPARING", "PREPARED", "TRANSCRIBING"] as const;
         const inPipeline: string[] = [];
 
         for (const status of stages) {
@@ -283,14 +287,28 @@ describe("transcriptions", () => {
             inPipeline.push(uuid);
         }
 
-        const blocked = await deferred();
+        const order = await deferred();
         const located = await ask("/located.mp4");
+        const other = await ask("/other.mp4", { request: { priority: "low" } });
 
-        expect(await claimable()).toEqual([located.json.uuid]);
+        expect(await claim()).toEqual([located.json.uuid]);
+        expect(await claim()).toEqual([]);
 
+        await putBack();
         await prisma.request.update({ where: { uuid: inPipeline[0] }, data: { status: "COMPLETED" } });
 
-        expect(await claimable()).toEqual([blocked, located.json.uuid].sort());
+        expect(await claim()).toEqual([located.json.uuid]);
+
+        await putBack();
+        await prisma.request.update({ where: { uuid: located.json.uuid }, data: { status: "PREPARING" } });
+
+        expect(await claim()).toEqual([located.json.uuid, other.json.uuid].sort());
+
+        await putBack();
+        await prisma.request.update({ where: { uuid: other.json.uuid }, data: { status: "PREPARING" } });
+
+        expect(await claim()).toEqual([located.json.uuid, other.json.uuid].sort());
+        expect(order).not.toBe(located.json.uuid);
     });
 
     it("asks again for a medium not given in time, and fails the request after the last question", async () => {
@@ -298,7 +316,7 @@ describe("transcriptions", () => {
         const prisma = app.get(PrismaService);
         const media = app.get(MediaRequests);
 
-        await app.get(RequestsService).submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
+        await app.get(RequestsService).submitOrders([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } }]);
         await drainQueue(app);
 
         const later = (minutes: number): Date => new Date(Date.now() + minutes * 60_000);
@@ -307,19 +325,19 @@ describe("transcriptions", () => {
         expect(await media.sweep(later(11))).toEqual({ asked: 1, failed: 0, requeued: 0 });
         expect(await media.sweep(later(22))).toEqual({ asked: 1, failed: 0, requeued: 0 });
         expect(await media.sweep(later(33))).toEqual({ asked: 0, failed: 1, requeued: 0 });
-        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "FAILED", failure: { reason_code: "media_unreachable" } });
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "REJECTED", failure: { reason_code: "media_unreachable", side: "requester" } });
         expect((await outboxEvents(app)).filter((one) => one.name === "media_requested").map((one) => one.payload.attempt)).toEqual([1, 2, 3]);
     });
 
     const order = async (): Promise<string> => {
         const uuid = randomUUID();
 
-        await app.get(RequestsService).submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
+        await app.get(RequestsService).submitOrders([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid, priority: "normal" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } }]);
 
         return uuid;
     };
     const provide = async (uuid: string, path: string): Promise<void> => {
-        await app.get(RequestsService).provideMedia({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid }, media: { url: `${MEDIA}${path}` } });
+        await app.get(RequestsService).provideMedia([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid }, media: { url: `${MEDIA}${path}` } }]);
     };
     const denied = { kind: "error", status: 422, code: "media_access_denied", message: "The address no longer gives access", retryable: true } as const;
 
@@ -387,7 +405,7 @@ describe("transcriptions", () => {
         }
 
         expect((await call("GET", `/v1/transcriptions/${renewed}`, keys.auditor!)).json.status).toBe("completed");
-        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: exhausted } })).toMatchObject({ status: "FAILED", mediaRequests: 3, failure: { reason_code: "media_access_denied" } });
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: exhausted } })).toMatchObject({ status: "REJECTED", mediaRequests: 3, failure: { reason_code: "media_access_denied" } });
 
         const attempts = (await outboxEvents(app)).filter((one) => one.name === "media_requested" && (one.payload.request as { uuid: string }).uuid === exhausted).map((one) => one.payload.attempt);
 
@@ -432,7 +450,7 @@ describe("transcriptions", () => {
         const waited = await drainQueue(app, [ProcessType.TRANSCRIPTION_WINDOW]);
 
         expect(waited[0]).toMatchObject({ result: "notYet", reason: "the address expired: media_requested" });
-        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "TRANSCRIBING", mediaUrl: null, mediaRequests: 2 });
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "TRANSCRIBING", mediaUrl: null, mediaRequests: 2, waitingFor: "requester", windowsRunning: 0 });
 
         await provide(uuid, "/window-again.mp4");
         await drainQueue(app);
@@ -490,7 +508,11 @@ describe("transcriptions", () => {
 
         expect(canceled.status).toBe(202);
         expect(canceled.json.status).toBe("canceled");
-        expect(outcomes.filter((one) => one.type === ProcessType.TRANSCRIPTION_WINDOW).every((one) => one.result === "skipped")).toBe(true);
+        expect(outcomes.filter((one) => one.type === ProcessType.TRANSCRIPTION_WINDOW)).toEqual([]);
+        const windows = await app.get(PrismaService).processQueue.findMany({ where: { type: ProcessType.TRANSCRIPTION_WINDOW } });
+
+        expect(windows.length).toBeGreaterThan(0);
+        expect(windows.every((one) => one.status === "SKIPPED" && (one.details as Json).skippedReason === "request_canceled" && one.dedupeKey === null)).toBe(true);
         expect((await outboxEvents(app)).map((event) => event.name)).toEqual(["language_detected", "transcription_canceled"]);
         expect(await app.get(PrismaService).mediaWindow.count()).toBe(0);
         expect(engine.mediaKept()).toBe(0);
@@ -498,16 +520,19 @@ describe("transcriptions", () => {
         expect((await outboxEvents(app)).filter((event) => event.name === "transcription_canceled")).toHaveLength(1);
     });
 
-    it("erases the result of a completed request when it is canceled", async () => {
+    it("leaves a completed request as it is when it is canceled, with its result and without transcription_canceled", async () => {
         engine.scenarios.set("/done.mp4", FakeEngine.medium([["es", 0, 5000]]));
 
         const created = await ask("/done.mp4");
 
         await drainQueue(app);
-        await call("DELETE", `/v1/transcriptions/${created.json.uuid}`, keys.writer!);
 
-        expect(await app.get(PrismaService).transcript.count()).toBe(0);
-        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!)).json).toMatchObject({ code: "result_not_ready" });
+        const canceled = await call("DELETE", `/v1/transcriptions/${created.json.uuid}`, keys.writer!);
+
+        expect(canceled.json.status).toBe("completed");
+        expect(await app.get(PrismaService).transcript.count()).toBe(1);
+        expect((await call("GET", `/v1/transcriptions/${created.json.uuid}/result`, keys.writer!)).status).toBe(200);
+        expect((await outboxEvents(app)).map((event) => event.name)).not.toContain("transcription_canceled");
     });
 
     it("creates no new work for a repeated request.uuid, and refuses one used by another requester", async () => {
@@ -550,7 +575,7 @@ describe("transcriptions", () => {
         const secondByCursor = await call("GET", `/v1/transcriptions?limit=2&cursor=${firstByCursor.json.pagination.nextCursor}`, keys.writer!);
         const both = await call("GET", "/v1/transcriptions?page=1&cursor=", keys.writer!);
         const byReference = await call("GET", "/v1/transcriptions?reference=example-100001", keys.writer!);
-        const transcribing = await call("GET", "/v1/transcriptions?status=transcribing", keys.auditor!);
+        const prepared = await call("GET", "/v1/transcriptions?status=prepared", keys.auditor!);
         const strangers = await call("GET", `/v1/transcriptions/${firstPage.json.data[0].uuid}`, keys.other!);
 
         expect(firstPage.json).toMatchObject({ data: [expect.anything(), expect.anything()], pagination: { page: 1, limit: 2, total: 3, totalPages: 2, hasNext: true, hasPrev: false } });
@@ -561,7 +586,8 @@ describe("transcriptions", () => {
         expect(secondByCursor.json._links).not.toHaveProperty("next");
         expect(both.status).toBe(400);
         expect(byReference.json.data).toHaveLength(1);
-        expect(transcribing.json.data).toHaveLength(4);
+        expect(prepared.json.data).toHaveLength(4);
+        expect(prepared.json.data[0]).toMatchObject({ status: "prepared", waiting_for: "window_slot", windows: { total: 1, done: 0, running: 0 } });
         expect(strangers.status).toBe(404);
     });
 

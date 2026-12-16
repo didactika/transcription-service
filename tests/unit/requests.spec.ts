@@ -1,10 +1,14 @@
+import type { ConfigService } from "@nestjs/config";
 import type { ProcessQueue } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import TranscriptParts from "../../src/modules/assembly/transcript-parts";
 import { EngineError } from "../../src/modules/engine/engine.error";
 import MediaAddress from "../../src/modules/requests/media-address";
 import { TranscribeMediaOrderSchema, TranscriptionBodySchema } from "../../src/modules/requests/request.schemas";
-import EngineOutcomes from "../../src/modules/transcription/engine-outcomes";
+import FailureSides from "../../src/modules/requests/failure-sides";
+import type { EngineAlerts } from "../../src/modules/transcription/engine-alerts";
+import { EngineOutcomes } from "../../src/modules/transcription/engine-outcomes";
+import type { FailureCode } from "../../src/types/requests/failure.types";
 
 const job = { id: 7, attempts: 0, details: { requestUuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11" } } as unknown as ProcessQueue;
 
@@ -58,23 +62,61 @@ describe("the bodies", () => {
 });
 
 describe("the errors of the engine", () => {
-    it("waits without an attempt when the engine is full", () => {
-        expect(EngineOutcomes.judge(job, new EngineError("busy", "engine_full", "Every slot is busy", true, 2000))).toEqual({ action: "wait", outcome: { id: 7, result: "notYet", reason: "engine_full", retryAfterMs: 2000 } });
+    const alerts: string[] = [];
+    const outcomes = (graceMs = 300_000): EngineOutcomes => new EngineOutcomes(
+        { getOrThrow: () => graceMs } as unknown as ConfigService,
+        { raise: async (kind: string) => await Promise.resolve(alerts.push(kind) > 0) } as unknown as EngineAlerts,
+    );
+
+    it("waits without an attempt when the engine is full", async () => {
+        expect(await outcomes().judge(job, new EngineError("busy", "engine_full", "Every slot is busy", true, 2000))).toEqual({ action: "wait", waitingFor: "engine_busy", outcome: { id: 7, result: "notYet", reason: "engine_full", retryAfterMs: 2000, newDetails: job.details } });
     });
 
-    it("tries again when the engine failed or the medium cannot be reached for now", () => {
-        const failed = EngineOutcomes.judge(job, new EngineError("unavailable", "engine_error", "The engine failed", true));
-        const unreachable = EngineOutcomes.judge(job, new EngineError("rejected", "media_unreachable", "The address does not answer", true));
-        const network = EngineOutcomes.judge(job, new Error("connect ECONNREFUSED"));
+    it("tries again when the engine failed or the medium cannot be reached for now", async () => {
+        const failed = await outcomes().judge(job, new EngineError("unavailable", "engine_error", "The engine failed", true));
+        const unreachable = await outcomes().judge(job, new EngineError("rejected", "media_unreachable", "The address does not answer", true));
+        const network = await outcomes().judge(job, new Error("connect ECONNREFUSED"));
 
         expect(failed).toMatchObject({ action: "retry", outcome: { result: "retry", newDetails: { failureCode: "engine_unavailable" } } });
         expect(unreachable).toMatchObject({ action: "retry", outcome: { newDetails: { failureCode: "media_unreachable" } } });
         expect(network).toMatchObject({ action: "retry", outcome: { newDetails: { failureCode: "engine_unavailable" } } });
     });
 
-    it("fails the request when the medium is not acceptable", () => {
-        expect(EngineOutcomes.judge(job, new EngineError("rejected", "media_access_denied", "No access", true))).toEqual({ action: "fail", code: "media_access_denied", message: "No access", retryable: true });
-        expect(EngineOutcomes.judge(job, new EngineError("rejected", "media_too_long", "Too long", false))).toMatchObject({ action: "fail", code: "media_too_long", retryable: false });
+    it("ends the request when the medium is not acceptable", async () => {
+        expect(await outcomes().judge(job, new EngineError("rejected", "media_access_denied", "No access", true))).toEqual({ action: "fail", failure: { reason_code: "media_access_denied", message: "No access", retryable: true, attempts: 1 } });
+        expect(await outcomes().judge(job, new EngineError("rejected", "media_too_long", "Too long", false))).toMatchObject({ action: "fail", failure: { reason_code: "media_too_long", retryable: false } });
+    });
+
+    it("ends the request at once, with engine_rejected, when the engine refuses the call as not valid", async () => {
+        expect(await outcomes().judge(job, new EngineError("rejected", "invalid_request", "regions must be a non-empty list", false))).toMatchObject({ action: "fail", failure: { reason_code: "engine_rejected", retryable: false } });
+    });
+
+    it("waits for an operator, and raises an alert, when the engine refuses the token", async () => {
+        alerts.length = 0;
+
+        expect(await outcomes().judge(job, new EngineError("unauthorized", "engine_unauthorized", "A valid engine token is required", true, 60_000))).toMatchObject({ action: "wait", waitingFor: "operator", outcome: { result: "notYet", retryAfterMs: 60_000 } });
+        expect(alerts).toEqual(["engine_unauthorized"]);
+    });
+
+    it("waits while the engine is not there, keeping when this job first found it away, and alerts past the grace", async () => {
+        alerts.length = 0;
+
+        const outage = new EngineError("unavailable", "engine_unavailable", "connect ECONNREFUSED", true, 5000, true);
+        const first = await outcomes().judge(job, outage);
+        const since = ((first as unknown as { outcome: { newDetails: { engineDownSince: string } } }).outcome.newDetails).engineDownSince;
+        const later = await outcomes().judge({ ...job, details: { ...(job.details as object), engineDownSince: new Date(Date.now() - 600_000).toISOString() } } as unknown as ProcessQueue, outage);
+
+        expect(first).toMatchObject({ action: "wait", waitingFor: "engine_outage", outcome: { result: "notYet", retryAfterMs: 5000 } });
+        expect(Date.now() - Date.parse(since)).toBeLessThan(5000);
+        expect(alerts).toEqual(["engine_unavailable"]);
+        expect(later).toMatchObject({ action: "wait", waitingFor: "engine_outage" });
+    });
+});
+
+describe("the side of a failure", () => {
+    it("rejects for what only the requester can change, and fails for what the service could not do", () => {
+        expect(["media_unreachable", "media_access_denied", "media_host_not_allowed", "media_unsupported", "media_too_long", "language_unsupported"].map((code) => FailureSides.statusOf(code as FailureCode))).toEqual(Array(6).fill("REJECTED"));
+        expect(["engine_unavailable", "engine_rejected", "event_too_large", "retries_exhausted"].map((code) => FailureSides.statusOf(code as FailureCode))).toEqual(Array(4).fill("FAILED"));
     });
 });
 

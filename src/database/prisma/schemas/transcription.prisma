@@ -1,12 +1,57 @@
+/// Where a request is. Each value means one thing; `stage` and `waiting_for` say more within it.
 enum RequestStatus {
+  /// Accepted, waiting for its turn in the pipeline.
   QUEUED
+  /// Its turn came and the requester was asked for the address of its medium.
   AWAITING_MEDIA
-  PLANNING
+  /// The engine reads the medium and finds its speech and languages.
+  PREPARING
+  /// The medium is prepared and cut into windows; no window has started yet.
+  PREPARED
+  /// At least one window has started.
   TRANSCRIBING
+  /// Every window is done; the result is being put together.
   ASSEMBLING
   COMPLETED
+  /// Ended by the side of the requester: an address that may not be read, a medium that is not acceptable.
+  REJECTED
+  /// Ended by the side of the service: the engine, or attempts run out.
   FAILED
   CANCELED
+
+  @@schema("transcription")
+}
+
+/// The step a request is at within its status, when the status has several.
+enum RequestStage {
+  /// The plan holds its job and waits for a lane of the engine.
+  waiting_lane
+  /// The engine downloads the medium and finds its speech and languages.
+  reading
+  /// The engine lost the medium and reads it again.
+  reading_again
+  /// The last attempt failed; the job tries again later.
+  retrying
+
+  @@schema("transcription")
+}
+
+/// What a request waits for, when nothing is being done for it.
+enum RequestWait {
+  /// Its turn in the pipeline (`WORKER_PIPELINE_REQUESTS`).
+  pipeline
+  /// The requester: the address of its medium.
+  requester
+  /// A lane of the engine to read the medium.
+  engine_lane
+  /// The engine, which answered that it is full.
+  engine_busy
+  /// The engine, which does not answer.
+  engine_outage
+  /// An operator: the engine refuses the token of the service.
+  operator
+  /// A slot of the engine for one of its windows.
+  window_slot
 
   @@schema("transcription")
 }
@@ -28,6 +73,8 @@ enum RequestSource {
 
 enum WindowStatus {
   PENDING
+  /// Its call to the engine has started.
+  RUNNING
   DONE
 
   @@schema("transcription")
@@ -45,16 +92,20 @@ model Request {
   mediaContentType String?         @map("media_content_type") @db.VarChar(255)
   options          Json
   status           RequestStatus
+  stage            RequestStage?
+  waitingFor       RequestWait?    @map("waiting_for")
   history          Json
   language         String?         @db.VarChar(16)
   languages        Json?
   mediaId          String?         @map("media_id") @db.VarChar(64)
   mediaRequestedAt DateTime?       @map("media_requested_at") @db.Timestamptz(3)
   mediaRequests    Int             @default(0) @map("media_requests")
+  mediaAttempt     Int             @default(0) @map("media_attempt")
   durationMs       Int?            @map("duration_ms")
   speechMs         Int?            @map("speech_ms")
   windowsTotal     Int             @default(0) @map("windows_total")
   windowsDone      Int             @default(0) @map("windows_done")
+  windowsRunning   Int             @default(0) @map("windows_running")
   failure          Json?
   startedAt        DateTime?       @map("started_at") @db.Timestamptz(3)
   finishedAt       DateTime?       @map("finished_at") @db.Timestamptz(3)
@@ -67,6 +118,7 @@ model Request {
   @@index([owner, createdAt, uuid])
   @@index([createdAt, uuid])
   @@index([status, finishedAt])
+  @@index([status, mediaRequestedAt])
   @@index([reference])
   @@map("request")
   @@schema("transcription")
@@ -112,5 +164,18 @@ model Transcript {
 
   @@index([expiresAt])
   @@map("transcript")
+  @@schema("transcription")
+}
+
+/// What is left of a request past its retention: enough to refuse its `request.uuid` again.
+model RequestTombstone {
+  uuid       String        @id @db.Uuid
+  owner      String        @db.VarChar(255)
+  status     RequestStatus
+  finishedAt DateTime?     @map("finished_at") @db.Timestamptz(3)
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("request_tombstone")
   @@schema("transcription")
 }

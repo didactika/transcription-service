@@ -87,10 +87,11 @@ describe("the AsyncAPI contract", () => {
 
         const canceled = await ask("/cancel.mp4");
 
-        await app.get(RequestsService).submitOrder({ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: randomUUID(), reference: "example-100002", priority: "low" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } });
+        await app.get(RequestsService).submitOrders([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: randomUUID(), reference: "example-100002", priority: "low" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } }]);
 
-        await drainQueue(app);
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
         await app.inject({ method: "DELETE", url: `/v1/transcriptions/${canceled}`, headers: admin.header });
+        await drainQueue(app);
 
         const prisma = app.get(PrismaService);
         const job = await prisma.processQueue.create({ data: { type: ProcessType.MEDIA_RELEASE, status: ProcessStatus.PROCESSING, details: { mediaId: "6f1f2b5e-6c1e-4d5e-9f00-000000000001" } } });

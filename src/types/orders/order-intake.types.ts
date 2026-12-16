@@ -6,3 +6,10 @@ export interface PendingIntake {
     readonly resolve: () => void;
     readonly reject: (error: unknown) => void;
 }
+
+/** An order of a batch, as the worker applies it: its job, the attempts the job spent and the order. */
+export interface IntakeJob {
+    readonly id: number;
+    readonly attempts: number;
+    readonly details: OrderIntakeDetails;
+}

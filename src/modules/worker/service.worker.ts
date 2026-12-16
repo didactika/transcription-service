@@ -7,15 +7,17 @@ import { EngineClient } from "../engine/engine.client";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import { RoutedWorker } from "../queue/routed.worker";
+import FailureSides from "../requests/failure-sides";
+import { OrderIntakeFailures } from "../requests/order-intake-failures";
 import { OrderIntakeRunner } from "../requests/order-intake.runner";
-import { RequestLedger } from "../requests/request-ledger";
+import { PIPELINE_STATUSES, RequestLedger } from "../requests/request-ledger";
 import { AssemblyRunner } from "../transcription/assembly.runner";
 import { MediaReleaseRunner } from "../transcription/media-release.runner";
 import { MediaRequests } from "../transcription/media-requests";
 import { PlanRunner } from "../transcription/plan.runner";
 import { WindowRunner } from "../transcription/window.runner";
 import { RetentionRunner } from "./runners/retention.runner";
-import type { RequestJobDetails, RetentionCleanupDetails, TranscriptionWindowDetails } from "../../types/queue/process-details.types";
+import type { OrderIntakeDetails, RequestJobDetails, RetentionCleanupDetails, TranscriptionWindowDetails } from "../../types/queue/process-details.types";
 import type { ProcessRoutes, ProcessUpdate } from "../../types/queue/process-queue.types";
 
 const RETENTION_TARGETS: readonly RetentionCleanupDetails["target"][] = [
@@ -47,7 +49,8 @@ const REQUEST_JOBS: ReadonlySet<ProcessType> = new Set([
  *
  * A job that ends in FAILED publishes `notification_generated` in the same
  * transaction that records the failure, and, when it belongs to a request,
- * fails the request and publishes `transcription_failed`.
+ * fails the request and publishes `transcription_failed`; an order that could
+ * not be applied fails the request it names.
  */
 @Injectable()
 export class ServiceWorker extends RoutedWorker {
@@ -78,6 +81,7 @@ export class ServiceWorker extends RoutedWorker {
         retention: RetentionRunner,
         private readonly engine: EngineClient,
         private readonly media: MediaRequests,
+        private readonly orderFailures: OrderIntakeFailures,
     ) {
         super(queue);
 
@@ -111,8 +115,18 @@ export class ServiceWorker extends RoutedWorker {
             return;
         }
 
+        if (process.type === ProcessType.ORDER_INTAKE) {
+            await runTransaction(async () => {
+                await super.saveResult(process, update);
+                await this.orderFailures.settle((update.details ?? process.details) as unknown as OrderIntakeDetails, update.attempts);
+            });
+
+            return;
+        }
+
         const details = (update.details ?? process.details) as unknown as Partial<TranscriptionWindowDetails> & Partial<RequestJobDetails>;
         const requestUuid = REQUEST_JOBS.has(process.type) ? details.requestUuid : undefined;
+        const code = details.failureCode && FailureSides.isCode(details.failureCode) ? details.failureCode : "retries_exhausted";
 
         await runTransaction(async () => {
             await super.saveResult(process, update);
@@ -123,7 +137,7 @@ export class ServiceWorker extends RoutedWorker {
 
             if (requestUuid) {
                 await this.ledger.fail(requestUuid, {
-                    reason_code: details.failureCode ?? "retries_exhausted",
+                    reason_code: code,
                     message: "The transcription could not be completed after several attempts.",
                     retryable: true,
                     attempts: update.attempts,
@@ -141,7 +155,7 @@ export class ServiceWorker extends RoutedWorker {
                             job_type: process.type,
                             ...(requestUuid ? { request_uuid: requestUuid } : {}),
                             ...(typeof details.index === "number" ? { window: details.index } : {}),
-                            reason_code: details.failureCode ?? "retries_exhausted",
+                            reason_code: code,
                             attempts: update.attempts,
                         },
                     },
@@ -151,15 +165,25 @@ export class ServiceWorker extends RoutedWorker {
     }
 
     /**
-     * A plan of a request that has no medium yet starts a new request down the
-     * pipeline, so it is claimed only while fewer requests are in it than
-     * `WORKER_PIPELINE_REQUESTS` (three per slot of the engine by default):
-     * waiting for their medium, holding it before their plan, being prepared or
-     * being transcribed. That keeps the engine fed, as the next media are asked
-     * for and prepared while the slots transcribe, without asking for more
-     * addresses than can be read before their grants run out, nor preparing
-     * more audio than the cache needs. The rest stay in their place in the
-     * queue without being looked at.
+     * A plan of a request still waiting for its turn (`QUEUED`, asked for
+     * through the API or by an order, with its medium or without it) lets a new
+     * request into the pipeline, so it is claimed only while fewer requests are
+     * in it than `WORKER_PIPELINE_REQUESTS` (three per slot of the engine by
+     * default): waiting for their medium, being prepared, prepared or being
+     * transcribed, and those whose plan was claimed and has not moved them yet.
+     * That keeps the engine fed, as the next media are asked for and prepared
+     * while the slots transcribe, without asking for more addresses than can be
+     * read before their grants run out, nor preparing more audio than the cache
+     * needs.
+     *
+     * One such plan is let in per claim, the first in the order of the queue
+     * (the API before the bus, then by priority), so that one claim never lets
+     * in more than the room the count saw. A plan of a request already let in
+     * (being prepared, its medium given) is always claimable. The rest stay in
+     * their place in the queue without being looked at.
+     *
+     * Raw SQL for correctness: the claim is one SQL statement, and the turn of
+     * a request depends on other rows.
      *
      * @param type - The type of job.
      * @returns The condition on a candidate job.
@@ -167,10 +191,21 @@ export class ServiceWorker extends RoutedWorker {
     protected override claimCondition(type: ProcessType): Prisma.Sql {
         if (type !== ProcessType.TRANSCRIPTION_PLAN) return Prisma.sql`TRUE`;
 
-        // Raw SQL for correctness: the claim is one SQL statement, and the turn to ask for a medium depends on other rows.
+        const pipeline = Prisma.join(PIPELINE_STATUSES.map((status) => Prisma.sql`${status}::"transcription"."RequestStatus"`));
+
         return Prisma.sql`(
-            EXISTS (SELECT 1 FROM "transcription"."request" r WHERE r."uuid" = (candidate."details"->>'requestUuid')::uuid AND (r."media_url" IS NOT NULL OR r."status" <> 'QUEUED'))
-            OR (SELECT count(*) FROM "transcription"."request" WHERE "status" IN ('AWAITING_MEDIA', 'PLANNING', 'TRANSCRIBING') OR ("status" = 'QUEUED' AND "media_url" IS NOT NULL)) < ${this.pipelineRequests()}
+            NOT EXISTS (SELECT 1 FROM "transcription"."request" r WHERE r."uuid" = (candidate."details"->>'requestUuid')::uuid AND r."status" = 'QUEUED')
+            OR (
+                (SELECT count(*) FROM "transcription"."request" WHERE "status" IN (${pipeline}))
+                + (SELECT count(*) FROM "operations"."process_queue" claimed
+                   JOIN "transcription"."request" cr ON cr."uuid" = (claimed."details"->>'requestUuid')::uuid AND cr."status" = 'QUEUED'
+                   WHERE claimed."type" = 'TRANSCRIPTION_PLAN' AND claimed."status" = 'PROCESSING') < ${this.pipelineRequests()}
+                AND NOT EXISTS (
+                    SELECT 1 FROM "operations"."process_queue" earlier
+                    JOIN "transcription"."request" er ON er."uuid" = (earlier."details"->>'requestUuid')::uuid AND er."status" = 'QUEUED'
+                    WHERE earlier."type" = 'TRANSCRIPTION_PLAN' AND earlier."status" IN ('PENDING', 'RETRYING') AND earlier."available_at" <= now()
+                      AND (earlier."priority", earlier."available_at", earlier."id") < (candidate."priority", candidate."available_at", candidate."id"))
+            )
         )`;
     }
 

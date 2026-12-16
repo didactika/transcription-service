@@ -28,6 +28,10 @@ export class OrderSubscriberService implements OnApplicationShutdown {
 
     private consumer: ResilientConsumer | null = null;
 
+    private starting: Promise<void> | null = null;
+
+    private stopping: Promise<void> | null = null;
+
     public constructor(
         private readonly config: ConfigService,
         private readonly stores: EventStores,
@@ -36,11 +40,39 @@ export class OrderSubscriberService implements OnApplicationShutdown {
     ) {}
 
     /**
-     * Starts consuming.
+     * Starts consuming, once: a second call while the first is under way waits
+     * for it instead of opening a second consumer.
      */
     public async start(): Promise<void> {
-        if (this.consumer) return;
+        this.starting ??= this.open().catch((error: unknown) => {
+            this.starting = null;
 
+            throw error;
+        });
+
+        await this.starting;
+    }
+
+    /**
+     * Stops in order: the consumer stops taking messages and lets those in
+     * hand finish; then the orders they recorded are written; then the
+     * metrics. Called by the entry point before it closes the database, and
+     * again, doing nothing, by the shutdown of the application.
+     */
+    public async stop(): Promise<void> {
+        this.stopping ??= this.close();
+
+        await this.stopping;
+    }
+
+    /**
+     * Stops when the application shuts down, if the entry point did not first.
+     */
+    public async onApplicationShutdown(): Promise<void> {
+        await this.stop();
+    }
+
+    private async open(): Promise<void> {
         ResilientMqLoggingAdapter.configure();
 
         const stores = await this.stores.load();
@@ -84,16 +116,16 @@ export class OrderSubscriberService implements OnApplicationShutdown {
         this.logger.log(`Taking orders from ${queue} on the exchange ${exchange}`);
     }
 
-    /**
-     * Stops consuming, letting the orders in progress finish.
-     */
-    public async onApplicationShutdown(): Promise<void> {
+    private async close(): Promise<void> {
+        await this.starting?.catch(() => undefined);
+
         const consumer = this.consumer;
 
         this.consumer = null;
 
         if (consumer) await consumer.stop();
 
+        await this.intake.drain();
         await this.stores.flushMetrics();
     }
 

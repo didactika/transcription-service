@@ -93,7 +93,8 @@ export class EventStores {
      */
     private async build(): Promise<PrismaEventStores> {
         const { PrismaEventStoreFactory } = loadConnector();
-        const publisher = process.env.RUNTIME_NAME === "publisher" || process.env.RUNTIME_NAME === "subscriber";
+        const runtime = this.config.get<string>("RUNTIME_NAME");
+        const publisher = runtime === "publisher" || runtime === "subscriber";
         const enabled = publisher && this.config.get<boolean>("RESILIENTMQ_METRICS_ENABLED") === true;
 
         return new PrismaEventStoreFactory({
