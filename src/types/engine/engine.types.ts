@@ -13,6 +13,20 @@ export interface TranscribedWindow {
     readonly models: Record<string, string>;
 }
 
+/** The threads the engine runs, part by part, against the cores of its container. */
+export interface EngineThreadBudget {
+    /** Threads of the slots: slots times threads per slot. */
+    readonly slots: number;
+    /** Threads of the analysis lanes: lanes times threads per lane. */
+    readonly analysis: number;
+    /** Threads of the downloads: one ffmpeg of one thread each. */
+    readonly downloads: number;
+    /** Their sum, which the engine keeps within its cores. */
+    readonly total: number;
+    /** The cores of the container of the engine. */
+    readonly cores: number;
+}
+
 /** What the engine says of its capacity. */
 export interface EngineCapacity {
     readonly device: string;
@@ -26,6 +40,10 @@ export interface EngineCapacity {
     readonly prepare_slots?: number;
     /** Media downloaded at once, apart from the slots; absent on an engine that prepares inside its slots. */
     readonly downloads?: number;
+    /** Threads of each analysis lane, which identifies the languages of a medium; absent on an older engine. */
+    readonly analysis_threads?: number;
+    /** The threads of every part of the engine, their total and the cores they share; absent on an older engine. */
+    readonly thread_budget?: EngineThreadBudget;
     /** The main model, which transcribes every language not sent to another one. */
     readonly model?: string;
     /** The model that tells the language of each stretch of speech. */

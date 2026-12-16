@@ -47,8 +47,10 @@ class WhisperModel:
         :param revision: Exact revision.
         :param languages: Languages the model transcribes.
         :param model_dir: Where the weights are kept.
-        :param threads: Threads per call.
-        :param slots: Calls that may run at once.
+        :param threads: Threads per call (`intra_threads` of CTranslate2).
+        :param slots: Calls that may run at once, each with a team of `threads` of its own
+            (`inter_threads` of CTranslate2): the slots, plus the analysis lanes when the model
+            also identifies languages, or only the lanes when that is all it does.
         :param compute_type: Precision of the weights in memory: `int8`, `int8_float32`, `float32`.
         :param beam_size: Width of the search; 1 is greedy.
         :param batch_size: Clips decoded together.

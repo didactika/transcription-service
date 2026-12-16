@@ -4,6 +4,17 @@ The figures come from the cores and the memory the container really has (its cgr
 limits, not the host's), unless the configuration fixes them. Every slot runs one batch
 of the model at a time with its own team of threads: more slots than cores only make
 them wait for each other, and fewer leave cores idle.
+
+Every thread the engine starts is counted against the cores, so that the container never
+runs more threads than it has cores:
+
+- each slot runs its model with `threads_per_slot` threads;
+- each analysis lane finds the speech (on one thread) and then the language of each
+  region with `analysis_threads` threads;
+- each download runs one ffmpeg on one thread.
+
+`slots x threads_per_slot + prepare_slots x analysis_threads + downloads` stays within the
+cores: the slots get the cores the analysis lanes and the downloads leave.
 """
 
 import os
@@ -16,6 +27,14 @@ MEMINFO = Path("/proc/meminfo")
 MODEL_MEMORY_BYTES = 2 * 1024**3
 SLOT_MEMORY_BYTES = 768 * 1024**2
 DOWNLOAD_MEMORY_BYTES = 128 * 1024**2
+BASE_THREADS_PER_SLOT = 4
+"""Threads a slot is planned with before the cores left are shared out; the batch size follows it."""
+MAX_THREADS_PER_SLOT = 8
+"""Most threads a slot gets from the cores left: the study found one transcription no faster with more."""
+ANALYSIS_THREADS = 2
+"""Threads of each analysis lane, for the model that identifies languages."""
+DOWNLOAD_THREADS = 1
+"""Threads of each download: ffmpeg and ffprobe run with `-threads 1`."""
 
 
 @dataclass(frozen=True)
@@ -30,6 +49,20 @@ class Plan:
     memory_budget_bytes: Optional[int]
     prepare_slots: int = 1
     downloads: int = 2
+    analysis_threads: int = ANALYSIS_THREADS
+    wanted_threads: int = 0
+    """The threads per slot the configuration asked for when they had to be cut to fit the cores, else 0."""
+
+    @property
+    def thread_budget(self) -> dict[str, int]:
+        """The threads of every part of the engine and their sum, against the cores.
+
+        :returns: Threads of the slots, of the analysis lanes and of the downloads, their total and the cores.
+        """
+        slots = self.slots * self.threads_per_slot
+        analysis = self.prepare_slots * self.analysis_threads
+        downloads = self.downloads * DOWNLOAD_THREADS
+        return {"slots": slots, "analysis": analysis, "downloads": downloads, "total": slots + analysis + downloads, "cores": self.cores}
 
     def describe(self) -> str:
         """One line for the log.
@@ -37,8 +70,12 @@ class Plan:
         :returns: The description.
         """
         memory = f"{self.memory_bytes / 1024**3:.1f} GiB" if self.memory_bytes else "unknown memory"
-        return (f"{self.cores} cores, {memory}: {self.slots} slots x {self.threads_per_slot} threads, batches of {self.batch_size}; "
-                f"{self.prepare_slots} preparing, {self.downloads} downloads")
+        budget = self.thread_budget
+        cut = f" (ENGINE_THREADS_PER_SLOT={self.wanted_threads} cut to fit the cores)" if self.wanted_threads else ""
+        over = "; more threads than cores: lower ENGINE_SLOTS, ENGINE_DOWNLOADS or ENGINE_ANALYSIS_THREADS" if budget["total"] > self.cores else ""
+        return (f"{self.cores} cores, {memory}: {self.slots} slots x {self.threads_per_slot} threads{cut}, batches of {self.batch_size}; "
+                f"{self.prepare_slots} preparing x {self.analysis_threads} threads, {self.downloads} downloads x {DOWNLOAD_THREADS} thread; "
+                f"{budget['total']} threads for {self.cores} cores{over}")
 
 
 def _read(path: Path) -> Optional[str]:
@@ -81,16 +118,23 @@ def memory_limit(cgroup: Path = CGROUP, meminfo: Path = MEMINFO) -> Optional[int
 
 def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, threads: int = 0, batch: int = 0,
              model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES, prepare_slots: int = 1,
-             downloads: int = 0) -> Plan:
-    """The plan for a machine. Fixed values win; the rest is worked out.
+             downloads: int = 0, analysis_threads: int = ANALYSIS_THREADS, analysis_on_slot_threads: bool = False) -> Plan:
+    """The plan for a machine. Fixed values win, except threads per slot that do not fit
+    the cores; the rest is worked out.
 
-    About four threads per slot keep a CPU model busy without the slots fighting for
-    caches; the memory left after one copy of the model bounds how many slots fit. The
-    slots only transcribe: preparing a medium runs apart, so a download never holds a slot.
-    Each preparing lane takes the memory of a slot (the whole audio and the models that find
-    the speech and its language), each download a little for ffmpeg, and the slots get the rest.
+    The slots are first planned with four threads each, which with the memory left after one
+    copy of the models bounds how many fit. The slots only transcribe: preparing a medium runs
+    apart, so a download never holds a slot. Each analysis lane takes the memory of a slot (the
+    whole audio and the models that find the speech and its language) and `analysis_threads`
+    cores, the lanes together never more than a quarter of the cores (at least one thread
+    each), each download a little memory and one core for ffmpeg, and the slots get the rest.
     Unless fixed, there are as many downloads as slots, so that a medium can be read for each
-    slot while the slots transcribe; each slot then takes its download's memory with it.
+    slot while the slots transcribe; each slot then takes its download's memory and core with it.
+
+    Once the slots are known they share out the cores the lanes and the downloads leave, at
+    most eight threads each; threads fixed by hand are cut to that share when they do not fit.
+    The batch size follows the four threads of the first step, or the threads fixed by hand,
+    so that more threads never make a slot take more memory.
 
     :param cores: Cores available.
     :param memory: Memory available, in bytes, if known.
@@ -102,22 +146,37 @@ def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, th
     :param slot_bytes: Memory one transcription takes while it runs.
     :param prepare_slots: Media analysed at once, apart from the slots.
     :param downloads: Media downloaded at once, apart from the slots; 0 for as many as slots.
+    :param analysis_threads: Threads of each analysis lane, cut to a quarter of the cores for
+        every lane together.
+    :param analysis_on_slot_threads: Whether the model that identifies languages is a model that
+        transcribes and cannot change its threads per call (CTranslate2): an analysis lane then
+        runs it with the threads of a slot.
     :returns: The plan.
     """
     budget = int(memory * share) if memory else None
-    threads = threads or max(1, min(4, cores))
-    by_cores = max(1, cores // threads)
+    analysis_threads = max(1, min(analysis_threads, cores // (4 * prepare_slots)))
+    base = threads or max(1, min(BASE_THREADS_PER_SLOT, cores))
+    lane = base if analysis_on_slot_threads else analysis_threads
+    room = cores - prepare_slots * lane - downloads * DOWNLOAD_THREADS
+    by_cores = max(1, room // (base + (0 if downloads else DOWNLOAD_THREADS)))
     apart = prepare_slots * slot_bytes + downloads * DOWNLOAD_MEMORY_BYTES
     per_slot = slot_bytes + (0 if downloads else DOWNLOAD_MEMORY_BYTES)
     by_memory = max(1, (budget - model_bytes - apart) // max(1, per_slot)) if budget else by_cores
     slots = slots or max(1, min(by_cores, by_memory))
     downloads = downloads or slots
-    batch = batch or max(1, min(16, threads * 2))
-    return Plan(cores, memory, slots, threads, batch, budget, prepare_slots, downloads)
+    batch = batch or max(1, min(16, base * 2))
+    left = cores - downloads * DOWNLOAD_THREADS - (0 if analysis_on_slot_threads else prepare_slots * analysis_threads)
+    share_of_left = max(1, left // (slots + (prepare_slots if analysis_on_slot_threads else 0)))
+    wanted = 0
+    if not threads:
+        threads = min(MAX_THREADS_PER_SLOT, share_of_left)
+    elif threads > share_of_left:
+        wanted, threads = threads, share_of_left
+    return Plan(cores, memory, slots, threads, batch, budget, prepare_slots, downloads, threads if analysis_on_slot_threads else analysis_threads, wanted)
 
 
 def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES,
-         prepare_slots: int = 1, downloads: int = 0) -> Plan:
+         prepare_slots: int = 1, downloads: int = 0, analysis_threads: int = ANALYSIS_THREADS, analysis_on_slot_threads: bool = False) -> Plan:
     """The plan for this machine.
 
     :param share: Part of the memory the engine may plan for.
@@ -128,6 +187,9 @@ def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_b
     :param slot_bytes: Memory one transcription takes while it runs.
     :param prepare_slots: Media analysed at once, apart from the slots.
     :param downloads: Media downloaded at once, apart from the slots; 0 for as many as slots.
+    :param analysis_threads: Threads of each analysis lane.
+    :param analysis_on_slot_threads: Whether an analysis lane runs with the threads of a slot (see :func:`work_out`).
     :returns: The plan.
     """
-    return work_out(available_cores(), memory_limit(), share, slots, threads, batch, model_bytes, slot_bytes, prepare_slots, downloads)
+    return work_out(available_cores(), memory_limit(), share, slots, threads, batch, model_bytes, slot_bytes, prepare_slots, downloads,
+                    analysis_threads, analysis_on_slot_threads)

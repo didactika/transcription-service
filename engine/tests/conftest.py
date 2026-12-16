@@ -49,7 +49,8 @@ def wav(samples: np.ndarray) -> bytes:
 
 
 class MediaServer:
-    """Serves files from memory, with redirections, refusals and slow files on demand.
+    """Serves files from memory, with redirections, refusals (with the headers of
+    `answer_headers`) and slow files on demand.
 
     A slow file sends its first :data:`SLOW_HEAD` bytes at once, so that its header is read
     at once, and the rest in chunks of :data:`SLOW_CHUNK` bytes, `slow[path]` seconds apart.
@@ -62,6 +63,7 @@ class MediaServer:
         self.files: dict[str, bytes] = {}
         self.redirects: dict[str, str] = {}
         self.status: dict[str, int] = {}
+        self.answer_headers: dict[str, dict[str, str]] = {}
         self.referers: dict[str, str] = {}
         self.slow: dict[str, float] = {}
         server = self
@@ -83,6 +85,8 @@ class MediaServer:
                     return
                 if self.path in server.status:
                     self.send_response(server.status[self.path])
+                    for name, value in server.answer_headers.get(self.path, {}).items():
+                        self.send_header(name, value)
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return

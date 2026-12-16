@@ -383,7 +383,7 @@ paths:
                 capacity:
                   value:
                     device: cpu
-                    cores: 16
+                    cores: 22
                     slots: 4
                     slots_free: 3
                     prepare_slots: 1
@@ -391,6 +391,8 @@ paths:
                     downloads: 4
                     downloads_free: 3
                     threads_per_slot: 4
+                    analysis_threads: 2
+                    thread_budget: { slots: 16, analysis: 2, downloads: 4, total: 22, cores: 22 }
                     batch_size: 8
                     memory_budget_bytes: 25769803776
                     media_prepared: 2
@@ -1139,7 +1141,18 @@ components:
         prepare_slots_free: { type: integer }
         downloads: { type: integer, description: Media downloaded at once, apart from the slots. }
         downloads_free: { type: integer }
-        threads_per_slot: { type: integer }
+        threads_per_slot: { type: integer, description: Threads of each slot. }
+        analysis_threads: { type: integer, description: 'Threads of each analysis lane, which identifies the languages of a medium (`ENGINE_ANALYSIS_THREADS`).' }
+        thread_budget:
+          type: object
+          required: [slots, analysis, downloads, total, cores]
+          description: The threads of every part of the engine; their total stays within the cores of its container.
+          properties:
+            slots: { type: integer, description: Slots times threads per slot. }
+            analysis: { type: integer, description: Analysis lanes times threads per lane. }
+            downloads: { type: integer, description: 'Downloads, one ffmpeg of one thread each.' }
+            total: { type: integer, description: The sum of the three. }
+            cores: { type: integer, description: The cores of the container of the engine. }
         batch_size: { type: integer }
         memory_budget_bytes: { type: integer }
         media_prepared: { type: integer, description: Media whose audio the engine keeps in its cache. }

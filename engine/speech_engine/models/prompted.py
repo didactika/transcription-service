@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from ..protocols import Word
+from .threads import single_inter_op, use_threads
 from .weights import fetch
 from .words import clean, spread
 
@@ -67,7 +68,8 @@ class PromptedModel:
             import torch
             from transformers import AutoModelForMultimodalLM, AutoProcessor
 
-            torch.set_num_threads(self.threads)
+            single_inter_op(torch)
+            use_threads(torch, self.threads)
             folder = fetch(self.repository, self.revision, self.model_dir / self.name)
             processor = AutoProcessor.from_pretrained(folder)
             model = AutoModelForMultimodalLM.from_pretrained(folder, dtype=torch.float32).eval()
@@ -81,6 +83,7 @@ class PromptedModel:
         """See :class:`..protocols.SpeechModel`."""
         self.load()
         torch, processor, model = self._bundle
+        use_threads(torch, self.threads)
         with torch.inference_mode():
             inputs = processor.apply_transcription_request(audio=[piece.astype("float32") for piece in pieces],
                                                            language=self.names.get(language, language), sampling_rate=SAMPLE_RATE)

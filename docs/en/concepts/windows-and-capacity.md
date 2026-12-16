@@ -25,7 +25,7 @@ The progress of a request is counted in windows: `windows.done` of `windows.tota
 
 The engine does not take every call it receives. It has a fixed number of *slots*; a slot is the right to transcribe one window. A call that finds a free slot takes it and gives it back when it ends.
 
-Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (as many as slots) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory of a slot. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe.
+Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (as many as slots) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory of a slot. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe. Each lane has threads of its own, which the plan counts against the cores: see how the engine plans its capacity, below.
 
 A download is bounded by the length of the medium (see the limits below), and the engine stops working on a medium as soon as the worker that called hangs up, for instance when its call passed `ENGINE_CALL_DEADLINE_MS`: ffprobe and ffmpeg are stopped, the partial audio is deleted and both lanes are freed. Such work is counted in `speech_engine_abandoned_total`, not as a failure.
 
@@ -44,45 +44,101 @@ The Whisper models work another way. Whisper always hears clips of 30 seconds an
 
 ## How the engine plans its capacity
 
-When it starts, the engine measures the processor cores and the memory its container may use, and plans from them:
+When it starts, the engine measures the processor cores and the memory its container may use, and plans from them. Every thread it will run is counted against the cores, so that the container never has more threads ready to run than cores to run them on.
+
+### Where the threads go
+
+A medium goes through three lanes of the engine, one after the other, and each lane has threads of its own:
+
+| Lane | How many at once | Threads of each | What runs there |
+|---|---|---|---|
+| Download | `ENGINE_DOWNLOADS`, as many as slots by default | 1 | ffprobe and ffmpeg read the audio of the medium; both run with `-threads 1`, which is all that reading audio needs |
+| Analysis | `ENGINE_PREPARE_SLOTS` (1) | `ENGINE_ANALYSIS_THREADS` (2) | The voice detector finds the speech on one thread, then the model that identifies languages hears each region with the threads of the lane |
+| Slot | The slots | The threads per slot | The model transcribes a window |
+
+The plan keeps the sum within the cores:
+
+```text
+slots × threads per slot + analysis lanes × analysis threads + downloads ≤ cores
+```
+
+Every runtime gets exactly the threads the plan gives it: PyTorch (Cohere Transcribe, Rumble) sets them call by call, so the same model transcribes with the threads of a slot and identifies languages with those of an analysis lane; CTranslate2 (Whisper) keeps one team of threads for each call that may run at once, one per slot, and one per analysis lane for the model that identifies languages; ONNX Runtime (Parakeet, Canary) shares one team of the threads of a slot between the slots, and the voice detector runs on one thread. Libraries the plan gives no threads to (the arithmetic of NumPy, the tokenizers) run on one thread.
+
+When the model that identifies languages is a Whisper model that also transcribes (`ENGINE_LANGUAGE_MODEL` equal to `ENGINE_MODEL`, or to a model of `ENGINE_LANGUAGE_ROUTES`), CTranslate2 cannot change its threads from one call to the next: the analysis lane then runs it with the threads of a slot, and the plan counts it so.
+
+### The steps of the plan
 
 | Value | How it is planned |
 |---|---|
 | Memory budget | Memory of the container × `ENGINE_MEMORY_SHARE` (0.8 by default) |
-| Threads per slot | 4, or the number of cores when there are fewer than 4 |
-| Slots by cores | Cores divided by the threads per slot |
-| Slots by memory | (Budget − memory of the weights of every model picked − one transcription per preparing lane − 128 MB per download) divided by the memory one transcription needs |
+| Analysis threads | `ENGINE_ANALYSIS_THREADS` (2), the analysis lanes together at most a quarter of the cores, at least 1 thread each: 1 in a container of fewer than 8 cores |
+| Threads to plan the slots with | 4, or the number of cores when there are fewer |
+| Slots by cores | (Cores − analysis lanes × analysis threads) divided by the threads to plan with plus 1, the core of the download each slot brings |
+| Slots by memory | (Budget − memory of the weights of every model picked − one transcription per analysis lane − 128 MB per download) divided by the memory one transcription needs |
 | Slots | The smaller of the two, and at least 1 |
-| Batch size | Twice the threads per slot, at most 16; 8 with 4 threads |
+| Downloads | As many as slots |
+| Threads per slot | (Cores − analysis lanes × analysis threads − downloads) divided by the slots, at most 8: the slots get the cores the other lanes leave |
+| Batch size | Twice the threads to plan with, at most 16; 8 with 4 threads. It does not grow with the threads the slots get afterwards, so that more threads never take more memory |
+
+At most 8 threads per slot because one transcription is no faster with more: in the [study on batching and parallelism](page:studies/batching-and-parallelism), Cohere Transcribe ran at 31.8 hours of audio per hour with 8 threads and at 20.5 with 12.
 
 The memory figures of each model come from the catalogue: see [Models reference](page:reference/models).
 
-An example with the default model (`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription) in a container with 16 cores and 30 GiB:
+### Worked example: the production container
+
+The default model (`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription; it also identifies the languages) in a container limited to 20 cores and 6 GiB:
 
 ```text
-budget           = 30 GiB × 0.8                 = 24 GiB (24576 MB)
-threads per slot = 4
-slots by cores   = 16 / 4                       = 4
-slots by memory  = (24576 − 2048 − 768 − 256) / 768 = 27
-slots            = the smaller of 4 and 27      = 4
-batch size       = 4 × 2                        = 8
+budget             = 6 GiB × 0.8                                   = 4915 MB
+threads to plan    = 4
+analysis           = 1 lane × 2 threads                            = 2 threads
+slots by cores     = (20 − 2) / (4 + 1)                            = 3
+slots by memory    = (4915 − 2048 − 768) / (768 + 128)             = 2
+slots              = the smaller of 3 and 2                        = 2
+downloads          = as many as slots                              = 2
+threads per slot   = (20 − 2 − 2) / 2                              = 8
+batch size         = 4 × 2                                         = 8
+threads            = 2 × 8 + 1 × 2 + 2 × 1                         = 20 of 20 cores
 ```
 
-`GET /v1/operations/engine` shows the plan in use:
+Memory decides the slots here: a third slot would not fit in the 6 GiB. The cores it leaves go to the two slots, 8 threads each, the point where one transcription is fastest. The first line of the log of the engine says the same:
+
+```text
+[engine] 20 cores, 6.0 GiB: 2 slots x 8 threads, batches of 8; 1 preparing x 2 threads, 2 downloads x 1 thread; 20 threads for 20 cores
+```
+
+Before the plan counted every thread, the downloads and the analysis lane were left out of it, and ffmpeg and the libraries without threads of their own took one thread per core of the host, which may have more cores than the container.
+
+### Worked example: a larger container
+
+The same model in a container with 16 cores and 30 GiB:
+
+```text
+budget           = 30 GiB × 0.8                           = 24576 MB
+slots by cores   = (16 − 2) / (4 + 1)                     = 2
+slots by memory  = (24576 − 2048 − 768) / (768 + 128)     = 24
+slots            = the smaller of 2 and 24                = 2
+threads per slot = (16 − 2 − 2) / 2                       = 6
+threads          = 2 × 6 + 2 + 2                          = 16 of 16 cores
+```
+
+`GET /v1/operations/engine` shows the plan in use, with `thread_budget`, the threads of every lane and their total against the cores:
 
 ```json
 {
   "device": "cpu",
-  "cores": 16,
-  "slots": 4,
-  "slots_free": 3,
+  "cores": 20,
+  "slots": 2,
+  "slots_free": 1,
   "prepare_slots": 1,
   "prepare_slots_free": 1,
   "downloads": 2,
   "downloads_free": 1,
-  "threads_per_slot": 4,
+  "threads_per_slot": 8,
+  "analysis_threads": 2,
+  "thread_budget": { "slots": 16, "analysis": 2, "downloads": 2, "total": 20, "cores": 20 },
   "batch_size": 8,
-  "memory_budget_bytes": 25769803776,
+  "memory_budget_bytes": 5153960755,
   "media_prepared": 2,
   "model": "cohere-transcribe-2.0-nano",
   "language_model": "cohere-transcribe-2.0-nano",
@@ -96,15 +152,17 @@ batch size       = 4 × 2                        = 8
 
 ### Setting the plan by hand
 
-Three variables of the engine replace the planned values. `0`, the default, means "plan it".
+These variables of the engine replace the planned values. `0`, the default of the first four, means "plan it".
 
 | Variable | Replaces |
 |---|---|
 | `ENGINE_SLOTS` | The number of slots |
-| `ENGINE_THREADS_PER_SLOT` | The threads of each slot |
+| `ENGINE_THREADS_PER_SLOT` | The threads of each slot, cut to the cores the other lanes leave when they do not fit |
 | `ENGINE_BATCH_SIZE` | The regions per batch |
+| `ENGINE_DOWNLOADS` | The downloads at once |
+| `ENGINE_ANALYSIS_THREADS` | The threads of each analysis lane (2) |
 
-A value set by hand is used as it is: the engine does not check that it fits in the memory. [Deployment and sizing](page:guides/deployment-and-sizing) explains when to set them and gives the values the study measured.
+A value set by hand is used as it is: the engine does not check that it fits in the memory. Threads per slot are the exception: when the slots, the analysis lanes and the downloads leave fewer cores than `ENGINE_THREADS_PER_SLOT` asks for, the engine cuts them and says so in its log. When slots and downloads fixed by hand need more threads than cores even with one thread per slot, the log says that too. [Deployment and sizing](page:guides/deployment-and-sizing) explains when to set them and gives the values the study measured.
 
 ## When the engine is full
 
