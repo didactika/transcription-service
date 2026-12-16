@@ -97,7 +97,7 @@ Deje fuera `media.url` para darla más tarde: la solicitud queda en cola y, cuan
 La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud pasa directamente a `preparing`, por delante de los planes de su prioridad que todavía esperan su turno, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). También la acepta una solicitud en transcripción que pidió una dirección nueva porque la anterior caducó: sus ventanas siguen con ella. Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace que la solicitud se rechace. Cuando llegan varias `provide_media` para una solicitud antes de que tome una, cuenta la más reciente por `fired_at`, sea cual sea el orden de llegada: una dirección más antigua no cambia nada.
 
 ```json
-{ "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
+{ "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://media.example.org/audio/lesson-03.m4a?expires=1797076800&signature=c2lnbmF0dXJlLWV4YW1wbGU", "content_type": "audio/mp4" } }
 ```
 
 ### `cancel_transcription`
@@ -364,7 +364,7 @@ Cada servicio que participa tiene dos pares de claves:
    {
      "keys": [
        {
-         "name": "captioning",
+         "name": "example-requester",
          "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAq3Vx…\n-----END PUBLIC KEY-----\n",
          "types": ["transcription.transcribe_media", "transcription.provide_media", "transcription.cancel_transcription"]
        },

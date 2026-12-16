@@ -6,6 +6,15 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation, examples and comments describe requesters and media providers generically: the
+  service assumes nothing about who orders a transcription or who hands the medium over. The
+  `provide_media` example carries a plain signed HTTPS address, key examples use the invented
+  requester `example-requester`, and the load-test pages call the model that ran beside the
+  transcription "another workload". The README lists `provide_media` and `media_requested` among
+  the messages. No message, field, routing key, setting or failure code changed.
+
 ### Fixed
 
 - Orders: an order with a NUL character or broken UTF-16 anywhere could not be recorded in the
@@ -119,11 +128,11 @@ Every change that matters to whoever deploys or calls the service. The format fo
   `GET /engine/v1/capacity` (and so `GET /v1/operations/engine`) give `analysis_threads` and
   `thread_budget`. In a container of 20 cores and 6 GiB the default model now runs 2 slots × 8
   threads, 1 analysis lane × 2 threads and 2 downloads: 20 threads for 20 cores.
-- **Media addresses that fail while being read.** A `410` (`grant_gone`, a read grant that
-  expired or was revoked), `401` or `403` met by ffprobe or ffmpeg after the address was checked
-  is reported as `media_access_denied`, so the service asks for a new address, instead of
-  `media_unsupported`; `502`, `503` (`provider_unavailable`, its `Retry-After` told in the
-  message), `504`, `429` and network failures are a passing `media_unreachable` that is retried.
+- **Media addresses that fail while being read.** A `410` (a signed address that expired or
+  was revoked), `401` or `403` met by ffprobe or ffmpeg after the address was checked is
+  reported as `media_access_denied`, so the service asks for a new address, instead of
+  `media_unsupported`; `502`, `503` (its `Retry-After` told in the message), `504`, `429` and
+  network failures are a passing `media_unreachable` that is retried.
 
 - One order that failed rolled back its whole intake batch of up to 200, which was retried and
   could end lost. Each kind of order is applied in a savepoint, and one by one when that fails;
@@ -271,7 +280,7 @@ Every change that matters to whoever deploys or calls the service. The format fo
 ### Fixed
 
 - The engine no longer refuses a medium whose address, on an allowed host, redirects to a
-  host off `MEDIA_ALLOWED_HOSTS`: a read grant of a file manager redirects to the storage of
+  host off `MEDIA_ALLOWED_HOSTS`: a media provider may redirect to the storage that keeps
   the file, and every such medium failed with `media_host_not_allowed`. The list is asked of
   the address of the request; a redirection must still be HTTPS, without credentials and
   public.

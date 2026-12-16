@@ -235,11 +235,11 @@ Cohere Transcribe no se degrada a lo largo de la hora: sus ventanas van del 1.2 
 
 ## La prueba de carga
 
-La última prueba es la más próxima al trabajo real. Las diez grabaciones reales de clases, unas 4.3 horas de audio en cinco idiomas, se pusieron en una sola cola sobre los 20 núcleos de la transcripción. Al mismo tiempo, una traducción se ejecutaba en su propio contenedor de 8 núcleos y traducía subtítulos sin parar, para que la máquina estuviera tan ocupada como lo estaría en uso.
+La última prueba es la más próxima al trabajo real. Las diez grabaciones reales de clases, unas 4.3 horas de audio en cinco idiomas, se pusieron en una sola cola sobre los 20 núcleos de la transcripción. Al mismo tiempo, otro modelo que exige mucha CPU se ejecutaba en su propio contenedor de 8 núcleos y trabajaba sin parar, para que la máquina estuviera tan ocupada como lo estaría en uso.
 
 Estas grabaciones no tienen transcripción humana, así que esta prueba mide la velocidad y la memoria, no los errores.
 
-| Configuración | Transcripciones × hilos | Horas de audio por hora | Tiempo para la cola | Memoria de la transcripción | Núcleos ocupados | Velocidad de la traducción simultánea | Memoria de la traducción | Total con una reserva de 1.5 GB |
+| Configuración | Transcripciones × hilos | Horas de audio por hora | Tiempo para la cola | Memoria de la transcripción | Núcleos ocupados | Velocidad de la otra carga | Memoria de la otra carga | Total con una reserva de 1.5 GB |
 |---|---|---|---|---|---|---|---|---|
 | Cohere Transcribe 2.0 nano, PyTorch, lotes de 4 ordenados | 3 × 6 | 38.8× | 6.6 minutos | 5.0 GB | 9.0 | 200 palabras por segundo | 2.0 GB | 8.5 GB |
 | Cohere Transcribe 2.0 nano, PyTorch, lotes de 8 ordenados | 3 × 6 | 46.1× | 5.5 minutos | 6.5 GB | 10.5 | 186 palabras por segundo | 2.1 GB | 10.1 GB |
@@ -248,7 +248,7 @@ Estas grabaciones no tienen transcripción humana, así que esta prueba mide la 
 | Cohere Transcribe 2.0 nano, llama.cpp, 8 bits | 5 × 4 | 24.8× | 10.3 minutos | 6.7 GB | 17.7 | 124 palabras por segundo | 2.1 GB | 10.3 GB |
 | Cohere Transcribe 2.0 nano, Rust, ventanas de 5 minutos | 1 × 20 | 20.4× | 12.5 minutos | 4.9 GB | 5.3 | 253 palabras por segundo | 2.0 GB | 8.4 GB |
 
-Las cifras de memoria son muestreadas. La última columna suma la memoria de la transcripción, la memoria de la traducción y 1.5 GB reservados para el resto de un despliegue; la máquina para la que se planificó el estudio tiene 12 GB.
+Las cifras de memoria son muestreadas. La última columna suma la memoria de la transcripción, la memoria de la otra carga y 1.5 GB reservados para el resto de un despliegue; la máquina para la que se planificó el estudio tiene 12 GB.
 
 Lo que muestra la prueba:
 
@@ -256,7 +256,7 @@ Lo que muestra la prueba:
 - **Los lotes ordenados de 8** son un 19 % más rápidos, con 6.5 GB muestreados. El estudio observó picos reales de 6.4 GB donde las muestras indicaban 5.0 GB, así que esta configuración queda demasiado cerca del límite de 8 GB.
 - **Sin ordenación**, la misma configuración da 30.9×.
 - **El entorno de Rust** da 25.8× con su único proceso de 8 hilos, y menos con 20 hilos.
-- **llama.cpp** necesita cinco procesos y casi todos los núcleos para llegar a 24.8×, y ralentiza la traducción simultánea hasta 124 palabras por segundo.
+- **llama.cpp** necesita cinco procesos y casi todos los núcleos para llegar a 24.8×, y ralentiza la otra carga simultánea hasta 124 palabras por segundo.
 
 ## Lo que el servicio toma de aquí
 

@@ -61,7 +61,7 @@ describe("the security of the messages", () => {
     });
 
     it("keeps a key to the types it may sign", () => {
-        const limited = signingKeyFiles(["captioning.*"]);
+        const limited = signingKeyFiles(["example-requester.*"]);
         const headers = new MessageSigner(keysOf({ EVENT_SIGNING_KEY_FILE: limited.privateKey })).headersFor({ type: TYPE, messageId: "6b0f6c3e-2d1a-4f0e-9a51-1f2e3d4c5b6a", payload: body });
         const guard = new MessageGuard(new ConfigService({ EVENT_SIGNATURE_CHECK: "require" }), keysOf({ EVENT_TRUSTED_KEYS_FILE: limited.trusted }));
 
@@ -77,7 +77,7 @@ describe("the security of the messages", () => {
 
         expect(sealed).toMatch(/^sealed:v1:[0-9a-f]{32}:/);
         expect(sealed).not.toContain("media.example.org");
-        expect(sealer.seal("x", "translation", TYPE, "media.url")).toBe("x");
+        expect(sealer.seal("x", "example-requester", TYPE, "media.url")).toBe("x");
         guard.check(event, { [TYPE]: ["media.url"] });
         expect(event.payload).toMatchObject({ media: { url: body.media.url } });
         expect(() => guard.check(message({ ...body, note: sealed }), {})).toThrow(/could not be opened/);

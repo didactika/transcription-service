@@ -115,7 +115,7 @@ With two languages expected:
 The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request moves straight to `preparing`, ahead of the plans of its priority still waiting for their turn, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). It is also taken by a request being transcribed that asked for a new address after the previous one expired: its windows go on with it. An order for a request that is not waiting for its medium does nothing; an address that may not be read rejects the request. When several `provide_media` for one request arrive before it takes one, the newest by `fired_at` counts, whatever order they arrive in: an older address changes nothing.
 
 ```json
-{ "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
+{ "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://media.example.org/audio/lesson-03.m4a?expires=1797076800&signature=c2lnbmF0dXJlLWV4YW1wbGU", "content_type": "audio/mp4" } }
 ```
 
 ### `cancel_transcription`

@@ -184,7 +184,9 @@ The service takes two orders and publishes six events on the topic exchange
 | Message | Kind | When |
 |---|---|---|
 | `transcribe_media` | order | Someone wants a medium transcribed |
+| `provide_media` | order | The requester gives the address of a medium it was asked for |
 | `cancel_transcription` | order | Someone no longer wants it, or wants what is left of it erased |
+| `media_requested` | event | A request ordered without `media.url` reached its turn; its requester answers with `provide_media` |
 | `language_detected` | event | The plan found the languages of the speech |
 | `transcription_started` | event | The first window started |
 | `transcription_completed` | event | Done: the segments, their fingerprint, in ordered parts when needed |
@@ -214,7 +216,7 @@ The sensitive field this service takes is `media.url` of `transcribe_media`: an 
 `node dist/main.keys.js --event-keys --namespace <EVENT_NAMESPACE>` prints both private keys
 and the entries the other services add to their files. The signing key may sign the events
 of its namespace; a service that sends orders to others lists every type with `--types`
-(for example `--types captioning.*,transcription.transcribe_media`). Keys are named by their fingerprint,
+(for example `--types example-requester.*,transcription.transcribe_media`). Keys are named by their fingerprint,
 so a key is rotated by listing the new one next to the old one and restarting. A rejected
 message is acknowledged and logged, never retried. On RabbitMQ, give every service its own
 user, with write permission on the exchange and read permission only on its own queues.

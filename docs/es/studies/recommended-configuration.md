@@ -60,7 +60,7 @@ La configuración predeterminada comete menos de la mitad de los errores, no omi
 | Picos reales observados con 3 transcripciones a la vez | 6.4 GB |
 | Límite del contenedor | 8 GB |
 
-La prueba de carga ejecutó una traducción junto a la transcripción, en su propio contenedor, para cargar la máquina como lo haría el uso real. Con los 2.0 GB muestreados para esa traducción y 1.5 GB reservados para el resto de un despliegue, el total fue de 8.5 GB de los 12 GB de la máquina para la que se planificó el estudio. Con el pico de la traducción en su lugar, 2.7 GB, el total es de 9.2 GB.
+La prueba de carga ejecutó otro modelo que exige mucha CPU junto a la transcripción, en su propio contenedor, para cargar la máquina como lo haría el uso real. Con los 2.0 GB muestreados para esa carga y 1.5 GB reservados para el resto de un despliegue, el total fue de 8.5 GB de los 12 GB de la máquina para la que se planificó el estudio. Con el pico de esa carga en su lugar, 2.7 GB, el total es de 9.2 GB.
 
 Los picos reales están por encima de los muestreados. La configuración predeterminada mantiene la memoria muestreada al menos 1.5 GB por debajo del límite.
 

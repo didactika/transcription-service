@@ -31,13 +31,13 @@ The study had a starting point to compare against, called the *reference setup* 
 | Graphics card | None used |
 | System | Docker on WSL2 |
 | Container of the transcription | 20 cores and 8 GB, without swap |
-| Container of a translation that ran at the same time | 8 cores and 4 GB, without swap |
+| Container of another workload that ran at the same time | 8 cores and 4 GB, without swap |
 | Cores left free | 2 |
 | Memory kept apart for the rest of a deployment | 1.5 GB |
 
 The limits of the containers are not those of the test machine. They are those of the machine the study planned for: 30 cores, 12 GB of memory and no graphics card. Every model ran inside the container of 20 cores and 8 GB, so a model that needs more than 8 GB did not run.
 
-The second container matters only on one page. A translation ran in it during the load test, to see how the transcription behaves when the machine is also busy with other work. Translation is not part of this service and its results are not presented here.
+The second container matters only on one page. Another CPU-heavy model ran in it during the load test, to see how the transcription behaves when the machine is also busy with other work. That workload is not part of this service and its results are not presented here.
 
 ## The recordings
 

@@ -60,7 +60,7 @@ The default configuration makes less than half the errors, skips no sentence and
 | Real peaks seen with 3 transcriptions at once | 6.4 GB |
 | Limit of the container | 8 GB |
 
-The load test ran a translation beside the transcription, in its own container, to load the machine as real use would. With the 2.0 GB sampled for that translation and 1.5 GB kept for the rest of a deployment, the total was 8.5 GB of the 12 GB of the machine the study planned for. With the peak of the translation instead, 2.7 GB, the total is 9.2 GB.
+The load test ran another CPU-heavy model beside the transcription, in its own container, to load the machine as real use would. With the 2.0 GB sampled for that workload and 1.5 GB kept for the rest of a deployment, the total was 8.5 GB of the 12 GB of the machine the study planned for. With the peak of that workload instead, 2.7 GB, the total is 9.2 GB.
 
 The real peaks are above the sampled ones. The default keeps the sampled memory at least 1.5 GB below the limit.
 
