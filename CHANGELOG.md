@@ -20,6 +20,11 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Changed
 
+- Code layout: every `interface` and `type` lives in a declaration file
+  (`src/types/<feature>/<name>.types.d.ts`, tests: `tests/support/types/<name>.types.d.ts`); zod schemas
+  and constants that types derive from stay in their module (`src/shared/http/page-query.schema.ts`,
+  `src/modules/auth/scopes.ts`). `npm run typecheck` also checks the declaration files without
+  `skipLibCheck`. Nothing changes for callers.
 - **Statuses (API and events).** Each status of a request means one thing. `planning` is renamed
   `preparing` (a migration renames the value; no data is lost). New `prepared`: the medium is cut
   into windows and no window has started yet; `transcribing` starts with the first window and

@@ -16,8 +16,8 @@ sourceOfTruth: code
 | Job | tabla | `src/database/prisma/schemas/operations.prisma` (`process_queue`) | sí |
 | Message | tablas | `src/database/prisma/schemas/resilientmq.prisma` | sí |
 | Cambios de estado de la solicitud | clase | `src/modules/requests/request-ledger.ts:49` | sí |
-| Lados de un fallo | clase | `src/modules/requests/failure-sides.ts:33`, tipos en `src/types/requests/failure.types.ts` | sí |
-| Paso, espera y motivos del historial | tipos | `src/types/requests/request-progress.types.ts` | sí |
+| Lados de un fallo | clase | `src/modules/requests/failure-sides.ts:33`, tipos en `src/types/requests/failure.types.d.ts` | sí |
+| Paso, espera y motivos del historial | tipos | `src/types/requests/request-progress.types.d.ts` | sí |
 | Entrada y lectura de solicitudes | clase | `src/modules/requests/requests.service.ts:33` | sí |
 | Comprobación de direcciones | clase | `src/modules/requests/media-address.ts` | sí |
 | API HTTP | controladores | `src/modules/requests/transcriptions.controller.ts:20`, `engine-info.controller.ts:11`, `src/modules/operations/operations.controller.ts:10` | sí |
@@ -29,7 +29,7 @@ sourceOfTruth: code
 | Ejecutores de una solicitud | clases | `src/modules/transcription/` | sí |
 | Veredicto ante un error del motor | clase | `src/modules/transcription/engine-outcomes.ts:31` (inyectable) | sí |
 | Avisos del motor | clase | `src/modules/transcription/engine-alerts.ts:16` | sí |
-| Por qué se omitió un trabajo | clase | `src/modules/transcription/skip-reasons.ts:5`, `request-ended.error.ts:4`, tipos en `src/types/transcription/skip-reason.types.ts` | sí |
+| Por qué se omitió un trabajo | clase | `src/modules/transcription/skip-reasons.ts:5`, `request-ended.error.ts:4`, tipos en `src/types/transcription/skip-reason.types.d.ts` | sí |
 | Cliente del motor | clase | `src/modules/engine/engine.client.ts` | sí |
 | Bandeja de salida y publicador | clases | `src/modules/events/event-outbox.ts:20`, `event-publisher.service.ts:15` | sí |
 | Firmas y campos sellados | clases | `src/modules/events/security/` | sí |

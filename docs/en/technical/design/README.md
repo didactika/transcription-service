@@ -23,7 +23,7 @@ The control plane is one image that runs as separate processes. Each one loads o
 
 Three traits shape the design. First, the work of a request is **split into jobs** kept in the database, so a crash repeats one window, the windows of a medium run in parallel on every free slot, and any worker can take any job. Second, **events are saved in the transaction of their change** (the outbox) and sent later, so an event never announces a change that was rolled back and a broken bus loses nothing. Third, **the engine admits work by slots and a memory budget** and answers `429` when full, so the control plane waits instead of the engine running out of memory.
 
-The code is organised by feature under `src/modules`, and every `interface` and `type` lives in `src/types/<feature>/`.
+The code is organised by feature under `src/modules`, and every `interface` and `type` lives in a declaration file `src/types/<feature>/<name>.types.d.ts` (tests: `tests/support/types/`); runtime values such as zod schemas and constants stay in their module, and the types refer to them with `import type`.
 
 | Module | Responsibility |
 | --- | --- |
