@@ -19,14 +19,24 @@ Requisitos: [README](../../../requirements/use-cases/followTranscription/README.
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Transcriptions API | boundary | Lee una solicitud o una página. |
-| Request reader | control | Aplica la visibilidad y la paginación. |
+| Requester | actor | Lee una solicitud o una página de ellas. |
+| Transcriptions API | boundary | Comprueba la credencial, el permiso y la consulta; lee una solicitud o una página. |
+| Request reader | control | Aplica la visibilidad, los filtros y la paginación por número o por cursor. |
 | Request views | control | Convierte una solicitud guardada en lo que muestra la API. |
 | Request | entity | La solicitud guardada. |
 
 ## Colaboración
 
 ![Colaboración](./collaboration.svg)
+
+## Caminos
+
+| Camino de la especificación | Mensajes |
+| --- | --- |
+| Flujo principal | 1 a 4 |
+| A1: `transcriptions:read_all` | 3 sin el filtro del propietario |
+| E1-E3, E5-E6: credencial, permiso, consulta, cursor | 1 o 2 rechazados con `400`, `401`, `403`, `429` |
+| E4: solicitud de otro solicitante | 3 no encuentra nada; `404` |
 
 ## Notas
 

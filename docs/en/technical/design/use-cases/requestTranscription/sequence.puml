@@ -4,21 +4,29 @@ skinparam linetype polyline
 autonumber
 
 actor "Requester" as R
-participant "TranscriptionsController" as C
 participant "AuthGuard" as G
+participant "TranscriptionsController" as C
 participant "RequestsService" as S
 participant "MediaAddress" as M
+participant "RequestLedger" as L
 database "PostgreSQL" as D
 
-R -> C : POST /v1/transcriptions
-C -> G : scope transcriptions:write
+R -> G : POST /v1/transcriptions
+alt no valid credential, no scope, or over the limit
+  G --> R : 401, 403 or 429
+end
+G -> C : identity
+C -> C : TranscriptionBodySchema.parse(body)
+alt body off the schema
+  C --> R : 400 invalid_request
+end
 C -> S : submit(requester, body)
 S -> M : check(url)
 alt address not allowed
   M --> S : failure
   S --> C : 422 media_host_not_allowed
 else allowed
-  S -> D : find request.uuid, and its tombstone
+  S -> D : begin; request by uuid, then its tombstone
   alt same uuid, same requester
     S --> C : 200 the stored request
   else same uuid, another requester
@@ -26,10 +34,15 @@ else allowed
   else uuid of a request past its retention
     S --> C : 409 request_uuid_expired
   else new
-    S -> D : insert request QUEUED and TRANSCRIPTION_PLAN (one transaction)
-    S --> C : 201 the new request
+    S -> L : open([row])
+    L -> D : insert request QUEUED (skip duplicates),\nTRANSCRIPTION_PLAN by priority; commit
+    alt a call sent at the same time stored it first (P2002)
+      S --> C : 200 the stored request, or 409
+    else stored
+      S --> C : 201 the new request
+    end
   end
 end
+C -> C : audit request_transcription (only when created)
 C --> R : the request as JSON
-
 @enduml

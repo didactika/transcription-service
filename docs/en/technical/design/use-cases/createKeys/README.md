@@ -20,8 +20,10 @@ Analysis: [README](../../../analysis/use-cases/createKeys/README.md)
 | Design element | Kind | Code target |
 | --- | --- | --- |
 | `main.keys` | command | `src/main.keys.ts` |
-| Service key format | security | `src/modules/auth/service-key.format.ts` |
-| `MessageKeys` | security | `src/modules/events/security/message-keys.ts` |
+| `SCOPES` | scopes | `src/modules/auth/scopes.ts` |
+| `ServiceKeyFormat` | security | `src/modules/auth/service-key.format.ts` |
+| `ServiceKeyStore` | security | `src/modules/auth/service-key.store.ts` |
+| `EventCrypto.fingerprint` | security | `src/modules/events/security/event-crypto.ts` |
 
 ## Sequence
 
@@ -31,11 +33,11 @@ Analysis: [README](../../../analysis/use-cases/createKeys/README.md)
 
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `keys --id --scopes [--expires]` | id, scopes, expiry | key and file entry | invalid id, unknown scope, invalid date |
-| `keys --event-keys --namespace [--types]` | namespace, message types | signing and encryption keys, entries for other services | missing namespace |
+| `keys --id --scopes [--expires]` | id, scopes, expiry | key and entry for `AUTH_KEYS_FILE` (`id`, `hash`, `scopes`, `expires_at`) | invalid id, no or unknown scope, invalid date: message on stderr, exit 1 |
+| `keys --event-keys --namespace [--types]` | namespace, message types | signing and encryption private keys; entries for `EVENT_TRUSTED_KEYS_FILE` and `EVENT_RECIPIENT_KEYS_FILE` with fingerprints | missing or invalid namespace: message on stderr, exit 1 |
 
 ## Data touched
 
 | Table or entity | Operation |
 | --- | --- |
-| none | the command touches no database |
+| none | the command touches no database and writes no file |

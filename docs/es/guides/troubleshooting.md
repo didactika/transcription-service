@@ -17,6 +17,7 @@ Busque el síntoma en las tablas y lea después la breve explicación que sigue 
 | `docker compose up` se detiene con «set POSTGRES_PASSWORD» | El archivo de Compose exige esa variable | Indíquela en el shell o en un archivo `.env` |
 | El motor se detiene y enumera los nombres de los modelos | `ENGINE_MODEL`, `ENGINE_LANGUAGE_MODEL` o una ruta nombra un modelo que no está en el catálogo | Use uno de los nombres enumerados |
 | El motor se detiene e indica que un modelo no puede identificar idiomas | `ENGINE_LANGUAGE_MODEL` nombra un modelo Parakeet, Canary o Rumble | Nombre un modelo Whisper o Cohere Transcribe, o déjela vacía |
+| El motor se para y dice que `ENGINE_LOOP_REPEATS` debe ser 0 o al menos 2 | `ENGINE_LOOP_REPEATS=1`, que tomaría cada palabra por un bucle | Ponga `0` para desactivar la búsqueda, o 2 o más; 10 por defecto |
 | El motor tarda minutos en quedar listo tras el primer arranque | Está descargando los pesos de sus modelos | Espere y lea su registro. La primera vez necesita acceso de salida a Hugging Face |
 | `/health/ready` responde `503` | La API no puede llegar a la base de datos | Revise `DATABASE_URL` y la base de datos |
 | Un proceso se detiene e indica `EVENT_SIGNATURE_CHECK needs EVENT_TRUSTED_KEYS_FILE` o `EVENT_ENCRYPTION_CHECK needs EVENT_ENCRYPTION_KEY_FILE` | Se activó una comprobación de los mensajes sin las claves que necesita | Defina el archivo, o vuelva a poner la comprobación en `off` |

@@ -5,22 +5,22 @@ hide empty description
 
 state "readResult" as readResult {
   state " " as Start
+  state " " as Allowed
+  state " " as Ready
   state " " as Given
-  state " " as NotReady
-  state " " as Expired
+  state " " as Refused
 
   [*] --> Start
-  Start --> NotReady : System answers 409 while the request is not completed
-  Start --> Expired : System answers 410 past the retention of the result
-  Start --> Given : Requester asks for JSON, WebVTT, SubRip or text
-  Given --> [*]
-  NotReady --> [*]
-  Expired --> [*]
-
-  note on link
-    Requester: GET /v1/transcriptions/{uuid}/result
-    System: the format asked for
-  end note
+  Start --> Allowed : Requester asks for the result with format and words; System checks credential, scope and query
+  Start --> Refused : E1-E2: System answers 401, 403, 429 or 400
+  Allowed --> Ready : System finds a completed request the requester may see (A5: read_all) and its transcript
+  Allowed --> Refused : E3: System answers 404 for a request of another requester
+  Allowed --> Refused : E4: System answers 409 result_not_ready while the request is not completed
+  Allowed --> Refused : E5: System answers 410 result_expired past the retention of the result
+  Ready --> Given : System writes JSON with segments, review (A3) and words when asked (A4)
+  Ready --> Given : A1-A2: System writes WebVTT with language spans, SubRip or text
+  Given --> [*] : Requester receives 200 with the content type of the format
+  Refused --> [*]
 }
 
 @enduml

@@ -5,23 +5,23 @@ hide empty description
 
 state "followTranscription" as followTranscription {
   state " " as Start
+  state " " as Allowed
   state " " as Shown
   state " " as Listed
-  state " " as Hidden
+  state " " as Refused
 
   [*] --> Start
-  Start --> Shown : Requester reads one request by its uuid
-  Start --> Listed : Requester lists its requests by status or reference
-  Shown --> Hidden : System answers 404 for a request of another requester
-  Listed --> Listed : Requester asks for the next page with the cursor
-  Shown --> [*]
+  Start --> Allowed : Solicitante lee una solicitud o lista; Sistema comprueba la credencial y transcriptions:read
+  Start --> Refused : E1-E2: Sistema responde 401, 403 o 429
+  Allowed --> Shown : Sistema busca la solicitud entre las que el solicitante puede ver (A1: read_all las ve todas)
+  Allowed --> Refused : E3-E4: Sistema responde 400 para un uuid que no lo es, 404 para una solicitud de otro solicitante
+  Allowed --> Listed : Sistema responde con la primera página en HAL, las más nuevas primero (A2)
+  Allowed --> Refused : E5: Sistema responde 400 para una consulta que no es válida
+  Listed --> Listed : Solicitante pide la página siguiente con el cursor; Sistema lee a partir de él sin volver a contar
+  Listed --> Refused : E6: Sistema responde 400 para un cursor que no escribió
+  Shown --> [*] : Sistema responde con status, stage, waiting_for, historial, idiomas, ventanas y fallo
   Listed --> [*]
-  Hidden --> [*]
-
-  note on link
-    Requester: GET /v1/transcriptions
-    System: own requests only
-  end note
+  Refused --> [*]
 }
 
 @enduml

@@ -5,18 +5,23 @@ hide empty description
 
 state "cancelTranscription" as cancelTranscription {
   state " " as Start
+  state " " as Found
   state " " as Canceled
   state " " as Unchanged
-  state " " as Waiting
+  state " " as Refused
 
   [*] --> Start
-  Start --> Canceled : Requester or ordering service cancels a request still being worked on
-  Start --> Unchanged : System leaves a request that already ended as it is, with its result
-  Start --> Unchanged : System does nothing for a request past its retention
-  Start --> Waiting : System records a cancel_transcription that arrives before its order
-  Waiting --> Canceled : System stores the late order as canceled, with no work
-  Canceled --> [*]
-  Unchanged --> [*]
+  Start --> Found : Requester sends DELETE; System checks credential, scope and that the caller asked for it
+  Start --> Refused : E1-E3: System answers 401, 403, 429, 400 or 404
+  Start --> Found : A1: Ordering service publishes cancel_transcription; System applies it with its batch
+  Start --> Refused : E4: System acknowledges an order it cannot read
+  Found --> Canceled : System moves a request still being worked on to canceled, closes its work, queues the release, saves transcription_canceled
+  Found --> Unchanged : A2, A5: System leaves a request that already ended as it is, with its result
+  Found --> Unchanged : A4: System does nothing for a request past its retention
+  Found --> Canceled : A3: System stores a request not known yet as canceled_before_arrival
+  Canceled --> [*] : System answers 202 over HTTP; a running job finds it canceled and changes nothing
+  Unchanged --> [*] : System answers 202 with the request as it is; publishes nothing
+  Refused --> [*]
 
   note on link
     Requester: DELETE /v1/transcriptions/{uuid}

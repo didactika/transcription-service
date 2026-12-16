@@ -5,12 +5,25 @@ autonumber
 
 actor "Operator" as O
 participant "main.keys" as K
-participant "service-key.format" as F
+participant "ServiceKeyStore" as F
 
-O -> K : --id ingest --scopes transcriptions:read,transcriptions:write
-K -> F : new secret and its Argon2id hash
-K --> O : the key to give the client, the entry for AUTH_KEYS_FILE
-O -> K : --event-keys --namespace transcription
-K --> O : signing key, encryption key, the entries of the trusted\nand recipient key files of the other services
-
+alt clave de servicio
+  O -> K : --id example-requester --scopes transcriptions:read,transcriptions:write
+  alt identificador, permisos o fecha no válidos
+    K --> O : error en stderr, salida 1
+  else válidos
+    K -> K : secreto aleatorio, hash Argon2id
+    K --> O : la clave para dar al cliente, la entrada para AUTH_KEYS_FILE
+    O -> F : añade la entrada a AUTH_KEYS_FILE
+    F -> F : la recarga en AUTH_KEYS_RELOAD_SECONDS
+  end
+else claves de eventos
+  O -> K : --event-keys --namespace transcription
+  alt espacio de nombres ausente o no válido
+    K --> O : error en stderr, salida 1
+  else
+    K -> K : pares Ed25519 y X25519, huellas
+    K --> O : clave de firma, clave de cifrado, entradas de los ficheros\nde claves de confianza y de destinatarios de los demás servicios
+  end
+end
 @enduml

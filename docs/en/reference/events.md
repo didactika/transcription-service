@@ -27,7 +27,9 @@ The service takes two orders and publishes six events on a topic exchange of Rab
 | Message | Kind | Routing key | Sent when |
 |---|---|---|---|
 | `transcribe_media` | Order | `transcription.transcribe_media` | Someone wants a medium transcribed |
+| `provide_media` | Order | `transcription.provide_media` | The requester gives the address of a medium asked for with `media_requested` |
 | `cancel_transcription` | Order | `transcription.cancel_transcription` | Someone no longer wants it |
+| `media_requested` | Event | `transcription.media_requested` | A request ordered without `media.url` reached its turn, or its address stopped opening the medium |
 | `language_detected` | Event | `transcription.language_detected` | The plan found the languages of the speech |
 | `transcription_started` | Event | `transcription.transcription_started` | The first window started its call to the engine |
 | `transcription_completed` | Event | `transcription.transcription_completed` | The assembly stored the result |

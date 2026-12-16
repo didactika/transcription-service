@@ -20,18 +20,27 @@ Design: [README](../../../design/use-cases/cancelTranscription/README.md)
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
 | `TranscriptionsController.cancel` | controller | `src/modules/requests/transcriptions.controller.ts:100` | yes |
-| `RequestsService.cancel` | service | `src/modules/requests/requests.service.ts:163` | yes |
-| `RequestsService.cancelOrders` | service | `src/modules/requests/requests.service.ts:117` | yes |
-| `RequestLedger.cancel` | ledger | `src/modules/requests/request-ledger.ts:151` | yes |
-| `RequestLedger.closeWork` | ledger | `src/modules/requests/request-ledger.ts:621` | yes |
-| `SkipReasons` | ledger | `src/modules/transcription/skip-reasons.ts:5` | yes |
-| `CancelTranscriptionOrderSchema` | schema | `src/modules/requests/request.schemas.ts:67` | yes |
+| `RequestsService.cancel` | service | `src/modules/requests/requests.service.ts:168` | yes |
+| `RequestsService.owned` | service | `src/modules/requests/requests.service.ts:330` | yes |
+| `RequestsService.cancelOrders` | service | `src/modules/requests/requests.service.ts:118` | yes |
+| `RequestLedger.cancel` | ledger | `src/modules/requests/request-ledger.ts:158` | yes |
+| `RequestLedger.closeWork` | ledger | `src/modules/requests/request-ledger.ts:629` | yes |
+| `SkipReasons.of` | domain | `src/modules/transcription/skip-reasons.ts:12` | yes |
+| `RequestEndedError` | domain | `src/modules/transcription/request-ended.error.ts:4` | yes |
+| `CancelTranscriptionOrderSchema` | schema | `src/modules/requests/request.schemas.ts:99` | yes |
 
 ## Tests
 
 | Test | Covers | Location |
 | --- | --- | --- |
-| cancels a request, erases what is left of it and skips the windows that had not started | main flow | `tests/integration/transcriptions.spec.ts:499` |
-| leaves a completed request as it is when it is canceled, with its result and without transcription_canceled | RN-014, A1 | `tests/integration/transcriptions.spec.ts:523` |
-| cancels a request whichever order arrives first | RN-009, A2 | `tests/integration/orders.spec.ts:124` |
-| keeps a tombstone of a request past its retention, so that its request.uuid transcribes nothing again | A3 | `tests/integration/request-lifecycle.spec.ts:153` |
+| cancels a request, erases what is left of it and skips the windows that had not started | S1, main flow | `tests/integration/transcriptions.spec.ts:542` |
+| leaves a completed request as it is when it is canceled, with its result and without transcription_canceled | S2, A2, RN-014 | `tests/integration/transcriptions.spec.ts:566` |
+| gives no result for a canceled transcription, and keeps it canceled when asked to cancel again | S3, A2 | `tests/integration/api-edges.spec.ts:132` |
+| cancels a request whichever order arrives first | S4, A1, A3, RN-009 | `tests/integration/orders.spec.ts:124` |
+| records the orders of the bus in batches and applies them in one pass of the worker, cancellations first | S5, A1 | `tests/integration/transcriptions.spec.ts:251` |
+| keeps a tombstone of a request past its retention, so that its request.uuid transcribes nothing again | S6, A4 | `tests/integration/request-lifecycle.spec.ts:154` |
+| cancels once when a transcription is canceled several times at once | S7, A5 | `tests/integration/api-edges.spec.ts:109` |
+| lets transcriptions:read_all read the transcriptions of others, never cancel them nor take their request.uuid | S8, E3 | `tests/integration/api-edges.spec.ts:117` |
+| releases a medium prepared for a request canceled meanwhile, also when none of its languages has a model | S9, step 6 | `tests/integration/request-lifecycle.spec.ts:91` |
+| releases a medium read again for a request canceled meanwhile | S9, step 6 | `tests/integration/request-lifecycle.spec.ts:107` |
+| releases the dedupe key of skipped work, so the same work can be queued again | step 4 | `tests/integration/queue-leases.spec.ts:67` |

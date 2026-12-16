@@ -4,121 +4,249 @@ hide empty members
 skinparam linetype polyline
 left to right direction
 
-class TranscriptionsController {
-  create()
-  list()
-  get()
-  result()
-  cancel()
+package "requests, contracts, operations (HTTP)" {
+  class TranscriptionsController {
+    create()
+    list()
+    get()
+    result()
+    cancel()
+  }
+  class EngineInfoController {
+    languages()
+    capacity()
+  }
+  class OperationsController {
+    queue()
+    metrics()
+    live()
+    ready()
+  }
+  class ContractsController {
+    openapiJson()
+    openapiYaml()
+    asyncapiJson()
+    asyncapiYaml()
+  }
+  class OperationsService {
+    queue()
+    metrics()
+    prometheus()
+    databaseReady()
+  }
+  class ContractDocuments {
+    document()
+    yaml()
+  }
 }
-class EngineInfoController {
-  languages()
-  capacity()
+
+package "orders" {
+  class OrderSubscriberService {
+    start()
+    stop()
+    handlers()
+  }
+  class OrderIntake {
+    accept()
+    drain()
+  }
 }
-class OperationsController {
-  queue()
-  metrics()
-  live()
-  ready()
+
+package "requests" {
+  class OrderIntakeRunner {
+    run()
+  }
+  class OrderIntakeFailures {
+    settle()
+  }
+  class RequestsService {
+    submit()
+    submitOrders()
+    provideMedia()
+    cancel()
+    cancelOrders()
+    get()
+    list()
+    result()
+  }
+  class RequestLedger {
+    open()
+    openFailed()
+    cancel()
+    move()
+    note()
+    askForMedium()
+    askAgainForMedium()
+    renewMedium()
+    giveMedia()
+    startPreparing()
+    readingStarted()
+    prepared()
+    windowStarted()
+    windowStopped()
+    windowDone()
+    replaceMedium()
+    fail()
+    closeWork()
+  }
+  class RequestViews {
+    transcription()
+    result()
+  }
+  class FailureSides {
+    isCode()
+    of()
+    statusOf()
+  }
+  class MediaAddress {
+    check()
+  }
 }
-class OrderSubscriberService {
-  start()
-  stop()
-  handlers()
+
+package "transcription, planning, assembly" {
+  class PlanRunner {
+    run()
+  }
+  class WindowRunner {
+    run()
+  }
+  class AssemblyRunner {
+    run()
+  }
+  class MediaReleaseRunner {
+    run()
+  }
+  class MediaRequests {
+    expired()
+    ask()
+    renew()
+    sweep()
+  }
+  class EngineOutcomes {
+    judge()
+  }
+  class EngineAlerts {
+    raise()
+  }
+  class WindowPlanner {
+    plan()
+  }
+  class SegmentBuilder {
+    build()
+  }
+  class SubtitleFormats {
+    vtt()
+    srt()
+    text()
+  }
+  class TranscriptParts {
+    canonical()
+    fingerprint()
+    split()
+  }
 }
-class OrderIntake
-class OrderIntakeRunner
-class OrderIntakeFailures {
-  settle()
+
+package "worker, queue, cliente del motor" {
+  class ServiceWorker
+  class RetentionRunner {
+    run()
+  }
+  class ProcessQueueService
+  class EngineClient {
+    prepare()
+    transcribe()
+    release()
+    capacity()
+  }
+  class EngineScheduling
 }
-class RequestsService {
-  submit()
-  submitOrders()
-  provideMedia()
-  cancel()
-  cancelOrders()
-  get()
-  list()
-  result()
+
+package "events" {
+  class EventOutbox {
+    record()
+  }
+  class EventPublisherService {
+    start()
+  }
+  class MessageGuard {
+    middleware()
+    check()
+  }
+  class MessageSigner
+  class MessageKeys
+  class EventCrypto
 }
-class RequestLedger {
-  open()
-  openFailed()
-  move()
-  note()
-  giveMedia()
-  prepared()
-  windowStarted()
-  windowDone()
-  fail()
-  cancel()
-  closeWork()
+
+package "speech_engine (Python)" {
+  class SpeechEngine {
+    prepare()
+    transcribe()
+    release()
+    _without_loops()
+  }
+  class "loops" as loops <<module>> {
+    find_loops()
+    split_point()
+    without()
+  }
+  class Catalogue {
+    model_for()
+    supported()
+  }
 }
-class FailureSides {
-  of()
-  statusOf()
-}
-class MediaAddress {
-  check()
-}
-class ServiceWorker
-class PlanRunner
-class WindowRunner
-class AssemblyRunner
-class MediaReleaseRunner
-class RetentionRunner
-class WindowPlanner
-class SegmentBuilder
-class SubtitleFormats
-class TranscriptParts
-class EngineClient
-class EngineOutcomes {
-  judge()
-}
-class EngineAlerts {
-  raise()
-}
-class EventOutbox {
-  record()
-}
-class EventPublisherService
-class MessageGuard
-class MessageSigner
-class FieldSealer
-class ProcessQueueService
 
 TranscriptionsController --> RequestsService
+EngineInfoController --> EngineClient
+EngineInfoController --> EngineScheduling
+OperationsController --> OperationsService
+ContractsController --> ContractDocuments
 OrderSubscriberService --> OrderIntake
 OrderSubscriberService --> MessageGuard
-OrderIntakeFailures --> EventOutbox
 OrderIntakeRunner --> RequestsService
 OrderIntakeRunner --> OrderIntakeFailures
 OrderIntakeFailures --> RequestLedger
+OrderIntakeFailures --> EventOutbox
 RequestsService --> MediaAddress
 RequestsService --> RequestLedger
+RequestsService --> RequestViews
 RequestsService --> SubtitleFormats
-RequestsService --> ProcessQueueService
 RequestLedger --> EventOutbox
+RequestLedger --> ProcessQueueService
 RequestLedger --> FailureSides
-EngineInfoController --> EngineClient
 ServiceWorker --> OrderIntakeRunner
 ServiceWorker --> PlanRunner
 ServiceWorker --> WindowRunner
 ServiceWorker --> AssemblyRunner
 ServiceWorker --> MediaReleaseRunner
 ServiceWorker --> RetentionRunner
+ServiceWorker --> MediaRequests
+ServiceWorker --> EngineScheduling
+ServiceWorker --> RequestLedger
+ServiceWorker --> ProcessQueueService
 PlanRunner --> EngineClient
 PlanRunner --> WindowPlanner
+PlanRunner --> MediaRequests
 PlanRunner --> EngineOutcomes
+PlanRunner --> RequestLedger
 WindowRunner --> EngineClient
+WindowRunner --> MediaRequests
 WindowRunner --> EngineOutcomes
+WindowRunner --> RequestLedger
+MediaRequests --> RequestLedger
 EngineOutcomes --> EngineAlerts
+EngineOutcomes --> FailureSides
 EngineAlerts --> EventOutbox
 AssemblyRunner --> SegmentBuilder
 AssemblyRunner --> TranscriptParts
+AssemblyRunner --> RequestLedger
 AssemblyRunner --> EventOutbox
 MediaReleaseRunner --> EngineClient
 EventOutbox --> MessageSigner
-EventPublisherService ..> EventOutbox : sends what it saved
-MessageGuard --> FieldSealer
+EventPublisherService ..> EventOutbox : envía lo que guardó
+MessageGuard --> MessageKeys
+MessageGuard --> EventCrypto : verificar, abrir
+MessageSigner --> EventCrypto : firmar
+EngineClient ..> SpeechEngine : engine/v1, token
+SpeechEngine --> Catalogue
+SpeechEngine --> loops
 @enduml

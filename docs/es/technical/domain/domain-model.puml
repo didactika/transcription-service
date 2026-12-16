@@ -7,11 +7,12 @@ skinparam nodesep 60
 skinparam ranksep 70
 top to bottom direction
 
-package "Level 1 - Core" <<level1>> {
+package "Nivel 1 - Núcleo" <<level1>> {
   class Request {
     uuid
     reference
     priority
+    source
     status
     stage
     waiting_for
@@ -21,9 +22,9 @@ package "Level 1 - Core" <<level1>> {
   }
 }
 
-package "Level 2 - Structural" <<level2>> {
+package "Nivel 2 - Estructurales" <<level2>> {
   class Medium {
-    url
+    url [0..1]
     host
     duration
   }
@@ -32,16 +33,18 @@ package "Level 2 - Structural" <<level2>> {
     start, end
     status
     words
+    review
   }
   class Transcript {
     segments
     words
     sha256
+    review
     expires_at
   }
 }
 
-package "Level 3 - Detail" <<level3>> {
+package "Nivel 3 - Detalle" <<level3>> {
   class Region {
     start, end
     language
@@ -51,6 +54,10 @@ package "Level 3 - Detail" <<level3>> {
     text
     language
   }
+  class "Review stretch" as ReviewStretch {
+    start, end
+    reason
+  }
   class Job {
     type
     status
@@ -58,29 +65,32 @@ package "Level 3 - Detail" <<level3>> {
   }
 }
 
-package "Level 4 - Support" <<level4>> {
+package "Nivel 4 - Apoyo" <<level4>> {
   class Model {
-    name
-    languages
+    nombre
+    idiomas
+    identifica idiomas
   }
   class Credential {
-    id
-    scopes
+    identificador
+    permisos
   }
   class Message {
-    type
+    tipo
     fired_at
   }
 }
 
-Credential "1" -down- "0..*" Request : owns
-Request "1" -down- "1" Medium : reads
-Request "1" *-down- "0..*" Window : is split into
-Request "1" *-down- "0..1" Transcript : produces
-Request "1" o-down- "0..*" Job : is worked by
-Medium "1" o-down- "0..*" Region : holds speech in
-Window "1" o-down- "1..*" Region : covers
-Transcript "1" *-down- "0..*" Segment : is made of
-Region "0..*" -down- "1" Model : is transcribed by
-Request "1" .down. "0..*" Message : is announced by
+Credential "1" -down- "0..*" Request : posee
+Request "1" -down- "1" Medium : lee
+Request "1" *-down- "0..*" Window : se divide en
+Request "1" *-down- "0..1" Transcript : produce
+Request "1" o-down- "0..*" Job : se trabaja con
+Medium "1" o-down- "0..*" Region : tiene habla en
+Window "1" o-down- "1..*" Region : cubre
+Window "1" *-down- "0..*" ReviewStretch : informa de
+Transcript "1" *-down- "0..*" Segment : está hecha de
+Transcript "1" *-down- "0..*" ReviewStretch : lista para revisar
+Region "0..*" -down- "1" Model : se transcribe con
+Request "1" .down. "0..*" Message : se anuncia con
 @enduml

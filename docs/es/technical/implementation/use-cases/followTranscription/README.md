@@ -19,19 +19,25 @@ Diseño: [README](../../../design/use-cases/followTranscription/README.md)
 
 | Elemento | Tipo | Ubicación | Verificado |
 | --- | --- | --- | --- |
-| `TranscriptionsController.get`, `list` | controlador | `src/modules/requests/transcriptions.controller.ts:70`, `:57` | sí |
-| `RequestsService.get` | servicio | `src/modules/requests/requests.service.ts:177` | sí |
-| `RequestsService.list` | servicio | `src/modules/requests/requests.service.ts:193` | sí |
-| `RequestsService.visible` | regla | `src/modules/requests/requests.service.ts:305` | sí |
-| `RequestViews` | vista | `src/modules/requests/request.views.ts` | sí |
-| Cursores | utilidad | `src/shared/utils/cursor.utils.ts` | sí |
+| `TranscriptionsController.get` | controlador | `src/modules/requests/transcriptions.controller.ts:70` | sí |
+| `TranscriptionsController.list` | controlador | `src/modules/requests/transcriptions.controller.ts:57` | sí |
+| `RequestsService.get` | servicio | `src/modules/requests/requests.service.ts:182` | sí |
+| `RequestsService.list` | servicio | `src/modules/requests/requests.service.ts:198` | sí |
+| `RequestsService.visible` | servicio | `src/modules/requests/requests.service.ts:338` | sí |
+| `TranscriptionListQuerySchema` | esquema | `src/modules/requests/request.schemas.ts:104` | sí |
+| `TranscriptionCursorSchema` | esquema | `src/modules/requests/request.schemas.ts:110` | sí |
+| `PageQuerySchema` | esquema | `src/shared/http/page-query.schema.ts:13` | sí |
+| `RequestViews.transcription` | vista | `src/modules/requests/request.views.ts:16` | sí |
 
 ## Pruebas
 
 | Prueba | Cubre | Ubicación |
 | --- | --- | --- |
-| lists by status and by reference, page by page, and shows each requester only its own | flujo principal, RN-007 | `tests/integration/transcriptions.spec.ts:564` |
-| tells at every step what the request is doing and what it waits for | RF-004 | `tests/integration/request-lifecycle.spec.ts:58` |
-| counts a list walked by cursor once, on its first page | RF-004 | `tests/integration/request-lifecycle.spec.ts:236` |
-| writes and reads cursors and refuses foreign ones | A2 | `tests/unit/shared.spec.ts:57` |
-| answers every operation as the contract describes | contrato | `tests/contract/openapi.spec.ts:51` |
+| tells at every step what the request is doing and what it waits for | S1, flujo principal | `tests/integration/request-lifecycle.spec.ts:59` |
+| lists by status and by reference, page by page, and shows each requester only its own | S2, E4, E5, RN-007 | `tests/integration/transcriptions.spec.ts:607` |
+| counts a list walked by cursor once, on its first page | S3, paso 5 | `tests/integration/request-lifecycle.spec.ts:272` |
+| writes and reads cursors and refuses foreign ones | S4, E6 | `tests/unit/shared.spec.ts:58` |
+| lets transcriptions:read_all read the transcriptions of others, never cancel them nor take their request.uuid | S5, A1 | `tests/integration/api-edges.spec.ts:117` |
+| writes a page by number with its summary and every link, keeping the filters | S6 | `tests/unit/hal-pages.spec.ts:9` |
+| writes a page by cursor with the next cursor and only self and next | S6 | `tests/unit/hal-pages.spec.ts:29` |
+| answers every operation as the contract describes | S7 | `tests/contract/openapi.spec.ts:51` |

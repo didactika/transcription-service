@@ -6,19 +6,32 @@ autonumber
 actor "Requester" as R
 participant "TranscriptionsController" as C
 participant "RequestsService" as S
+participant "RequestViews" as V
 participant "SubtitleFormats" as F
 database "PostgreSQL" as D
 
-R -> C : GET /v1/transcriptions/{uuid}/result?format=vtt
-C -> S : result(requester, uuid, query)
-S -> D : request and its transcript
-alt not completed
-  S --> C : 409 result_not_ready
-else past its retention
-  S --> C : 410 result_expired
-else ready
-  S -> F : write the segments in the format
-  C --> R : 200 text/vtt
+R -> C : GET /v1/transcriptions/{uuid}/result?format=&words=
+C -> C : ResultQuerySchema.parse(query)
+alt consulta no válida
+  C --> R : 400 invalid_request
 end
-
+C -> S : result(requester, uuid, query)
+S -> D : solicitud por uuid
+alt no encontrada o de otro solicitante
+  S --> C : 404 not_found
+else no completada
+  S --> C : 409 result_not_ready
+else completada
+  S -> D : transcripción de la solicitud
+  alt pasada su retención
+    S --> C : 410 result_expired
+  else formato json
+    S -> V : result(request, transcript, words)
+    V --> S : segmentos, review, palabras si se piden, métricas
+    C --> R : 200 application/json
+  else formato vtt, srt o text
+    S -> F : vtt(segments), srt(segments) o text(segments)
+    C --> R : 200 text/vtt, application/x-subrip o text/plain
+  end
+end
 @enduml

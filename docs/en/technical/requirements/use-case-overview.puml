@@ -23,6 +23,7 @@ rectangle "transcription-service" {
   }
   package "Catalogue" {
     usecase "List the languages" as UC_listLanguages
+    usecase "Read the contracts" as UC_readContracts
   }
   package "Operations" {
     usecase "Operate the service" as UC_operateService
@@ -39,6 +40,7 @@ A_Ordering_service --> UC_cancelTranscription
 A_Requester --> UC_listLanguages
 A_Operator --> UC_operateService
 A_Operator --> UC_createKeys
+A_Requester --> UC_readContracts
 UC_requestTranscription ..> UC_transcribeMedium : <<include>>
 UC_orderTranscription ..> UC_transcribeMedium : <<include>>
 

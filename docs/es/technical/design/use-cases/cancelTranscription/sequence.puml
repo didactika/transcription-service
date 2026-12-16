@@ -4,23 +4,48 @@ skinparam linetype polyline
 autonumber
 
 actor "Requester" as R
+actor "Ordering service" as O
 participant "TranscriptionsController" as C
+participant "OrderIntakeRunner" as W
 participant "RequestsService" as S
 participant "RequestLedger" as L
 database "PostgreSQL" as D
 
-R -> C : DELETE /v1/transcriptions/{uuid}
-C -> S : cancel(requester, uuid)
-S -> L : cancel([uuid])
-L -> D : move to CANCELED only while still being worked on;\nforget address and windows; close engine calls;\nskip queued jobs (request_canceled); queue MEDIA_RELEASE;\ntranscription_canceled (one transaction)
-C --> R : 202 the request as it is
-note over S, D
-  A request that already ended (completed, rejected,
-  failed, canceled) is left as it is, with its result;
-  nothing is published.
-  cancel_transcription before its order: the request is
-  stored CANCELED (canceled_before_arrival) and creates no work;
-  for a request past its retention it does nothing.
+alt por HTTP
+  R -> C : DELETE /v1/transcriptions/{uuid}
+  C -> S : cancel(requester, uuid)
+  S -> D : solicitud por uuid
+  alt no encontrada o no la pidió quien llama
+    S --> C : 404 not_found
+    C --> R : 404
+  else propia
+    S -> L : cancel([uuid], requester)
+  end
+else por orden
+  O -> W : cancel_transcription (anotada por el subscriber)
+  W -> S : cancelOrders(uuids), la primera de su lote
+  S -> L : cancel(uuids, order)
+end
+group una transacción
+  L -> D : CANCELED solo mientras está en curso, historial canceled,\ndirección olvidada (una sentencia)
+  alt cancelada ahora
+    L -> D : closeWork: llamadas failed, ventanas borradas,\ntrabajos en cola SKIPPED request_canceled, MEDIA_RELEASE
+    L -> D : transcription_canceled
+  else ya terminada
+    L -> L : la deja como está, no publica nada
+  else desconocida y sin lápida (por orden)
+    L -> D : inserta CANCELED canceled_before_arrival,\ntranscription_canceled
+  else lápida
+    L -> L : nada
+  end
+end
+opt por HTTP
+  C -> C : audita cancel_transcription
+  C --> R : 202 la solicitud tal como está
+end
+note over W, D
+  Un trabajo de la solicitud que se ejecuta mientras tanto la encuentra
+  cancelada al guardar: no cambia nada, se omite, y un medio
+  que preparó se libera.
 end note
-
 @enduml

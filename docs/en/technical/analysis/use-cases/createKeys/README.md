@@ -19,13 +19,22 @@ Requirements: [README](../../../requirements/use-cases/createKeys/README.md)
 
 | Class | Stereotype | Responsibility |
 | --- | --- | --- |
+| Operator | actor | Runs the command and installs the entries. |
 | keys command | boundary | Reads the arguments and prints. |
-| Key factory | control | Creates secrets and key pairs. |
-| Service key, Message keys | entity | What is printed. |
+| Key factory | control | Validates the arguments, creates secrets and key pairs. |
+| Credential, Message keys | entity | What is printed. |
 
 ## Collaboration
 
 ![Collaboration](./collaboration.svg)
+
+## Paths
+
+| Path of the specification | Messages |
+| --- | --- |
+| Main flow | 1, 2, 3, 5 |
+| A1: event keys | 1, 2, 4, 5 |
+| E1-E2 | 2 refuses; the command exits with 1 |
 
 ## Notes
 

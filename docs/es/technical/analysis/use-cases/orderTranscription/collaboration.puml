@@ -7,18 +7,30 @@ top to bottom direction
 class "Ordering service" as user <<actor>>
 class "Order consumer" as consumer <<boundary>>
 class "Message guard" as guard <<control>>
+class "Worker" as worker <<boundary>>
 class "Request intake" as intake <<control>>
+class "Address check" as address <<control>>
+class "Media requests" as media <<control>>
+class "Request ledger" as ledger <<control>>
 class "Event outbox" as outbox <<control>>
 class "Event relay" as relay <<boundary>>
 class "Request" as request <<entity>>
+class "Job" as job <<entity>>
 class "Message" as message <<entity>>
 
-user --> consumer : 1: transcribe_media
-consumer --> guard : 2: checks signature, opens a sealed address
-consumer --> intake : 3: records the order; the worker\napplies it with submitOrders(orders)
-intake --> request : 4: stores it once
-intake --> outbox : 5: records the events of every change
-outbox --> message : 6: saved with the change
-relay --> message : 7: sends them to the bus
-
+user --> consumer : 1: transcribe_media o provide_media
+consumer --> message : 2: bandeja de entrada: ¿ya vista?
+consumer --> guard : 3: firma, media.url sellado
+consumer --> job : 4: orden válida anotada como ORDER_INTAKE
+worker --> intake : 5: un lote de órdenes
+intake --> intake : 6: tipo a tipo, en puntos de guardado
+intake --> address : 7: ¿se puede leer esta dirección?
+intake --> ledger : 8: abrir, abrir rechazada o dar el medio
+ledger --> request : 9: QUEUED con su plan,\nREJECTED o PREPARING
+worker --> media : 10: A3: turno de una solicitud sin dirección
+media --> ledger : 11: AWAITING_MEDIA, media_requested
+ledger --> outbox : 12: eventos de cada cambio
+outbox --> message : 13: guardados con el cambio
+relay --> message : 14: enviados al bus
+relay ..> user : 15: media_requested, language_detected,\ntranscription_*
 @enduml

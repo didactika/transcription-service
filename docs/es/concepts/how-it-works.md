@@ -55,11 +55,13 @@ La primera ventana que empieza su llamada al motor pasa la solicitud a `transcri
 
 El motor ejecuta un número limitado de tareas a la vez. Cuando todas sus *ranuras* están ocupadas responde `429`, y el trabajo vuelve a la cola durante el tiempo que el motor indicó, sin contar como intento fallido; mientras tanto la solicitud indica `waiting_for: engine_busy`. Véase [Ventanas y capacidad](page:concepts/windows-and-capacity).
 
+El motor revisa las palabras de cada fragmento de habla en busca de un *bucle de repetición*: la misma palabra, o el mismo grupo de hasta cuatro palabras, escrito como mínimo `ENGINE_LOOP_REPEATS` veces seguidas (10 por defecto). Un modelo que decodifica de forma voraz a veces cae en uno y escribe una palabra cientos de veces. El motor vuelve entonces a decodificar el fragmento en dos partes, cortado donde empieza el bucle; si las partes salen limpias, se quedan sus palabras. Si el bucle vuelve, sus palabras se dejan fuera, se conservan las de antes y después, y el tramo se indica en `review`, con `reason: repetition`. La ventana se guarda con sus palabras y ese `review`; la solicitud no falla por ello.
+
 ### 4. El ensamblado
 
 El trabajo de ensamblado une las palabras de todas las ventanas por orden de tiempo y forma los *segmentos*: bloques de como máximo `max_chars` caracteres y `max_seconds` segundos, cortados en los finales de frase, en las pausas de más de un segundo y en las comas, y que nunca mezclan dos idiomas. Cada segmento empieza 0.4 segundos antes de su primera palabra, porque los modelos tienden a marcar las palabras con un ligero retraso, y nunca se solapa con el siguiente.
 
-En una sola transacción guarda el resultado con su huella, pasa la solicitud a `completed`, elimina las ventanas, olvida la dirección del medio, pone en cola un trabajo `MEDIA_RELEASE` y escribe el evento `transcription_completed`. Un resultado demasiado grande para un solo evento se escribe como varios eventos, sus partes ordenadas; un resultado que no puede dividirse en eventos de `EVENT_MAX_BYTES` hace fallar la solicitud con `event_too_large`, una sola vez y sin reintentos.
+En una sola transacción guarda el resultado con su huella, pasa la solicitud a `completed`, elimina las ventanas, olvida la dirección del medio, pone en cola un trabajo `MEDIA_RELEASE` y escribe el evento `transcription_completed`. El resultado y cada parte del evento llevan `review`: los tramos que el motor dejó fuera de cada ventana, por orden de tiempo, o una lista vacía. Un resultado demasiado grande para un solo evento se escribe como varios eventos, sus partes ordenadas; un resultado que no puede dividirse en eventos de `EVENT_MAX_BYTES` hace fallar la solicitud con `event_too_large`, una sola vez y sin reintentos.
 
 ### 5. Liberación y retención
 

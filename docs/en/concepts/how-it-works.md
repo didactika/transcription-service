@@ -55,11 +55,13 @@ The first window to start its call to the engine moves the request to `transcrib
 
 The engine runs a limited number of pieces of work at once. When all its *slots* are busy it answers `429`, and the job goes back to the queue for the time the engine asked, without counting as a failed attempt; meanwhile the request says `waiting_for: engine_busy`. See [Windows and capacity](page:concepts/windows-and-capacity).
 
+The engine checks the words of every piece of speech for a *repetition loop*: the same word, or the same group of up to four words, written at least `ENGINE_LOOP_REPEATS` times in a row (10 by default). A model that decodes greedily sometimes falls into one and writes a word hundreds of times. The engine then decodes the piece again in two parts, split where the loop starts; when the parts come out clean, their words are kept. When the loop comes back, its words are left out, the words before and after it are kept, and the stretch is reported in `review`, with `reason: repetition`. The window is stored with its words and that `review`; the request is not failed for it.
+
 ### 4. The assembly
 
 The assembly job joins the words of every window in order of time and forms the *segments*: pieces of at most `max_chars` characters and `max_seconds` seconds, cut at sentence ends, pauses longer than one second and commas, and never mixing two languages. Each segment starts 0.4 seconds before its first word, because models tend to mark words slightly late, and never overlaps the next one.
 
-In one transaction it stores the result with its fingerprint, moves the request to `completed`, deletes the windows, forgets the address of the medium, queues a `MEDIA_RELEASE` job and writes the event `transcription_completed`. A result too large for one event is written as several events, its ordered parts; a result that cannot be cut into events of `EVENT_MAX_BYTES` fails the request with `event_too_large`, once and without trying again.
+In one transaction it stores the result with its fingerprint, moves the request to `completed`, deletes the windows, forgets the address of the medium, queues a `MEDIA_RELEASE` job and writes the event `transcription_completed`. The result and every part of the event carry `review`: the stretches the engine left out of every window, in time order, or an empty list. A result too large for one event is written as several events, its ordered parts; a result that cannot be cut into events of `EVENT_MAX_BYTES` fails the request with `event_too_large`, once and without trying again.
 
 ### 5. Release and retention
 

@@ -322,6 +322,6 @@ The engine has an interface of its own, `engine/v1`, used only by the control pl
 | `GET` | `/engine/v1/health` | `200` once the main model and the language model are loaded; `503` while loading. Needs no token |
 | `GET` | `/engine/v1/capacity` | The plan and the models |
 | `POST` | `/engine/v1/media` | Prepares a medium: reads its audio, finds its regions and their languages |
-| `POST` | `/engine/v1/media/{id}/windows` | Transcribes regions of a prepared medium |
+| `POST` | `/engine/v1/media/{id}/windows` | Transcribes regions of a prepared medium; answers the words, the model of each language and `review`, the stretches left out after a repetition loop |
 | `DELETE` | `/engine/v1/media/{id}` | Deletes the audio of a medium |
-| `GET` | `/metrics` | Counters of the engine since its start |
+| `GET` | `/metrics` | Counters of the engine since its start, among them the repetition loops found, recovered and cut |

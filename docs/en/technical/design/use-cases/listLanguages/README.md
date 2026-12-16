@@ -19,8 +19,9 @@ Analysis: [README](../../../analysis/use-cases/listLanguages/README.md)
 
 | Design element | Kind | Code target |
 | --- | --- | --- |
-| `EngineInfoController.languages` | HTTP route | `src/modules/requests/engine-info.controller.ts` |
+| `EngineInfoController.languages`, `read` | HTTP route | `src/modules/requests/engine-info.controller.ts` |
 | `EngineClient.capacity` | client | `src/modules/engine/engine.client.ts` |
+| `GET /engine/v1/capacity`, `Catalogue.shares` | engine | `engine/speech_engine/server.py`, `catalogue.py` |
 
 ## Sequence
 
@@ -30,10 +31,11 @@ Analysis: [README](../../../analysis/use-cases/listLanguages/README.md)
 
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `GET /v1/languages` |  | `200` `items` with `code` and `model` | `401`, `403`, `503 engine_unavailable` |
+| `GET /v1/languages` |  | `200` `items`, each with `language` and `model`, in alphabetical order | `401`, `403`, `429`, `503 engine_unavailable` |
+| `GET /engine/v1/capacity` |  | slots, lanes, threads, batch size, memory budget, models with their languages | `401` |
 
 ## Data touched
 
 | Table or entity | Operation |
 | --- | --- |
-| `operations.engine_call` | insert the call to the engine |
+| none | the call to the engine for its capacity is not logged; it only refreshes the slots the client sends calls to |

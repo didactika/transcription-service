@@ -7,20 +7,31 @@ actor "Requester" as R
 participant "TranscriptionsController" as C
 participant "RequestsService" as S
 participant "RequestViews" as V
+participant "HalPages" as H
 database "PostgreSQL" as D
 
 R -> C : GET /v1/transcriptions/{uuid}
 C -> S : get(requester, uuid)
 S -> D : request by uuid
-alt not found or of another requester
-  S --> C : 404
+alt not found or of another requester (without read_all)
+  S --> C : 404 not_found
 else visible
   S -> V : transcription(request)
-  C --> R : 200 status, stage, waiting_for,\nhistory, languages, progress, failure
+  C --> R : 200 status, stage, waiting_for,\nhistory, languages, windows, failure
 end
 R -> C : GET /v1/transcriptions?status=&reference=&page= or &cursor=
+C -> C : TranscriptionListQuerySchema.parse(query)
+alt query not valid
+  C --> R : 400 invalid_request
+end
 C -> S : list(requester, query)
-S -> D : newest first one page (by offset or past the cursor);\ncount by page, or once on the first page by cursor
+alt both page and cursor, or a cursor not written by the service
+  S --> C : 400 invalid_request
+else by page
+  S -> D : count, and one page newest first by offset
+else by cursor
+  S -> D : one page past the position of the cursor;\nthe total travels in the cursor
+end
+C -> H : page(slice, url)
 C --> R : 200 HAL: data, pagination, _links
-
 @enduml

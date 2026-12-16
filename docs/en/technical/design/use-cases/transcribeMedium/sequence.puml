@@ -7,38 +7,75 @@ participant "ServiceWorker" as W
 participant "PlanRunner" as PL
 participant "WindowRunner" as WI
 participant "AssemblyRunner" as AS
+participant "RequestLedger" as L
 participant "EngineClient" as EC
 participant "speech engine" as E
+participant "loops" as LP
 database "PostgreSQL" as D
 
-W -> W : claim a plan only while fewer than\nWORKER_PIPELINE_REQUESTS are in the pipeline
+W -> W : claim a plan only while the prepared reserve\nand WORKER_PIPELINE_REQUESTS have room, one per claim
 W -> PL : TRANSCRIPTION_PLAN
-PL -> D : request PREPARING (waiting_lane); once a lane is free, stage reading
-PL -> EC : prepare(url, languages)
-EC -> D : engine_call started
-EC -> E : POST /engine/v1/media
-E --> EC : media_id, regions with languages
-PL -> D : request PREPARED (ASSEMBLING when there is no speech), windows,\none job per window, language_detected (one transaction)
-loop every window, in any order, on any worker
-  W -> WI : TRANSCRIPTION_WINDOW n
-  WI -> D : window RUNNING; the first one moves the request\nto TRANSCRIBING and writes transcription_started
-  WI -> EC : transcribe(media_id, regions)
-  EC -> E : POST /engine/v1/media/{id}/windows
+alt order without address
+  PL -> L : askForMedium: AWAITING_MEDIA, media_requested
+  PL --> W : notYet; the plan looks again later
+else with address
+  PL -> L : startPreparing: PREPARING (waiting_lane)
+  PL -> EC : prepare(url, languages)
+  EC -> D : engine_call started; stage reading
+  EC -> E : POST /engine/v1/media
   alt engine full, away, or refusing the token
     E --> EC : 429, no answer or 502/503/504, 401/403
-    WI --> W : wait (engine_busy, engine_outage, operator),\nno attempt spent, engine_call put back
+    PL -> L : note waiting_for engine_busy, engine_outage or operator;\nno attempt spent, alerts past the grace
+  else medium cannot be read, or the call is refused as not valid
+    E --> EC : 4xx with its code
+    PL -> L : fail: REJECTED or FAILED, transcription_failed\n(an expired address of an order asks for a new one)
+  else prepared
+    E --> EC : media_id, regions with languages
+    PL -> L : prepared: PREPARED (ASSEMBLING when there is no speech),\nwindows, one job per window, language_detected (one transaction);\nREJECTED language_unsupported when no language has a model
+  end
+end
+loop every window, in any order, on any worker, as the slots are shared
+  W -> WI : TRANSCRIPTION_WINDOW n
+  WI -> EC : transcribe(media_id, regions)
+  EC -> L : windowStarted: window RUNNING; the first one moves\nthe request to TRANSCRIBING and saves transcription_started
+  EC -> E : POST /engine/v1/media/{id}/windows
+  E -> E : each language to its model, in batches
+  loop every piece decoded
+    E -> LP : find_loops(words, ENGINE_LOOP_REPEATS)
+    alt no loop, or the search is off
+      LP --> E : none; the words are kept
+    else loop found
+      E -> LP : split_point: where the loop starts, or the middle
+      E -> E : decode both parts again, each on its own call
+      alt the parts do not loop
+        E -> E : their words replace those of the piece (loops_recovered)
+      else the loop comes back
+        E -> LP : without(words, loops)
+        E -> E : the words around are kept; the stretch goes\nto review, reason repetition (loops_cut)
+      end
+    end
+  end
+  alt engine full, away, or refusing the token
+    E --> EC : 429, no answer or 502/503/504, 401/403
+    WI -> L : windowStopped: PENDING, waiting_for engine_busy,\nengine_outage or operator; no attempt spent
   else medium lost
     E --> EC : 404 media_not_found
-    WI -> EC : read again (reading_again), then transcribe
+    WI -> EC : prepare again once for the request (reading_again),\nreplaceMedium, then transcribe
   else call refused as not valid
     E --> EC : 400, or 422 not retryable
-    WI -> D : request REJECTED or FAILED, transcription_failed
+    WI -> L : fail: REJECTED or FAILED (engine_rejected), transcription_failed
+  else words
+    E --> EC : words, models, review
+    WI -> L : windowDone: words, models and review ([] when absent);\nthe last one moves the request to ASSEMBLING and queues the assembly
   end
-  WI -> D : words of the window; the last one moves the request\nto ASSEMBLING and queues the assembly (one transaction)
 end
 W -> AS : TRANSCRIPTION_ASSEMBLY
-AS -> D : transcript, request COMPLETED, MEDIA_RELEASE,\ntranscription_completed in parts (one transaction)
+AS -> AS : segments without mixing languages, review of every window\nin time order, fingerprint, parts of EVENT_MAX_BYTES
+alt the result cannot be cut into events
+  AS -> L : fail: FAILED event_too_large
+else parts
+  AS -> D : request COMPLETED, transcript with review, windows deleted,\nMEDIA_RELEASE, transcription_completed in parts (one transaction)
+end
 W -> EC : release(media_id)
 EC -> E : DELETE /engine/v1/media/{id}
-
 @enduml

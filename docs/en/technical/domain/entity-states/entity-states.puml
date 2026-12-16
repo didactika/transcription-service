@@ -3,20 +3,20 @@
 skinparam linetype polyline
 hide empty description
 
-[*] --> active : accepted
-[*] --> rejected : ordered with an address\nthat may not be read
-[*] --> canceled : canceled_before_arrival
+[*] --> active : accepted\n(UC-001, UC-002)
+[*] --> rejected : ordered with an address\nthat may not be read (UC-002)
+[*] --> canceled : canceled_before_arrival\n(UC-006)
 
 state "being worked on" as active {
   [*] --> queued
-  queued --> awaiting_media : media_requested\n(its turn came, no address)
-  queued --> preparing : its turn came
-  awaiting_media --> preparing : media_provided
-  preparing --> awaiting_media : media_expired\n(orders only)
-  preparing --> prepared : medium cut into windows
-  preparing --> assembling : no speech
-  prepared --> transcribing : the first window\nstarts its call
-  transcribing --> assembling : the last window is done,\nassembly queued
+  queued --> awaiting_media : media_requested: its turn came,\nordered without an address (UC-003)
+  queued --> preparing : its turn came (UC-003)
+  awaiting_media --> preparing : media_provided (UC-002)
+  preparing --> awaiting_media : media_expired,\norders only (UC-003)
+  preparing --> prepared : medium cut into windows (UC-003)
+  preparing --> assembling : no speech (UC-003)
+  prepared --> transcribing : the first window\nstarts its call (UC-003)
+  transcribing --> assembling : the last window is done,\nassembly queued (UC-003)
 }
 
 note right of active
@@ -26,12 +26,16 @@ note right of active
   waiting_for: pipeline, requester,
   engine_lane, engine_busy, engine_outage,
   operator, window_slot
+  An order whose address stopped opening
+  the medium in prepared or transcribing
+  keeps its status and waits for the
+  requester (media_requested).
 end note
 
-assembling --> completed : transcription_completed
-active --> rejected : the side of the requester:\naddress, medium, languages
-active --> failed : the side of the service:\nengine, attempts, event size
-active --> canceled : canceled
+assembling --> completed : transcription_completed; review lists\nthe stretches left out, if any (UC-003)
+active --> rejected : the side of the requester: address,\nmedium, languages, medium not given (UC-002, UC-003)
+active --> failed : the side of the service: engine,\nattempts, event size (UC-002, UC-003, UC-008)
+active --> canceled : canceled (UC-006)
 completed --> [*]
 rejected --> [*]
 failed --> [*]

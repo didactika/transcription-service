@@ -10,9 +10,9 @@ class "Engine client" as client <<control>>
 class "Speech engine" as engine <<boundary>>
 class "Model" as model <<entity>>
 
-user --> api : 1: asks for the languages
+user --> api : 1: pide los idiomas
 api --> client : 2: capacity()
 client --> engine : 3: GET /engine/v1/capacity
-engine --> model : 4: languages of the models loaded and routed
-
+engine --> model : 4: idiomas de los modelos\nelegidos y enrutados
+api ..> user : 5: un modelo por idioma, ordenados,\no 503 engine_unavailable
 @enduml

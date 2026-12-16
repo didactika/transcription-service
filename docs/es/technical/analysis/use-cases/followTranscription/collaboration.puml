@@ -10,9 +10,8 @@ class "Request reader" as reader <<control>>
 class "Request views" as views <<control>>
 class "Request" as request <<entity>>
 
-user --> api : 1: reads or lists
-api --> reader : 2: get(uuid) or list(filters, cursor)
-reader --> request : 3: only those of the requester, unless read_all
-reader --> views : 4: status, stage, waiting_for,\nhistory, languages, failure
-
+user --> api : 1: lee una por uuid, o lista
+api --> reader : 2: get(uuid) o list(filtros, página o cursor)
+reader --> request : 3: solo las del solicitante,\nsalvo read_all; las más nuevas primero
+reader --> views : 4: status, stage, waiting_for, medio,\nventanas, historial, idiomas, fallo
 @enduml

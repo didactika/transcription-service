@@ -3,35 +3,39 @@
 skinparam linetype polyline
 hide empty description
 
-[*] --> active : accepted
-[*] --> rejected : ordered with an address\nthat may not be read
-[*] --> canceled : canceled_before_arrival
+[*] --> active : aceptada\n(UC-001, UC-002)
+[*] --> rejected : ordenada con una dirección\nque no se puede leer (UC-002)
+[*] --> canceled : canceled_before_arrival\n(UC-006)
 
-state "being worked on" as active {
+state "en curso" as active {
   [*] --> queued
-  queued --> awaiting_media : media_requested\n(its turn came, no address)
-  queued --> preparing : its turn came
-  awaiting_media --> preparing : media_provided
-  preparing --> awaiting_media : media_expired\n(orders only)
-  preparing --> prepared : medium cut into windows
-  preparing --> assembling : no speech
-  prepared --> transcribing : the first window\nstarts its call
-  transcribing --> assembling : the last window is done,\nassembly queued
+  queued --> awaiting_media : media_requested: le llegó el turno,\nordenada sin dirección (UC-003)
+  queued --> preparing : le llegó el turno (UC-003)
+  awaiting_media --> preparing : media_provided (UC-002)
+  preparing --> awaiting_media : media_expired,\nsolo órdenes (UC-003)
+  preparing --> prepared : medio cortado en ventanas (UC-003)
+  preparing --> assembling : sin habla (UC-003)
+  prepared --> transcribing : la primera ventana\nempieza su llamada (UC-003)
+  transcribing --> assembling : la última ventana terminó,\nmontaje en cola (UC-003)
 }
 
 note right of active
-  Within a status:
+  Dentro de un estado:
   stage: waiting_lane, reading,
   reading_again, retrying
   waiting_for: pipeline, requester,
   engine_lane, engine_busy, engine_outage,
   operator, window_slot
+  Una orden cuya dirección dejó de abrir
+  el medio en prepared o transcribing
+  conserva su estado y espera al
+  solicitante (media_requested).
 end note
 
-assembling --> completed : transcription_completed
-active --> rejected : the side of the requester:\naddress, medium, languages
-active --> failed : the side of the service:\nengine, attempts, event size
-active --> canceled : canceled
+assembling --> completed : transcription_completed; review lista\nlos tramos dejados fuera, si los hay (UC-003)
+active --> rejected : el lado del solicitante: dirección,\nmedio, idiomas, medio no dado (UC-002, UC-003)
+active --> failed : el lado del servicio: motor,\nintentos, tamaño del evento (UC-002, UC-003, UC-008)
+active --> canceled : cancelada (UC-006)
 completed --> [*]
 rejected --> [*]
 failed --> [*]

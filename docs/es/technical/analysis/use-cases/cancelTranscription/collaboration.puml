@@ -8,17 +8,22 @@ class "Requester" as user <<actor>>
 class "Ordering service" as orderer <<actor>>
 class "Transcriptions API" as api <<boundary>>
 class "Order consumer" as consumer <<boundary>>
+class "Request intake" as intake <<control>>
 class "Request ledger" as ledger <<control>>
 class "Request" as request <<entity>>
 class "Window" as window <<entity>>
 class "Job" as job <<entity>>
+class "Message" as message <<entity>>
 
 user --> api : 1: DELETE
-orderer --> consumer : 1: cancel_transcription
-api --> ledger : 2: cancel(uuid)
-consumer --> ledger : 2: cancel(uuids)
-ledger --> request : 3: CANCELED with history,\nonly while being worked on
-ledger --> window : 4: forgotten
-ledger --> job : 5: queued jobs skipped,\nrelease of the audio queued
-
+orderer --> consumer : 1b: cancel_transcription
+api --> intake : 2: cancel(requester, uuid)
+consumer --> intake : 2b: anotada; el worker aplica primero\nlas cancelaciones de un lote
+intake --> request : 3: ¿es de quien llama?
+intake --> ledger : 4: cancel(uuids)
+ledger --> request : 4a: CANCELED con historial,\nsolo mientras está en curso
+ledger --> request : 4b: A3: creada canceled_before_arrival
+ledger --> window : 5: olvidadas
+ledger --> job : 6: trabajos en cola omitidos, llamadas cerradas,\nliberación del audio en cola
+ledger --> message : 7: transcription_canceled
 @enduml

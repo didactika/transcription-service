@@ -1,0 +1,14 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+[*] --> PENDING : the plan stores the windows\nof the medium (UC-003)
+PENDING --> RUNNING : its call to the engine\nhas a slot (UC-003)
+RUNNING --> PENDING : the call ended without words: the engine\nis full or away, a retry, a new address asked for (UC-003)
+RUNNING --> DONE : words, models and review\nstretches kept (UC-003)
+PENDING --> DONE : words kept; the ledger takes them\nfrom a pending window too (UC-003)
+DONE --> [*] : the assembly stores the\nresult and deletes it (UC-003)
+PENDING --> [*] : its request ended: failed,\nrejected or canceled (UC-003, UC-006)
+RUNNING --> [*] : its request ended (UC-003, UC-006)
+@enduml

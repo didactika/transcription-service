@@ -12,11 +12,12 @@ class "Request ledger" as ledger <<control>>
 class "Request" as request <<entity>>
 class "Job" as job <<entity>>
 
-user --> api : 1: asks with address and options
+user --> api : 1: POST with address and options
 api --> intake : 2: submit(requester, body)
 intake --> address : 3: may this address be read?
-intake --> request : 4: stores it, or finds the same uuid
-intake --> job : 5: queues TRANSCRIPTION_PLAN
-intake --> ledger : 6: a refused address fails the order
-
+intake --> request : 4: same request.uuid or tombstone?
+intake --> ledger : 5: open the request
+ledger --> request : 6: QUEUED, waiting for pipeline
+ledger --> job : 7: TRANSCRIPTION_PLAN
+intake ..> api : 8: 201 new, 200 repeated,\n409 or 422 refused
 @enduml

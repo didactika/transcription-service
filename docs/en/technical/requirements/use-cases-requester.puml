@@ -18,6 +18,7 @@ rectangle "transcription-service" {
   }
   package "Catalogue" {
     usecase "List the languages" as UC_listLanguages
+    usecase "Read the contracts" as UC_readContracts
   }
 }
 
@@ -26,6 +27,7 @@ A_Requester --> UC_followTranscription
 A_Requester --> UC_readResult
 A_Requester --> UC_cancelTranscription
 A_Requester --> UC_listLanguages
+A_Requester --> UC_readContracts
 UC_requestTranscription ..> UC_transcribeMedium : <<include>>
 
 @enduml

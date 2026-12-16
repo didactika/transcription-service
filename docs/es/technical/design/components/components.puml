@@ -3,33 +3,36 @@
 skinparam linetype polyline
 skinparam componentStyle rectangle
 
-package "Control plane (one image)" {
+package "Plano de control (una imagen)" {
   [api] as api
   [subscriber] as subscriber
   [worker] as worker
   [publisher] as publisher
   [keys] as keys
 }
-package "Speech engine (own image)" {
+package "Motor de voz (imagen propia)" {
   [engine/v1 server] as server
   [media, vad, regions] as media
   [catalogue, models] as models
   [capacity, admission, cache] as capacity
+  [engine, loops] as loops
 }
 database "PostgreSQL" as db
 queue "RabbitMQ" as bus
-cloud "Media host" as host
+cloud "Servidor del medio" as host
 
 api --> db
 subscriber --> db
 worker --> db
 publisher --> db
-subscriber <-- bus : orders
-publisher --> bus : events
+subscriber <-- bus : órdenes
+publisher --> bus : eventos
 worker --> server : engine/v1, token
-api --> server : capacity
+api --> server : capacidad
 server --> media
 server --> models
 server --> capacity
-media --> host : audio only
+server --> loops : transcribir, bucles de repetición
+loops --> models : volver a decodificar un trozo
+media --> host : solo audio
 @enduml

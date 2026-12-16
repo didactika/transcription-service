@@ -5,21 +5,29 @@ hide empty description
 
 state "requestTranscription" as requestTranscription {
   state " " as Start
-  state " " as Checked
+  state " " as Identified
+  state " " as Valid
+  state " " as Readable
+  state " " as Free
   state " " as Stored
+  state " " as Repeated
   state " " as Refused
 
   [*] --> Start
-  Start --> Checked : Requester sends the address of a medium and the options
-  Checked --> Refused : System refuses a body off the schema or an address it may not read
-  Checked --> Stored : System stores the request and queues its plan, or returns the one already stored
+  Start --> Identified : Solicitante envía POST /v1/transcriptions; Sistema identifica la credencial y su permiso
+  Start --> Refused : E1-E3: Sistema responde 401, 403 o 429
+  Identified --> Valid : Sistema valida el cuerpo y rellena los valores por defecto
+  Identified --> Refused : E4-E5: Sistema responde 413, 415 o 400
+  Valid --> Readable : Sistema comprueba la dirección
+  Valid --> Refused : E6: Sistema responde 422 media_host_not_allowed
+  Readable --> Free : Sistema no encuentra ninguna solicitud ni lápida con el request.uuid
+  Readable --> Repeated : A1: Sistema encuentra la solicitud del mismo solicitante
+  Readable --> Refused : E7-E8: Sistema responde 409 request_uuid_taken o request_uuid_expired
+  Free --> Stored : Sistema guarda la solicitud en queued y su plan en una sola transacción, anota la entrada de auditoría
+  Free --> Repeated : A2: Sistema ve que una llamada enviada a la vez la guardó antes
+  Stored --> [*] : Sistema responde 201; sigue Transcribir un medio
+  Repeated --> [*] : Sistema responde 200 con la solicitud guardada
   Refused --> [*]
-  Stored --> [*]
-
-  note on link
-    Requester: POST /v1/transcriptions
-    System: 201 new, 200 repeated
-  end note
 }
 
 @enduml

@@ -19,15 +19,27 @@ Requisitos: [README](../../../requirements/use-cases/requestTranscription/README
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Transcriptions API | boundary | Recibe la solicitud y responde con su vista. |
-| Request intake | control | Valida, aplica la idempotencia y guarda la solicitud con su trabajo de planificación. |
+| Requester | actor | Pide con una dirección y unas opciones. |
+| Transcriptions API | boundary | Comprueba la credencial y el permiso, recibe la solicitud y responde con su vista. |
+| Request intake | control | Valida el cuerpo, aplica la idempotencia y hace guardar la solicitud con su trabajo de planificación. |
 | Address check | control | Decide si una dirección se puede leer. |
-| Request ledger | control | Hace fallar una orden cuya dirección no se puede leer, con su evento. |
+| Request ledger | control | Crea la solicitud en `queued` con su historial y encola su planificación, en una sola transacción. |
 | Request, Job | entity | La solicitud guardada y el trabajo que la planifica. |
 
 ## Colaboración
 
 ![Colaboración](./collaboration.svg)
+
+## Caminos
+
+| Camino de la especificación | Mensajes |
+| --- | --- |
+| Flujo principal | 1, 2, 3, 4, 5, 6, 7 |
+| A1, A2: `request.uuid` repetido | 4 lo encuentra; 8 responde `200` |
+| E1-E3: credencial, permiso, límite | la API rechaza 1 |
+| E4-E5: cuerpo | la recepción rechaza 2 (`400`, `413`, `415`) |
+| E6: dirección | 3 responde "no"; `422` |
+| E7-E8: `request.uuid` de otro solicitante o pasado su retención | 4 lo encuentra; `409` |
 
 ## Notas
 

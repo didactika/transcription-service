@@ -6,25 +6,36 @@ top to bottom direction
 
 class "Worker" as worker <<boundary>>
 class "Plan runner" as plan <<control>>
+class "Media requests" as media <<control>>
 class "Window planner" as planner <<control>>
 class "Window runner" as window <<control>>
+class "Engine outcomes" as outcomes <<control>>
+class "Speech engine" as engine <<boundary>>
+class "Loop finder" as loops <<control>>
 class "Assembly runner" as assembly <<control>>
 class "Segment builder" as builder <<control>>
-class "Speech engine" as engine <<boundary>>
+class "Request ledger" as ledger <<control>>
 class "Request" as request <<entity>>
 class "Window" as win <<entity>>
+class "Review stretch" as review <<entity>>
 class "Transcript" as transcript <<entity>>
 
 worker --> plan : 1: TRANSCRIPTION_PLAN
-plan --> engine : 2: prepare the medium, regions and languages
-plan --> planner : 3: cut into windows
-plan --> win : 4: one window per job
-worker --> window : 5: TRANSCRIPTION_WINDOW
-window --> engine : 6: transcribe the regions of a window
-window --> win : 7: words saved
-worker --> assembly : 8: TRANSCRIPTION_ASSEMBLY
-assembly --> builder : 9: words to segments
-assembly --> transcript : 10: result and fingerprint
-assembly --> request : 11: completed
-
+plan --> media : 2: A1: sin dirección, pedirla
+plan --> ledger : 3: PREPARING, waiting_lane, reading
+plan --> engine : 4: prepare: regiones e idiomas
+plan --> planner : 5: cortar en ventanas
+plan --> ledger : 6: PREPARED, ventanas, language_detected
+ledger --> win : 7: una ventana por trabajo
+worker --> window : 8: TRANSCRIPTION_WINDOW
+window --> engine : 9: transcribir las regiones de una ventana
+engine --> loops : 10: palabras de cada trozo
+loops --> engine : 11: A10: volver a decodificar el trozo en dos partes
+loops --> review : 12: A11: tramo dejado fuera, repetition
+window --> ledger : 13: palabras, modelos y review; la última\nventana pasa la solicitud a ASSEMBLING
+window --> outcomes : 9a: un error: esperar, reintentar o fallar
+worker --> assembly : 14: TRANSCRIPTION_ASSEMBLY
+assembly --> builder : 15: palabras a segmentos
+assembly --> transcript : 16: segmentos, huella, review
+assembly --> request : 17: COMPLETED, transcription_completed
 @enduml

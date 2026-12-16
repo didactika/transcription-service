@@ -20,3 +20,4 @@ This folder links the model to the code. The [code map](./code-map.md) lists eac
 | UC-007 | List the languages | [implementation](./use-cases/listLanguages/README.md) |
 | UC-008 | Operate the service | [implementation](./use-cases/operateService/README.md) |
 | UC-009 | Create keys | [implementation](./use-cases/createKeys/README.md) |
+| UC-010 | Read the contracts | [implementation](./use-cases/readContracts/README.md) |

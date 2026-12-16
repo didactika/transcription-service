@@ -20,19 +20,32 @@ Design: [README](../../../design/use-cases/requestTranscription/README.md)
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
 | `TranscriptionsController.create` | controller | `src/modules/requests/transcriptions.controller.ts:37` | yes |
-| `RequestsService.submit` | service | `src/modules/requests/requests.service.ts:58` | yes |
-| `RequestsService.store` | service | `src/modules/requests/requests.service.ts:259` | yes |
-| `TranscriptionBodySchema` | schema | `src/modules/requests/request.schemas.ts:41` | yes |
-| `MediaAddress` | validation | `src/modules/requests/media-address.ts` | yes |
-| `AddressGuard` | validation | `src/shared/utils/address-guard.ts` | yes |
+| `AuthGuard.canActivate` | security | `src/modules/auth/auth.guard.ts:42` | yes |
+| `RequestLimiter` | security | `src/modules/auth/request-limiter.ts:17` | yes |
+| `TranscriptionBodySchema` | schema | `src/modules/requests/request.schemas.ts:55` | yes |
+| `RequestsService.submit` | service | `src/modules/requests/requests.service.ts:59` | yes |
+| `RequestsService.store` | service | `src/modules/requests/requests.service.ts:264` | yes |
+| `RequestsService.repeated` | service | `src/modules/requests/requests.service.ts:287` | yes |
+| `MediaAddress.check` | validation | `src/modules/requests/media-address.ts:21` | yes |
+| `RequestLedger.open` | ledger | `src/modules/requests/request-ledger.ts:91` | yes |
+| `QueuePriority.plan` | queue order | `src/modules/requests/queue-priority.ts:37` | yes |
+| `AuditService.record` | audit | `src/modules/audit/audit.service.ts:32` | yes |
 
 ## Tests
 
 | Test | Covers | Location |
 | --- | --- | --- |
-| transcribes a medium window by window and publishes the result with its fingerprint | main flow | `tests/integration/transcriptions.spec.ts:61` |
-| creates no new work for a repeated request.uuid, and refuses one used by another requester | RN-001, A2, A3 | `tests/integration/transcriptions.spec.ts:538` |
-| keeps a tombstone of a request past its retention, so that its request.uuid transcribes nothing again | RN-001, A4 | `tests/integration/request-lifecycle.spec.ts:153` |
-| refuses addresses it may not read, and bodies that do not follow the schema | RN-002, A1 | `tests/integration/transcriptions.spec.ts:551` |
+| transcribes a medium window by window and publishes the result with its fingerprint | S1, main flow | `tests/integration/transcriptions.spec.ts:62` |
+| creates no new work for a repeated request.uuid, and refuses one used by another requester | S2, A1, E7, RN-001 | `tests/integration/transcriptions.spec.ts:581` |
+| creates one request when the same request.uuid is asked for at once, and answers the others as repeated or taken | S3, A2 | `tests/integration/api-edges.spec.ts:94` |
+| keeps a tombstone of a request past its retention, so that its request.uuid transcribes nothing again | S4, E8 | `tests/integration/request-lifecycle.spec.ts:154` |
+| refuses addresses it may not read, and bodies that do not follow the schema | S5, E5, E6, RN-002 | `tests/integration/transcriptions.spec.ts:594` |
+| answers a body too large with 413 and one that is not JSON with 415, as problems the contract lists | S6, E4 | `tests/integration/api-edges.spec.ts:79` |
+| counts each identity apart, also when several call from one address | S7, E3 | `tests/integration/rate-limits.spec.ts:36` |
+| counts the failed authentications of an address, and then refuses it before checking any credential | S7, E1, E3 | `tests/integration/rate-limits.spec.ts:41` |
+| lets transcriptions:read_all read the transcriptions of others, never cancel them nor take their request.uuid | S8, E7 | `tests/integration/api-edges.spec.ts:117` |
+| fills the defaults of a request and of its options | S9, step 2 | `tests/unit/requests.spec.ts:43` |
+| lower-cases language codes and refuses what is not one | S9, E5 | `tests/unit/requests.spec.ts:51` |
 | takes HTTPS addresses of the allowed hosts | RN-002 | `tests/unit/requests.spec.ts:16` |
-| fills the defaults of a request and of its options | main flow | `tests/unit/requests.spec.ts:43` |
+| lets HTTP and private addresses through only when private networks are allowed | RN-002 | `tests/unit/requests.spec.ts:37` |
+| puts every request asked for through the API before every order of the bus, and orders each group by priority | step 5, RN-019 | `tests/unit/queue-priority.spec.ts:5` |
