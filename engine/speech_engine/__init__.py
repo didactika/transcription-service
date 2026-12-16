@@ -14,8 +14,9 @@ environment wins.
 The threads of OpenMP (PyTorch and CTranslate2) wait for work asleep, not spinning: with
 spinning, every thread of a slot stays runnable between the operations of the decoder, so a
 slot of 8 threads kept 7.7 cores busy and 7.7 threads in the load of the node where 4.2 do the
-work, for 6 % more speed with one slot and 3.5 % with three (see the study of the efficiency
-of the engine).
+work, for 1 % to 9 % more speed (see the study of the efficiency of the engine). An explicit
+`GOMP_SPINCOUNT` wins over the policy: 10000, a short spin, was 8 % faster than sleeping on a node
+of its own, with 4 more cores busy.
 """
 
 import os
