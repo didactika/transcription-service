@@ -1,5 +1,4 @@
 import { Catch, HttpException, Logger, type ArgumentsHost, type ExceptionFilter } from "@nestjs/common";
-import { ThrottlerException } from "@nestjs/throttler";
 import { ZodError } from "zod";
 import { ProblemError } from "./problem.error";
 import type { ReplyLike } from "../../types/http/http.types";
@@ -62,8 +61,6 @@ export class ProblemFilter implements ExceptionFilter {
             return { status: 400, code: "invalid_request", detail: `${where}${issue?.message ?? "invalid"}` };
         }
 
-        if (error instanceof ThrottlerException) return { status: 429, code: "rate_limited", detail: "Too many requests; try again later." };
-
         if (error instanceof HttpException) {
             const status = error.getStatus();
             const codes: Record<number, string> = { 400: "invalid_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 413: "payload_too_large", 415: "unsupported_media_type" };
@@ -86,10 +83,12 @@ export class ProblemFilter implements ExceptionFilter {
             401: "Unauthorized",
             403: "Forbidden",
             404: "Not found",
+            405: "Method not allowed",
             409: "Conflict",
             410: "Gone",
             412: "Precondition failed",
             413: "Payload too large",
+            415: "Unsupported media type",
             422: "Unprocessable request",
             429: "Too many requests",
             501: "Not supported",
