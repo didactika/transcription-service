@@ -1,0 +1,2 @@
+-- The metrics of the service count the calls to the engine of the last hour by updated_at, at every scrape: without this index each scrape read every call kept for RETENTION_ENGINE_CALL_DAYS. CONCURRENTLY, and alone in its migration, so that building it on a table of production size never blocks the worker that writes to it.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS "engine_call_updated_at_idx" ON "operations"."engine_call"("updated_at");

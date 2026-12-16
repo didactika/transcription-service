@@ -200,6 +200,19 @@ export abstract class BaseWorker {
     }
 
     /**
+     * The kinds of work a run of this kind may queue: once one finishes, they
+     * are looked for again at once, even if the pass found none a moment ago.
+     * None by default, which leaves them to the next look at the queue, at
+     * most {@link BaseWorker.refillMs} later.
+     *
+     * @param _type - The kind that finished.
+     * @returns The kinds it may have queued.
+     */
+    protected kindsFedBy(_type: ProcessType): readonly ProcessType[] {
+        return [];
+    }
+
+    /**
      * A further condition a row must satisfy before this worker claims it.
      *
      * Nothing by default. A worker whose work has an order of its own overrides
@@ -257,13 +270,14 @@ export abstract class BaseWorker {
         const runningKinds = new Map<number, ProcessType>();
         const finished: FinishedProcess[] = [];
         const signal: { wake: (() => void) | null } = { wake: null };
+        const exhausted = new Map<ProcessType, number>();
         let completed = 0;
         let lastPeriodicAt = Date.now();
 
         for (;;) {
             if (!this.shuttingDown) {
                 try {
-                    for (const process of await this.claimWhatThereIsRoomFor(runningKinds)) {
+                    for (const process of await this.claimWhatThereIsRoomFor(runningKinds, exhausted)) {
                         this.hold(process.id);
                         runningKinds.set(process.id, process.type);
                         void this.runTracked(process).then((one) => {
@@ -280,38 +294,51 @@ export abstract class BaseWorker {
 
             if (finished.length === 0) await this.waitForFinished(signal);
 
-            for (const one of finished.splice(0)) {
+            const ended = finished.splice(0);
+
+            for (const one of ended) {
                 runningKinds.delete(one.process.id);
                 this.letGo(one.process.id);
 
-                try {
-                    await this.settle(one, runningKinds.size);
-                    completed += 1;
-                } catch (error) {
-                    this.logger.error(`Could not write back #${one.process.id}`, error instanceof Error ? error.stack : String(error));
-                }
+                for (const kind of [one.process.type, ...this.kindsFedBy(one.process.type)]) exhausted.delete(kind);
             }
+
+            completed += await this.settleAll(ended, runningKinds.size);
 
             await this.reclaimExpiredLeasesIfDue();
 
             if (Date.now() - lastPeriodicAt >= this.refillMs) {
                 lastPeriodicAt = Date.now();
                 await this.runPeriodicWork();
+                exhausted.clear();
             }
         }
     }
 
     /**
-     * Claims what there is room for, kind by kind.
+     * Claims what there is room for, every kind in one statement.
      *
      * A kind already at its number is not asked for at all, so a worker whose
      * heavy work is full still picks up the light work beside it.
      *
+     * Nor is a kind that, within this pass, came back with less than it was
+     * asked for less than {@link BaseWorker.refillMs} ago: the queue had
+     * nothing more of it to give, and asking again after every process that
+     * finishes, as the pass would, is one statement per kind per process for
+     * nothing. Measured under a bulk, those empty claims were most of what the
+     * worker asked the database, and one of them ran the whole loop at the
+     * pace of its own statement. A kind is asked for again as soon as one of
+     * its own processes finishes, or one of a kind that feeds it
+     * ({@link BaseWorker.kindsFedBy}); other work of it that arrives meanwhile
+     * is claimed on the next look, at most `refillMs` later.
+     *
      * @param runningKinds - What each process now running is.
+     * @param exhausted - Until when each kind found empty in this pass is not asked for.
      * @returns The processes claimed, of every kind that had room.
      */
     private async claimWhatThereIsRoomFor(
         runningKinds: ReadonlyMap<number, ProcessType>,
+        exhausted: Map<ProcessType, number>,
     ): Promise<ProcessQueue[]> {
         const inFlight = new Map<ProcessType, number>();
 
@@ -319,20 +346,19 @@ export abstract class BaseWorker {
             inFlight.set(kind, (inFlight.get(kind) ?? 0) + 1);
         }
 
-        const claimed: ProcessQueue[] = [];
+        const now = Date.now();
+        const rooms = Object.entries(this.concurrency)
+            .map(([kind, room]) => ({ type: kind as ProcessType, limit: (room ?? 0) - (inFlight.get(kind as ProcessType) ?? 0) }))
+            .filter((room) => room.limit > 0 && (exhausted.get(room.type) ?? 0) <= now)
+            .map((room) => ({ ...room, condition: this.claimCondition(room.type) }));
+        const claimed = await this.queue.claimEach(rooms, this.workerId);
+        const taken = new Map<ProcessType, number>();
 
-        for (const [kind, room] of Object.entries(this.concurrency)) {
-            const type = kind as ProcessType;
-            const free = (room ?? 0) - (inFlight.get(type) ?? 0);
+        for (const process of claimed) taken.set(process.type, (taken.get(process.type) ?? 0) + 1);
 
-            if (free <= 0) continue;
-
-            claimed.push(...await this.queue.claim(
-                [type],
-                free,
-                this.workerId,
-                this.claimCondition(type),
-            ));
+        for (const room of rooms) {
+            if ((taken.get(room.type) ?? 0) < room.limit) exhausted.set(room.type, now + this.refillMs);
+            else exhausted.delete(room.type);
         }
 
         return claimed;
@@ -397,23 +423,101 @@ export abstract class BaseWorker {
     }
 
     /**
+     * Writes back the processes that ended while the worker waited: those
+     * whose result stands alone in one statement, the others one by one.
+     *
+     * @param ended - The processes and their outcomes.
+     * @param stillRunning - How many others are still in flight.
+     * @returns How many were written.
+     */
+    private async settleAll(ended: readonly FinishedProcess[], stillRunning: number): Promise<number> {
+        const together: { finished: FinishedProcess; update: ProcessUpdate }[] = [];
+        const alone: { finished: FinishedProcess; update: ProcessUpdate }[] = [];
+
+        for (const finished of ended) {
+            const update = this.buildProcessUpdate(finished.process, finished.outcome);
+            const shared = this.writtenWithOthers(finished.process, update);
+
+            if (shared) together.push({ finished, update: shared });
+            else alone.push({ finished, update });
+        }
+
+        let settled = 0;
+
+        if (together.length > 0) {
+            try {
+                const written = await this.queue.saveMany(together.map((one) => one.update), this.workerId);
+
+                for (const { finished } of together) {
+                    if (!written.has(finished.process.id)) {
+                        this.logger.warn(`${finished.process.type} #${finished.process.id}: ${new LeaseLostError(finished.process.id).message}`);
+                        continue;
+                    }
+
+                    settled += 1;
+                    await this.report(finished, stillRunning);
+                }
+            } catch (error) {
+                this.logger.error(`Could not write back ${together.map((one) => `#${one.finished.process.id}`).join(", ")}`, error instanceof Error ? error.stack : String(error));
+            }
+        }
+
+        for (const { finished, update } of alone) {
+            try {
+                if (await this.settle(finished, update, stillRunning)) settled += 1;
+            } catch (error) {
+                this.logger.error(`Could not write back #${finished.process.id}`, error instanceof Error ? error.stack : String(error));
+            }
+        }
+
+        return settled;
+    }
+
+    /**
+     * The result of a process as it may be written in one statement with the
+     * results of others, or null when it has to be written on its own by
+     * {@link BaseWorker.saveResult}, for example because it changes other
+     * records in the same transaction.
+     *
+     * @param _process - The process.
+     * @param update - What its run decided.
+     * @returns The update to write with the others, or null.
+     */
+    protected writtenWithOthers(_process: ProcessQueue, update: ProcessUpdate): ProcessUpdate | null {
+        return update;
+    }
+
+    /**
      * Writes one finished process back and says how it went.
      *
      * @param finished - The process and its outcome.
+     * @param update - What to write.
      * @param stillRunning - How many others are still in flight.
-     * @returns Resolves once the process is no longer PROCESSING.
+     * @returns Whether it was written; false when its lease was lost.
      */
-    private async settle(finished: FinishedProcess, stillRunning: number): Promise<void> {
+    private async settle(finished: FinishedProcess, update: ProcessUpdate, stillRunning: number): Promise<boolean> {
         try {
-            await this.saveResult(finished.process, this.buildProcessUpdate(finished.process, finished.outcome));
+            await this.saveResult(finished.process, update);
         } catch (error) {
             if (!(error instanceof LeaseLostError)) throw error;
 
             this.logger.warn(`${finished.process.type} #${finished.process.id}: ${error.message}`);
 
-            return;
+            return false;
         }
 
+        await this.report(finished, stillRunning);
+
+        return true;
+    }
+
+    /**
+     * Says how a process that was written back went.
+     *
+     * @param finished - The process and its outcome.
+     * @param stillRunning - How many others are still in flight.
+     */
+    private async report(finished: FinishedProcess, stillRunning: number): Promise<void> {
         const seconds = ((Date.now() - finished.startedAt) / 1000).toFixed(1);
         const waiting = await this.countWaiting();
 

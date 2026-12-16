@@ -37,9 +37,9 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 | `DB_NAME` | `transcription` | Todos | Texto | Nombre de la base de datos; solo se usa cuando `DATABASE_URL` no está definida |
 | `DB_USERNAME` | `postgres` | Todos | Texto | Usuario; solo se usa cuando `DATABASE_URL` no está definida |
 | `DB_PASSWORD` | `postgres` | Todos | Texto | Contraseña; solo se usa cuando `DATABASE_URL` no está definida. Cámbiela siempre |
-| `DB_CONNECTION_LIMIT` | `10` | Todos | Número entero | Conexiones que puede abrir cada proceso; solo se usa cuando `DATABASE_URL` no está definida. Auméntela para un worker con un `WORKER_CONCURRENCY` alto |
-| `DB_POOL_TIMEOUT` | `20` | Todos | Segundos | Cuánto espera una consulta a que quede libre una conexión; solo se usa cuando `DATABASE_URL` no está definida |
-| `DB_PGBOUNCER` | Sin definir | Todos | `true` | Asígnele `true` cuando `DB_HOST` sea un PgBouncer en modo transacción; solo se usa cuando `DATABASE_URL` no está definida |
+| `DB_CONNECTION_LIMIT` | `10` | Todos | Número entero | Conexiones que abre como mucho el pool de cada proceso, también con `DATABASE_URL`; sin la variable, `connection_limit` de la dirección y, si no, 10. Auméntela para un worker con un `WORKER_CONCURRENCY` alto. Vea [Rendimiento de la cola y la base de datos](page:guides/queue-performance) |
+| `DB_POOL_TIMEOUT` | `20` | Todos | Segundos | Cuánto espera una consulta a que quede libre una conexión del pool antes de fallar, también con `DATABASE_URL`; sin la variable, `pool_timeout` de la dirección y, si no, 20 |
+| `DB_PGBOUNCER` | Sin definir | Todos | `true` | Asígnele `true` cuando `DB_HOST` sea un PgBouncer en modo transacción (con `DATABASE_URL`, añádale `pgbouncer=true`). Cada conexión se abre entonces sin `jit=off`, que PgBouncer rechaza como opción de arranque: desactive JIT para el rol (`ALTER ROLE ... SET jit = off`) |
 | `DB_TRANSACTION_MAX_WAIT_MS` | `30000` | Todos | Número entero, como mínimo 1 | Espera máxima para iniciar una transacción de base de datos |
 | `DB_TRANSACTION_TIMEOUT_MS` | `300000` | Todos | Número entero, como mínimo 1 | Duración máxima de una transacción de base de datos |
 

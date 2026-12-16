@@ -37,9 +37,9 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 | `DB_NAME` | `transcription` | All | Text | Name of the database, used only when `DATABASE_URL` is not set |
 | `DB_USERNAME` | `postgres` | All | Text | User, used only when `DATABASE_URL` is not set |
 | `DB_PASSWORD` | `postgres` | All | Text | Password, used only when `DATABASE_URL` is not set. Always change it |
-| `DB_CONNECTION_LIMIT` | `10` | All | Whole number | Connections each process may open, used only when `DATABASE_URL` is not set. Raise it for a worker with a high `WORKER_CONCURRENCY` |
-| `DB_POOL_TIMEOUT` | `20` | All | Seconds | How long a query waits for a free connection, used only when `DATABASE_URL` is not set |
-| `DB_PGBOUNCER` | Not set | All | `true` | Set it to `true` when `DB_HOST` is a PgBouncer in transaction mode, used only when `DATABASE_URL` is not set |
+| `DB_CONNECTION_LIMIT` | `10` | All | Whole number | Connections the pool of each process opens at most, also with `DATABASE_URL`; without the variable, `connection_limit` of the address, then 10. Raise it for a worker with a high `WORKER_CONCURRENCY`. See [Queue and database performance](page:guides/queue-performance) |
+| `DB_POOL_TIMEOUT` | `20` | All | Seconds | How long a query waits for a free connection of the pool before it fails, also with `DATABASE_URL`; without the variable, `pool_timeout` of the address, then 20 |
+| `DB_PGBOUNCER` | Not set | All | `true` | Set it to `true` when `DB_HOST` is a PgBouncer in transaction mode (with `DATABASE_URL`, add `pgbouncer=true` to it). Every connection then opens without `jit=off`, which PgBouncer refuses as a startup option: turn JIT off for the role instead (`ALTER ROLE ... SET jit = off`) |
 | `DB_TRANSACTION_MAX_WAIT_MS` | `30000` | All | Whole number, at least 1 | Longest wait to start a database transaction |
 | `DB_TRANSACTION_TIMEOUT_MS` | `300000` | All | Whole number, at least 1 | Longest duration of a database transaction |
 
