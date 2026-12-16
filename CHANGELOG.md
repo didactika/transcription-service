@@ -6,6 +6,11 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- Engine: every medium prepared logs how long each step took (download, wait for an analysis
+  lane, speech, languages), so that the slow step of preparing can be told from the logs.
+
 ### Fixed
 
 - The worker looks at the queue every second or so while work runs, not only when a process
