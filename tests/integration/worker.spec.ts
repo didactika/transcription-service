@@ -28,13 +28,16 @@ describe("the background work", () => {
         const prisma = app.get(PrismaService);
         const old = new Date(Date.now() - 400 * 86_400_000);
 
-        await prisma.processQueue.create({ data: { type: ProcessType.MEDIA_RELEASE, status: ProcessStatus.COMPLETED, details: { mediaId: "x" }, updatedAt: old } });
-        await prisma.engineCall.create({ data: { operation: "prepare", status: "completed", createdAt: old } });
-        await prisma.auditLog.create({ data: { subject: "key:admin", action: "request_transcription", target: "transcription", result: "ok", createdAt: old } });
-        await prisma.request.create({ data: { uuid: REQUEST_UUID, source: "api", owner: "admin", mediaHost: "media.example.org", options: {}, status: "COMPLETED", history: [], finishedAt: old } });
-        await prisma.request.create({ data: { uuid: "0d0f4a8e-3c55-4a43-9d57-6f6a1b2c3d4e", source: "api", owner: "admin", mediaHost: "media.example.org", options: {}, status: "COMPLETED", history: [], finishedAt: new Date() } });
-        await prisma.transcript.create({ data: { requestUuid: "0d0f4a8e-3c55-4a43-9d57-6f6a1b2c3d4e", languages: [], durationMs: 0, segments: [], segmentCount: 0, sha256: "0".repeat(64), bytes: 2, models: {}, computeMs: 0, expiresAt: old } });
-        await prisma.processQueue.createMany({ data: ["finished_job", "engine_call", "audit_entry", "transcript", "request"].map((target) => ({ type: ProcessType.RETENTION_CLEANUP, status: ProcessStatus.PENDING, details: { target } })) });
+        await prisma.$transaction([
+            prisma.$executeRaw`SET LOCAL session_replication_role = replica`,
+            prisma.processQueue.create({ data: { type: ProcessType.MEDIA_RELEASE, status: ProcessStatus.COMPLETED, details: { mediaId: "x" }, updatedAt: old } }),
+            prisma.engineCall.create({ data: { operation: "prepare", status: "completed", createdAt: old } }),
+            prisma.auditLog.create({ data: { subject: "key:admin", action: "request_transcription", target: "transcription", result: "ok", createdAt: old } }),
+            prisma.request.create({ data: { uuid: REQUEST_UUID, source: "api", owner: "admin", mediaHost: "media.example.org", options: {}, status: "COMPLETED", history: [], finishedAt: old } }),
+            prisma.request.create({ data: { uuid: "0d0f4a8e-3c55-4a43-9d57-6f6a1b2c3d4e", source: "api", owner: "admin", mediaHost: "media.example.org", options: {}, status: "COMPLETED", history: [], finishedAt: new Date() } }),
+            prisma.transcript.create({ data: { requestUuid: "0d0f4a8e-3c55-4a43-9d57-6f6a1b2c3d4e", languages: [], durationMs: 0, segments: [], segmentCount: 0, sha256: "0".repeat(64), bytes: 2, models: {}, computeMs: 0, expiresAt: old } }),
+            prisma.processQueue.createMany({ data: ["finished_job", "engine_call", "audit_entry", "transcript", "request"].map((target) => ({ type: ProcessType.RETENTION_CLEANUP, status: ProcessStatus.PENDING, details: { target } })) }),
+        ]);
 
         await drainQueue(app, [ProcessType.RETENTION_CLEANUP]);
 
