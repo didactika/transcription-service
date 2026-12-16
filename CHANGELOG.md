@@ -51,6 +51,25 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- **Engine threads.** Every thread the engine runs is counted against the cores of its container:
+  slots × threads per slot + analysis lanes × `ENGINE_ANALYSIS_THREADS` (new, 2; the lanes
+  together at most a quarter of the cores) + downloads ≤ cores. ffprobe and ffmpeg run with
+  `-threads 1` (and ffmpeg with `-filter_threads 1`), each download counts one core, and the slots
+  get the cores left, at most 8 threads each; the batch size no longer grows with those threads.
+  PyTorch models set their threads call by call (a slot transcribes with the threads of a slot,
+  the analysis lane identifies with its own), CTranslate2 Whisper keeps one team per slot, or per
+  analysis lane for the model that only identifies languages, and NumPy, OpenMP and the
+  tokenizers run on one thread unless the environment says otherwise. `ENGINE_THREADS_PER_SLOT`
+  set by hand is cut when it does not fit, and the log says so. The first line of the log and
+  `GET /engine/v1/capacity` (and so `GET /v1/operations/engine`) give `analysis_threads` and
+  `thread_budget`. In a container of 20 cores and 6 GiB the default model now runs 2 slots × 8
+  threads, 1 analysis lane × 2 threads and 2 downloads: 20 threads for 20 cores.
+- **Media addresses that fail while being read.** A `410` (`grant_gone`, a read grant that
+  expired or was revoked), `401` or `403` met by ffprobe or ffmpeg after the address was checked
+  is reported as `media_access_denied`, so the service asks for a new address, instead of
+  `media_unsupported`; `502`, `503` (`provider_unavailable`, its `Retry-After` told in the
+  message), `504`, `429` and network failures are a passing `media_unreachable` that is retried.
+
 - One order that failed rolled back its whole intake batch of up to 200, which was retried and
   could end lost. Each kind of order is applied in a savepoint, and one by one when that fails;
   only the failing order counts the attempt, and out of attempts it fails its request with

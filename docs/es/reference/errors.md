@@ -81,8 +81,8 @@ Los seis primeros códigos de la tabla son del lado del solicitante (la direcci�
 | `reason_code` | Significado | Repetir la solicitud | Qué hacer |
 |---|---|---|---|
 | `media_host_not_allowed` | La dirección se rechazó cuando la solicitud llegó como orden, o cuando el motor la comprobó: no es HTTPS, lleva credenciales, es una dirección privada tras resolver el nombre, su host no está permitido o hay una redirección a una dirección que no es HTTPS, lleva credenciales o es privada | No | Use una dirección permitida. Compruebe que `MEDIA_ALLOWED_HOSTS` es igual en el plano de control y en el motor |
-| `media_access_denied` | El host respondió `401`, `403` o `410`: la dirección no da acceso, o ya no lo da, por ejemplo porque su firma caducó | Sí | Solicite de nuevo con una dirección renovada |
-| `media_unreachable` | No hay nada en la dirección (`404`), o no se pudo llegar al host o este no respondió a tiempo tras varios intentos | Solo si la causa era pasajera | Revise la dirección y el host |
+| `media_access_denied` | El host respondió `401`, `403` o `410`, antes o mientras el motor leía el medio: la dirección no da acceso, o ya no lo da, por ejemplo porque su firma o su permiso de lectura caducó o se revocó | Sí | Solicite de nuevo con una dirección renovada |
+| `media_unreachable` | No hay nada en la dirección (`404`), o no se pudo llegar al host, este respondió un error pasajero (`502`, `503` con su `Retry-After`, `504`, `429`) o no respondió a tiempo tras varios intentos | Solo si la causa era pasajera | Revise la dirección y el host |
 | `media_unsupported` | El archivo no tiene pista de audio, o ffmpeg no puede decodificarlo | No | Use otro archivo |
 | `media_too_long` | El medio dura más que `MAX_MEDIA_SECONDS` del motor, 12 horas por defecto | No | Divida el medio |
 | `language_unsupported` | El medio tiene habla y ninguno de los idiomas encontrados tiene modelo. Un idioma secundario sin modelo no hace fallar la solicitud: su habla queda fuera y figura con `transcribed: false` | No | Indique idiomas que el servicio transcribe, o añada un modelo para ese idioma |

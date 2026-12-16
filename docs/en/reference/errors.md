@@ -81,8 +81,8 @@ The first six codes below are on the side of the requester (the address, the med
 | `reason_code` | Meaning | Ask again? | What to do |
 |---|---|---|---|
 | `media_host_not_allowed` | The address was refused when the request arrived as an order, or when the engine checked it: not HTTPS, credentials, a private address after resolving the name, a host not allowed, or a redirection to an address that is not HTTPS, carries credentials or is private | No | Use an allowed address. Make sure `MEDIA_ALLOWED_HOSTS` is the same in the control plane and in the engine |
-| `media_access_denied` | The host answered `401`, `403` or `410`: the address does not give access, or no longer does, for example because its signature expired | Yes | Ask again with a fresh address |
-| `media_unreachable` | Nothing is at the address (`404`), or the host could not be reached or did not answer in time after several attempts | Only when the cause was passing | Check the address and the host |
+| `media_access_denied` | The host answered `401`, `403` or `410`, before or while the engine read the medium: the address does not give access, or no longer does, for example because its signature or its read grant expired or was revoked | Yes | Ask again with a fresh address |
+| `media_unreachable` | Nothing is at the address (`404`), or the host could not be reached, answered a passing error (`502`, `503` with its `Retry-After`, `504`, `429`) or did not answer in time after several attempts | Only when the cause was passing | Check the address and the host |
 | `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | No | Use another file |
 | `media_too_long` | The medium is longer than `MAX_MEDIA_SECONDS` of the engine, 12 hours by default | No | Split the medium |
 | `language_unsupported` | The medium has speech and no language found in it has a model. A secondary language without a model does not fail the request: its speech is left out and it is listed with `transcribed: false` | No | State languages the service transcribes, or add a model for the language |

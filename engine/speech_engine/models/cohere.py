@@ -1,7 +1,8 @@
 """The Cohere Transcribe models, with Hugging Face transformers and PyTorch.
 
-The weights are loaded once per engine and shared by every slot; each slot runs its batch
-with its own team of threads. The language of a piece is read from the decoder: the
+The weights are loaded once per engine and shared by every slot and analysis lane; each call
+runs its batch with its own team of threads: the threads of a slot to transcribe, those of an
+analysis lane to identify languages. The language of a piece is read from the decoder: the
 prompt of the model ends with the token of the language, and the scores of the language
 tokens at that position say which one the piece is in.
 """
@@ -13,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from ..protocols import Word
+from .threads import single_inter_op, use_threads
 from .weights import fetch
 from .words import clean, spread
 
@@ -23,14 +25,16 @@ class CohereModel:
     identifies = True
     packs = False
 
-    def __init__(self, name: str, repository: str, revision: str, languages: tuple[str, ...], model_dir: Path, threads: int) -> None:
+    def __init__(self, name: str, repository: str, revision: str, languages: tuple[str, ...], model_dir: Path, threads: int,
+                 identify_threads: int = 0) -> None:
         """
         :param name: Name in the catalogue.
         :param repository: Hugging Face repository.
         :param revision: Exact revision, so that every deployment runs the same weights.
         :param languages: Languages the model transcribes.
         :param model_dir: Where the weights are kept.
-        :param threads: Threads of PyTorch per call.
+        :param threads: Threads of PyTorch per call that transcribes.
+        :param identify_threads: Threads of PyTorch per call that identifies languages; 0 for `threads`.
         """
         self.name = name
         self.repository = repository
@@ -38,6 +42,7 @@ class CohereModel:
         self.languages = languages
         self.model_dir = model_dir
         self.threads = threads
+        self.identify_threads = identify_threads or threads
         self._lock = threading.Lock()
         self._bundle = None
 
@@ -51,7 +56,8 @@ class CohereModel:
             import torch
             from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
-            torch.set_num_threads(self.threads)
+            single_inter_op(torch)
+            use_threads(torch, self.threads)
             folder = fetch(self.repository, self.revision, self.model_dir / self.name)
             processor = AutoProcessor.from_pretrained(folder)
             model = AutoModelForSpeechSeq2Seq.from_pretrained(folder, dtype=torch.float32).eval()
@@ -62,6 +68,7 @@ class CohereModel:
         """See :class:`..protocols.SpeechModel`."""
         self.load()
         torch, processor, model, tokens = self._bundle
+        use_threads(torch, self.identify_threads)
         codes = [code for code in candidates if code in tokens] or list(tokens)
         ids = [tokens[code] for code in codes]
         with torch.inference_mode():
@@ -75,6 +82,7 @@ class CohereModel:
         """See :class:`..protocols.SpeechModel`."""
         self.load()
         torch, processor, model, _tokens = self._bundle
+        use_threads(torch, self.threads)
         with torch.inference_mode():
             inputs = processor.apply_transcription_request(pieces, language=language).to(model.device, dtype=model.dtype)
             outputs = model.generate(**inputs, return_alignment_logits=True)

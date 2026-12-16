@@ -68,6 +68,7 @@ class EngineConfig:
     language_routes: str = ""
     slots: int = 0
     prepare_slots: int = 1
+    analysis_threads: int = 2
     downloads: int = 0
     threads_per_slot: int = 0
     batch_size: int = 0
@@ -109,6 +110,7 @@ class EngineConfig:
             language_routes=os.environ.get("ENGINE_LANGUAGE_ROUTES", "").strip(),
             slots=_integer("ENGINE_SLOTS", 0),
             prepare_slots=_integer("ENGINE_PREPARE_SLOTS", 1, 1),
+            analysis_threads=_integer("ENGINE_ANALYSIS_THREADS", 2, 1),
             downloads=_integer("ENGINE_DOWNLOADS", 0),
             threads_per_slot=_integer("ENGINE_THREADS_PER_SLOT", 0),
             batch_size=_integer("ENGINE_BATCH_SIZE", 0),

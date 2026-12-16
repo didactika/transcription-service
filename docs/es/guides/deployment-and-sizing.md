@@ -38,28 +38,35 @@ La conclusión de esa medición es que la velocidad del servicio es la velocidad
 
 El motor planifica su trabajo a partir de tres cosas: los núcleos de su contenedor, la memoria de su contenedor y los modelos que carga. [Ventanas y capacidad](page:concepts/windows-and-capacity) explica el plan; esta sección lo aplica.
 
-### Las dos fórmulas
+### Las fórmulas
 
 ```text
-slots by cores  = cores / threads per slot                       (4 threads per slot by default)
-slots by memory = (memory × ENGINE_MEMORY_SHARE − weights of all models) / memory per transcription
-slots           = the smaller of the two, at least 1
+analysis threads = ENGINE_ANALYSIS_THREADS (2), the lanes together at most cores / 4
+slots by cores   = (cores − analysis lanes × analysis threads) / (4 + 1)    (4 threads to plan with, 1 core for the download of each slot)
+slots by memory  = (memory × ENGINE_MEMORY_SHARE − weights of all models − one transcription per analysis lane − 128 MB per download)
+                   / (memory per transcription + 128 MB)
+slots            = the smaller of the two, at least 1
+downloads        = slots
+threads per slot = (cores − analysis lanes × analysis threads − downloads) / slots, at most 8
 ```
+
+Todos los hilos que ejecuta el motor están en estas fórmulas: los de las ranuras, los de los carriles de análisis y uno por descarga, porque ffmpeg se ejecuta con `-threads 1`. Su suma nunca supera los núcleos del contenedor. [Ventanas y capacidad](page:concepts/windows-and-capacity#el-plan-de-capacidad-del-motor) explica adónde va cada hilo.
 
 Los pesos y la memoria por transcripción de cada modelo están en la [Referencia de modelos](page:reference/models). Con varios modelos, los pesos se suman y la memoria por transcripción es la del modelo que más necesita.
 
 ### Ejemplos resueltos con el modelo predeterminado
 
-`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción, `ENGINE_MEMORY_SHARE` 0.8.
+`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción, `ENGINE_MEMORY_SHARE` 0.8, un carril de análisis.
 
-| Contenedor | Presupuesto | Ranuras por núcleos | Ranuras por memoria | Ranuras |
-|---|---|---|---|---|
-| 4 núcleos, 8 GiB | 6553 MB | 1 | 5 | 1 |
-| 8 núcleos, 8 GiB | 6553 MB | 2 | 5 | 2 |
-| 16 núcleos, 16 GiB | 13107 MB | 4 | 14 | 4 |
-| 32 núcleos, 16 GiB | 13107 MB | 8 | 14 | 8 |
+| Contenedor | Presupuesto | Hilos de análisis | Ranuras por núcleos | Ranuras por memoria | Ranuras × hilos | Descargas | Hilos del motor |
+|---|---|---|---|---|---|---|---|
+| 4 núcleos, 8 GiB | 6553 MB | 1 | 1 | 4 | 1 × 2 | 1 | 4 |
+| 8 núcleos, 8 GiB | 6553 MB | 2 | 1 | 4 | 1 × 5 | 1 | 8 |
+| 16 núcleos, 16 GiB | 13107 MB | 2 | 2 | 11 | 2 × 6 | 2 | 16 |
+| 20 núcleos, 6 GiB (producción) | 4915 MB | 2 | 3 | 2 | 2 × 8 | 2 | 20 |
+| 32 núcleos, 16 GiB | 13107 MB | 2 | 6 | 11 | 6 × 4 | 6 | 32 |
 
-Con este modelo el límite son los núcleos, no la memoria. Con modelos más pesados, o con varios modelos, el límite puede pasar a ser la memoria: consulte `slots` en `GET /v1/operations/engine` después de cada cambio.
+Con este modelo el límite suelen ser los núcleos; en el contenedor de producción de 20 núcleos y 6 GiB lo es la memoria, y los núcleos que habría usado una tercera ranura van a las dos ranuras que hay. Con modelos más pesados, o con varios modelos, el límite pasa a ser la memoria con más frecuencia: consulte `slots` y `thread_budget` en `GET /v1/operations/engine` después de cada cambio.
 
 ### Lo que midió el estudio
 
@@ -79,22 +86,24 @@ El punto de trabajo del estudio es de 3 transcripciones a la vez con 6 hilos cad
 
 ### Reproducir el punto de trabajo del estudio
 
-El plan predeterminado del motor es de 4 hilos por ranura y lotes de 8, que no es el punto de trabajo del estudio. Para trabajar exactamente en ese punto, en un contenedor de 20 núcleos y 8 GB, defina:
+El plan predeterminado del motor parte de 4 hilos por ranura y lotes de 8, que no es el punto de trabajo del estudio. El estudio midió el modelo solo, sin descargas ni carril de análisis a su lado, así que sus 3 transcripciones de 6 hilos ocupan 18 de 20 núcleos y dejan muy pocos para lo demás: con 3 descargas y 2 hilos de análisis, el motor recorta los hilos por ranura a 5 y lo indica en su registro. Para trabajar en ese punto con 6 hilos por ranura, en un contenedor de 20 núcleos y 8 GB, dé un núcleo a las descargas y otro al análisis:
 
 ```bash
 ENGINE_SLOTS=3
 ENGINE_THREADS_PER_SLOT=6
 ENGINE_BATCH_SIZE=4
+ENGINE_DOWNLOADS=1
+ENGINE_ANALYSIS_THREADS=1
 ```
 
-Los valores fijados a mano se usan tal cual: el motor no comprueba que quepan en la memoria. Déjelos en `0` salvo que haya medido su propia máquina.
+3 × 6 + 1 + 1 = 20 hilos para 20 núcleos. Una descarga cada vez basta mientras los medios tarden menos en leerse que las ventanas en transcribirse. Los valores fijados a mano se usan tal cual, salvo los hilos por ranura que no caben en los núcleos: el motor no comprueba que quepan en la memoria. Déjelos en `0` salvo que haya medido su propia máquina.
 
 ### Núcleos que cuenta el motor
 
 El motor lee el límite de procesador de su propio contenedor. Cuando el contenedor no tiene límite de procesador, cuenta todos los núcleos en los que se le permite ejecutarse, que en un nodo compartido son todos los núcleos del nodo.
 
 > [!IMPORTANT]
-> La base de Kubernetes asigna al motor una cantidad de procesador solicitada, pero ningún límite de procesador. En un nodo compartido con otras cargas de trabajo, defina un límite de procesador en el contenedor del motor o defina `ENGINE_SLOTS` y `ENGINE_THREADS_PER_SLOT`, para que el motor no planifique con núcleos que no va a obtener.
+> Dé al motor un límite de procesador, como hace la base de Kubernetes (4 núcleos), y consérvelo siempre que cambie sus recursos. Sin él, en un nodo compartido con otras cargas de trabajo, el motor planifica sus hilos para todos los núcleos del nodo y compite con ellas por esos núcleos.
 
 ### Disco
 
@@ -109,7 +118,7 @@ No hay nada que ajustar: el worker lee las ranuras del motor y nunca le envía m
 
 Mantenga **una** réplica del motor por despliegue. El audio que prepara un plan se queda en la caché de la réplica que lo preparó, así que todas las ventanas de ese medio deben llegar a la misma réplica. Haga crecer el motor con más núcleos y memoria, no con más réplicas.
 
-El motor planifica sus ranuras como `min(núcleos / hilos por ranura, (memoria × ENGINE_MEMORY_SHARE − modelo) / memoria por ranura)`, con unos cuatro hilos por ranura. Los núcleos son el límite de CPU de su contenedor, así que dele la misma petición y el mismo límite; con un límite mayor que la petición planifica para núcleos que el nodo puede no darle.
+El motor planifica sus ranuras con las fórmulas anteriores: los núcleos que quedan tras los carriles de análisis y un núcleo por descarga, y la memoria que queda tras los modelos, acotan las ranuras, que después se reparten los núcleos sobrantes. Los núcleos son el límite de CPU de su contenedor, así que dele la misma petición y el mismo límite; con un límite mayor que la petición planifica para núcleos que el nodo puede no darle.
 
 ## Más rendimiento
 

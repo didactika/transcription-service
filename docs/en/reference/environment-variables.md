@@ -189,11 +189,12 @@ All the variables of this part are read by the engine only.
 | `ENGINE_MEMORY_SHARE` | `0.8` | Decimal number, at least 0.1 | Part of the memory of the container the engine plans for. Lower it if the container runs out of memory |
 | `ENGINE_SLOTS` | `0` | Whole number; `0` means planned | Windows the engine transcribes at once. Set it only after measuring |
 | `ENGINE_PREPARE_SLOTS` | `1` | Whole number, at least 1 | Media analysed at once for their speech and languages, apart from the slots; each takes the memory of a slot |
-| `ENGINE_DOWNLOADS` | `0` | Whole number; `0` means as many as slots | Media read into audio at once, apart from the slots; each takes about 128 MB, counted before the slots are |
-| `ENGINE_THREADS_PER_SLOT` | `0` | Whole number; `0` means planned | Threads of each piece of work. Planned as 4, or the number of cores when there are fewer |
-| `ENGINE_BATCH_SIZE` | `0` | Whole number; `0` means planned | Regions given to a model together. Planned as twice the threads per slot, at most 16 |
+| `ENGINE_DOWNLOADS` | `0` | Whole number; `0` means as many as slots | Media read into audio at once, apart from the slots; each takes about 128 MB and one core (ffmpeg runs with `-threads 1`), counted before the slots are |
+| `ENGINE_ANALYSIS_THREADS` | `2` | Whole number, at least 1 | Threads of each analysis lane, with which the model that identifies languages hears the regions of a medium; the voice detector runs on one of them. The lanes together take at most a quarter of the cores. When that model is a Whisper that also transcribes, it runs with the threads of a slot instead |
+| `ENGINE_THREADS_PER_SLOT` | `0` | Whole number; `0` means planned | Threads of each slot. Planned as the cores the analysis lanes and the downloads leave, shared between the slots, at most 8. A value set by hand that does not fit those cores is cut to them, and the log says so |
+| `ENGINE_BATCH_SIZE` | `0` | Whole number; `0` means planned | Regions given to a model together. Planned as twice the threads the slots are planned with (4, or `ENGINE_THREADS_PER_SLOT`), at most 16 |
 
-The operating point of the study is 3 slots, 6 threads per slot and batches of 4 for the default model in a container of 20 cores and 8 GB. See [Deployment and sizing](page:guides/deployment-and-sizing#reproducing-the-studys-operating-point).
+The operating point of the study is 3 slots, 6 threads per slot and batches of 4 for the default model in a container of 20 cores and 8 GB; with the downloads and the analysis counted, it needs `ENGINE_DOWNLOADS=1` and `ENGINE_ANALYSIS_THREADS=1` to keep the 6 threads. See [Deployment and sizing](page:guides/deployment-and-sizing#reproducing-the-studys-operating-point).
 
 ### Speech and languages
 

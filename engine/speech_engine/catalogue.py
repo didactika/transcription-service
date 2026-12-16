@@ -63,6 +63,24 @@ class Selection:
         """
         return max(int(entry.get("slot_memory_mb", 768)) for entry in self.entries.values()) * MEBIBYTE
 
+    @property
+    def transcribers(self) -> set[str]:
+        """The models that transcribe: the main one and every routed one.
+
+        :returns: Their names.
+        """
+        return {self.default, *self.routing.values()}
+
+    @property
+    def analysis_on_slot_threads(self) -> bool:
+        """Whether the model that identifies languages also transcribes and runs on
+        CTranslate2, whose threads are fixed when it loads: an analysis lane then runs it with
+        the threads of a slot, and the plan counts them so.
+
+        :returns: Whether it does.
+        """
+        return self.identifier in self.transcribers and self.entries[self.identifier].get("adapter") == "whisper"
+
 
 def parse_routes(text: str) -> dict[str, str]:
     """Reads `de=whisper-large-v3-turbo,ja=whisper-large-v3-turbo`.
@@ -121,14 +139,41 @@ def _identifies(entry: dict) -> bool:
     return entry["adapter"] not in ("onnx-asr", "prompted")
 
 
-def _build(entry: dict, model_dir: Path, threads: int, slots: int, batch: int) -> SpeechModel:
+@dataclass(frozen=True)
+class Threads:
+    """The threads a model is given: per call of each use, and how many calls of each run at once."""
+
+    slot: int
+    """Threads of a call that transcribes."""
+    slots: int
+    """Calls that transcribe at once."""
+    analysis: int
+    """Threads of a call that identifies languages."""
+    lanes: int
+    """Calls that identify languages at once."""
+
+    def of(self, transcribes: bool, identifies: bool) -> tuple[int, int]:
+        """The threads per call and the calls at once of a model that cannot change its
+        threads per call (CTranslate2 keeps one team of threads per call that may run at once).
+
+        :param transcribes: Whether the model transcribes.
+        :param identifies: Whether the model identifies languages.
+        :returns: Threads per call and calls at once.
+        """
+        if transcribes:
+            return self.slot, self.slots + (self.lanes if identifies else 0)
+        return self.analysis, self.lanes
+
+
+def _build(entry: dict, model_dir: Path, threads: Threads, batch: int, transcribes: bool = True, identifies: bool = True) -> SpeechModel:
     """Builds the model of an entry, without loading its weights.
 
     :param entry: The entry.
     :param model_dir: Where weights are kept.
-    :param threads: Threads per call.
-    :param slots: Calls that may run at once.
+    :param threads: The threads of the slots and of the analysis lanes.
     :param batch: Pieces a model that groups them itself decodes together.
+    :param transcribes: Whether the model transcribes in this engine.
+    :param identifies: Whether the model identifies languages in this engine.
     :returns: The model.
     """
     name, languages = entry["name"], tuple(code.lower() for code in entry["languages"])
@@ -138,19 +183,20 @@ def _build(entry: dict, model_dir: Path, threads: int, slots: int, batch: int) -
     if adapter == "cohere":
         from .models.cohere import CohereModel
 
-        return CohereModel(name, entry["repository"], entry["revision"], languages, model_dir, threads)
+        return CohereModel(name, entry["repository"], entry["revision"], languages, model_dir, threads.slot if transcribes else threads.analysis, threads.analysis)
     if adapter == "whisper":
         from .models.whisper import WhisperModel
 
-        return WhisperModel(name, entry["repository"], entry["revision"], languages, model_dir, threads, slots,
+        per_call, at_once = threads.of(transcribes, identifies)
+        return WhisperModel(name, entry["repository"], entry["revision"], languages, model_dir, per_call, at_once,
                             entry.get("compute_type", "int8"), int(entry.get("beam_size", 1)), batch)
     if adapter == "prompted":
         from .models.prompted import PromptedModel
 
-        return PromptedModel(name, entry["repository"], entry["revision"], languages, model_dir, threads, entry.get("names"))
+        return PromptedModel(name, entry["repository"], entry["revision"], languages, model_dir, threads.slot, entry.get("names"))
     from .models.onnx_asr import OnnxAsrModel
 
-    return OnnxAsrModel(name, entry["repository"], entry["revision"], languages, model_dir, threads, entry["model"],
+    return OnnxAsrModel(name, entry["repository"], entry["revision"], languages, model_dir, threads.slot, entry["model"],
                         entry.get("quantization"), bool(entry.get("takes_language", False)))
 
 
@@ -164,17 +210,23 @@ class Catalogue:
     routing: dict[str, str]
 
     @staticmethod
-    def build(selection: Selection, model_dir: Path, threads: int, slots: int = 1, batch: int = 8) -> "Catalogue":
-        """Builds the models of a selection.
+    def build(selection: Selection, model_dir: Path, threads: int, slots: int = 1, batch: int = 8, analysis_threads: int = 0, lanes: int = 1) -> "Catalogue":
+        """Builds the models of a selection, each with the threads of what it does here: a
+        model that transcribes with the threads of a slot, one per slot; one that only
+        identifies languages with the threads of an analysis lane, one per lane.
 
         :param selection: The models picked.
         :param model_dir: Where weights are kept.
-        :param threads: Threads per call.
-        :param slots: Calls that may run at once.
+        :param threads: Threads of a call that transcribes.
+        :param slots: Calls that transcribe at once.
         :param batch: Pieces a model that groups them itself decodes together.
+        :param analysis_threads: Threads of a call that identifies languages; 0 for the threads of a slot.
+        :param lanes: Calls that identify languages at once.
         :returns: The catalogue.
         """
-        models = {name: _build(entry, model_dir, threads, slots, batch) for name, entry in selection.entries.items()}
+        plan = Threads(threads, slots, analysis_threads or threads, lanes)
+        transcribers = selection.transcribers
+        models = {name: _build(entry, model_dir, plan, batch, name in transcribers, name == selection.identifier) for name, entry in selection.entries.items()}
         return Catalogue(models[selection.default], models[selection.identifier], models, dict(selection.routing))
 
     @staticmethod
@@ -183,7 +235,7 @@ class Catalogue:
 
         :param file: The JSON file, or empty for the built-in library.
         :param model_dir: Where weights are kept.
-        :param threads: Threads per call.
+        :param threads: Threads per call, of every use.
         :param use_fake: Uses the model without weights; for tests.
         :returns: The catalogue.
         :raises ValueError: When an entry is not usable.

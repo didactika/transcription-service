@@ -64,7 +64,7 @@ When every slot is busy the engine answers `429` and the worker puts the job bac
 |---|---|---|
 | `media_host_not_allowed` | The address was refused: not HTTPS, credentials in it, a private address, or a host not allowed. Also when a redirection leads to an address that is not HTTPS, carries credentials or is private | Use an allowed address |
 | `media_access_denied` | The host answered that access is not allowed or no longer allowed (`401`, `403` or `410`), typically an expired signature. A store that only serves certain referers also answers so: the engine sends the origin of the address it was given as `Referer`, and the store has to allow it | Ask again with a fresh address and a new `request.uuid` |
-| `media_unreachable` | Nothing is at the address (`404`), or the host did not answer after several attempts | Check the address and the host |
+| `media_unreachable` | Nothing is at the address (`404`), or the host did not answer, or answered that it was down for a while (`502`, `503`, `504`), after several attempts | Check the address and the host |
 | `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | Use another file |
 | `media_too_long` | The medium is longer than `MAX_MEDIA_SECONDS` (12 hours) | Split the medium, or raise the limit in the engine |
 | `language_unsupported` | The medium has speech, and no language found in it has a model. Usually the request stated languages the engine has no model for | State languages the engine transcribes (`GET /v1/languages`), or add a model or a route: [Choose a model](page:guides/choose-a-model) |
@@ -130,6 +130,7 @@ If the orders of a requester seem to vanish, look for this warning first. [Secur
 | The engine has one slot on a large machine | The memory left after the weights fits only one transcription, or the container has few cores | Read `GET /v1/operations/engine`; give more memory or choose lighter models |
 | The engine is killed for using too much memory | Slots, threads or batch were set by hand above what fits, or the memory figures of a model of your own catalogue are too low | Remove `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT` and `ENGINE_BATCH_SIZE`, lower `ENGINE_MEMORY_SHARE`, or correct `memory_mb` and `slot_memory_mb` |
 | The engine is slow on a shared Kubernetes node | Without a processor limit the engine counts every core of the node and plans too many slots | Set a processor limit or `ENGINE_SLOTS` |
+| The load of the node stays above its cores | The first line of the log of the engine, or `thread_budget` in `GET /v1/operations/engine`, gives more threads than cores: slots and downloads fixed by hand need more than the container has | Lower `ENGINE_SLOTS` or `ENGINE_DOWNLOADS`, or remove them so that the engine plans them |
 | The first window in a routed language is slow | The routed model is loaded, and downloaded if needed, the first time its language arrives | Nothing; later windows do not pay that cost |
 | The cache of the engine fills up | Many long media are worked on at once; audio takes about 115 MB per hour | Enlarge the cache (`TRANSCRIPTION_ENGINE_CACHE_SIZE` in Compose, the `cache` volume in Kubernetes) |
 

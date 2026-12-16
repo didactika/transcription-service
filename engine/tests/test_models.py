@@ -146,12 +146,14 @@ def test_parakeet_and_canary_time_their_tokens_and_only_canary_is_told_the_langu
 
     def load_model(model, path, quantization, sess_options, providers):
         seen["loaded"] = (model, Path(path).name, quantization, sess_options.intra_op_num_threads, providers)
+        seen["teams"] = (sess_options.inter_op_num_threads, sess_options.execution_mode)
         return Loaded()
 
     library = types.ModuleType("onnx_asr")
     library.load_model = load_model
     runtime = types.ModuleType("onnxruntime")
-    runtime.SessionOptions = lambda: types.SimpleNamespace(intra_op_num_threads=0, inter_op_num_threads=0)
+    runtime.SessionOptions = lambda: types.SimpleNamespace(intra_op_num_threads=0, inter_op_num_threads=0, execution_mode=None)
+    runtime.ExecutionMode = types.SimpleNamespace(ORT_SEQUENTIAL="sequential")
     monkeypatch.setitem(sys.modules, "onnx_asr", library)
     monkeypatch.setitem(sys.modules, "onnxruntime", runtime)
     from speech_engine.models import onnx_asr
@@ -160,7 +162,7 @@ def test_parakeet_and_canary_time_their_tokens_and_only_canary_is_told_the_langu
     parakeet = onnx_asr.OnnxAsrModel("parakeet", "example/parakeet", "a" * 40, ("es",), model_dir, 4, "nemo-parakeet-tdt-0.6b-v3", "int8")
     results = parakeet.transcribe([seconds(2), seconds(2)], "es")
     assert seen["loaded"] == ("nemo-parakeet-tdt-0.6b-v3", "parakeet", "int8", 4, ["CPUExecutionProvider"])
-    assert seen["options"] == {}
+    assert seen["options"] == {} and seen["teams"] == (1, "sequential")
     assert results[0] == [(0.1, 0.8, "hola"), (0.8, 2.0, "mundo")]
     assert [word[2] for word in results[1]] == ["sin", "tiempos"]
     canary = onnx_asr.OnnxAsrModel("canary", "example/canary", "a" * 40, ("es",), model_dir, 4, "nemo-canary-1b-v2", "int8", takes_language=True)
@@ -216,6 +218,8 @@ def test_a_prompted_model_is_told_the_language_by_its_name_and_its_words_are_spr
 
     torch = types.ModuleType("torch")
     torch.set_num_threads = lambda threads: seen.setdefault("threads", threads)
+    torch.get_num_threads = lambda: 30
+    torch.set_num_interop_threads = lambda threads: seen.setdefault("interop", threads)
     torch.float32 = "float32"
     torch.inference_mode = Quiet
     transformers = types.ModuleType("transformers")
@@ -228,7 +232,7 @@ def test_a_prompted_model_is_told_the_language_by_its_name_and_its_words_are_spr
     monkeypatch.setattr(prompted, "fetch", weights.fetch)
     model = prompted.PromptedModel("rumble", "example/rumble", "a" * 40, ("es", "en"), model_dir, 6)
     results = model.transcribe([seconds(3), seconds(1)], "es")
-    assert (seen["processor"], seen["threads"], seen["dtype"]) == ("rumble", 6, "float32")
+    assert (seen["processor"], seen["threads"], seen["interop"], seen["dtype"]) == ("rumble", 6, 1, "float32")
     assert seen["asked"] == (2, "Spanish", 16000) and seen["generation"] == (400, False)
     assert seen["decoded"] == ((2, 5), "transcription_only")
     assert [word[2] for word in results[0]] == ["hola", "a", "todos"] and results[0][-1][1] == pytest.approx(3.0)

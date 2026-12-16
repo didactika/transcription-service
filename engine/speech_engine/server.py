@@ -7,7 +7,7 @@ client closes the connection is abandoned at once, and what it held is freed.
 | Route | What |
 |---|---|
 | `GET /engine/v1/health` | 200 once the default model is loaded |
-| `GET /engine/v1/capacity` | Slots, free slots, threads, batch size, memory budget, models |
+| `GET /engine/v1/capacity` | Slots, free slots, threads and the threads of every part against the cores, batch size, memory budget, models |
 | `POST /engine/v1/media` | Prepare a medium: `{url, languages}` |
 | `POST /engine/v1/media/{id}/windows` | Transcribe regions: `{regions: [{start_ms, end_ms, language}]}` |
 | `DELETE /engine/v1/media/{id}` | Release a medium |
@@ -135,6 +135,8 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 "downloads": plan.downloads,
                 "downloads_free": engine.downloads.free,
                 "threads_per_slot": plan.threads_per_slot,
+                "analysis_threads": plan.analysis_threads,
+                "thread_budget": plan.thread_budget,
                 "batch_size": plan.batch_size,
                 "memory_budget_bytes": plan.memory_budget_bytes,
                 "media_prepared": engine.cache.count(),

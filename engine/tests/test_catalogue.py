@@ -90,7 +90,7 @@ def test_the_memory_of_the_models_picked_bounds_the_slots():
     light = select(model="whisper-tiny")
     heavy = select(model="whisper-large-v3")
     memory = 8 * 1024**3
-    assert work_out(16, memory, 0.8, model_bytes=light.memory_bytes, slot_bytes=light.slot_memory_bytes).slots == 4
+    assert work_out(16, memory, 0.8, model_bytes=light.memory_bytes, slot_bytes=light.slot_memory_bytes).slots == 2
     assert work_out(16, memory, 0.8, model_bytes=heavy.memory_bytes, slot_bytes=heavy.slot_memory_bytes).slots == 1
 
 
@@ -100,3 +100,49 @@ def test_each_model_answers_for_the_languages_it_transcribes_here():
     assert shares["whisper-large-v3-turbo"] == ["de", "ja"]
     assert "de" not in shares["parakeet-tdt-0.6b-v3-int8"] and "es" in shares["parakeet-tdt-0.6b-v3-int8"]
     assert shares["whisper-tiny"] == []
+
+
+def test_each_model_gets_the_threads_of_what_it_does_here():
+    selection = select(model="parakeet-tdt-0.6b-v3-int8", routes={"de": "whisper-large-v3-turbo"})
+    assert not selection.analysis_on_slot_threads
+    catalogue = Catalogue.build(selection, Path("."), threads=8, slots=2, batch=8, analysis_threads=2, lanes=1)
+    assert catalogue.models["parakeet-tdt-0.6b-v3-int8"].threads == 8
+    assert (catalogue.models["whisper-large-v3-turbo"].threads, catalogue.models["whisper-large-v3-turbo"].slots) == (8, 2)
+    assert (catalogue.identifier.name, catalogue.identifier.threads, catalogue.identifier.slots) == ("whisper-tiny", 2, 1)
+
+
+def test_the_default_model_transcribes_with_the_threads_of_a_slot_and_identifies_with_those_of_a_lane():
+    selection = select()
+    assert not selection.analysis_on_slot_threads
+    model = Catalogue.build(selection, Path("."), threads=8, slots=2, batch=8, analysis_threads=2, lanes=1).default
+    assert (model.threads, model.identify_threads) == (8, 2)
+
+
+def test_a_whisper_that_transcribes_and_identifies_has_a_team_for_every_slot_and_lane():
+    selection = select(model="whisper-medium", identifier="whisper-medium")
+    assert selection.analysis_on_slot_threads
+    model = Catalogue.build(selection, Path("."), threads=4, slots=3, batch=8, analysis_threads=4, lanes=1).default
+    assert (model.threads, model.slots) == (4, 4)
+
+
+def test_pytorch_threads_are_set_for_the_calling_thread_after_it_inherits_its_own():
+    from speech_engine.models.threads import single_inter_op, use_threads
+
+    class Torch:
+        def __init__(self) -> None:
+            self.calls: list[tuple] = []
+
+        def get_num_threads(self) -> int:
+            self.calls.append(("get",))
+            return 30
+
+        def set_num_threads(self, count: int) -> None:
+            self.calls.append(("set", count))
+
+        def set_num_interop_threads(self, count: int) -> None:
+            raise RuntimeError("already started")
+
+    torch = Torch()
+    use_threads(torch, 2)
+    single_inter_op(torch)
+    assert torch.calls == [("get",), ("set", 2)]

@@ -38,28 +38,35 @@ The conclusion of that measurement is that the speed of the service is the speed
 
 The engine plans its work from three things: the cores of its container, the memory of its container and the models it loads. [Windows and capacity](page:concepts/windows-and-capacity) explains the plan; this section applies it.
 
-### The two formulas
+### The formulas
 
 ```text
-slots by cores  = cores / threads per slot                       (4 threads per slot by default)
-slots by memory = (memory × ENGINE_MEMORY_SHARE − weights of all models) / memory per transcription
-slots           = the smaller of the two, at least 1
+analysis threads = ENGINE_ANALYSIS_THREADS (2), the lanes together at most cores / 4
+slots by cores   = (cores − analysis lanes × analysis threads) / (4 + 1)    (4 threads to plan with, 1 core for the download of each slot)
+slots by memory  = (memory × ENGINE_MEMORY_SHARE − weights of all models − one transcription per analysis lane − 128 MB per download)
+                   / (memory per transcription + 128 MB)
+slots            = the smaller of the two, at least 1
+downloads        = slots
+threads per slot = (cores − analysis lanes × analysis threads − downloads) / slots, at most 8
 ```
+
+Every thread the engine runs is in these formulas: the threads of the slots, those of the analysis lanes, and one per download, since ffmpeg runs with `-threads 1`. Their sum never passes the cores of the container. [Windows and capacity](page:concepts/windows-and-capacity#where-the-threads-go) explains where each thread goes.
 
 The weights and the memory per transcription of each model are in the [Models reference](page:reference/models). With several models, the weights add up and the memory per transcription is that of the hungriest one.
 
 ### Worked examples with the default model
 
-`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription, `ENGINE_MEMORY_SHARE` 0.8.
+`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription, `ENGINE_MEMORY_SHARE` 0.8, one analysis lane.
 
-| Container | Budget | Slots by cores | Slots by memory | Slots |
-|---|---|---|---|---|
-| 4 cores, 8 GiB | 6553 MB | 1 | 5 | 1 |
-| 8 cores, 8 GiB | 6553 MB | 2 | 5 | 2 |
-| 16 cores, 16 GiB | 13107 MB | 4 | 14 | 4 |
-| 32 cores, 16 GiB | 13107 MB | 8 | 14 | 8 |
+| Container | Budget | Analysis threads | Slots by cores | Slots by memory | Slots × threads | Downloads | Threads of the engine |
+|---|---|---|---|---|---|---|---|
+| 4 cores, 8 GiB | 6553 MB | 1 | 1 | 4 | 1 × 2 | 1 | 4 |
+| 8 cores, 8 GiB | 6553 MB | 2 | 1 | 4 | 1 × 5 | 1 | 8 |
+| 16 cores, 16 GiB | 13107 MB | 2 | 2 | 11 | 2 × 6 | 2 | 16 |
+| 20 cores, 6 GiB (production) | 4915 MB | 2 | 3 | 2 | 2 × 8 | 2 | 20 |
+| 32 cores, 16 GiB | 13107 MB | 2 | 6 | 11 | 6 × 4 | 6 | 32 |
 
-With this model the cores are the limit, not the memory. With heavier models, or several models, the memory can become the limit: read `slots` in `GET /v1/operations/engine` after every change.
+With this model the cores are usually the limit; in the production container of 20 cores and 6 GiB the memory is, and the cores a third slot would have used go to the two slots there are. With heavier models, or several models, the memory becomes the limit more often: read `slots` and `thread_budget` in `GET /v1/operations/engine` after every change.
 
 ### What the study measured
 
@@ -79,22 +86,24 @@ The operating point of the study is 3 transcriptions at once with 6 threads each
 
 ### Reproducing the study's operating point
 
-The plan of the engine by default is 4 threads per slot and batches of 8, which is not the operating point of the study. To run exactly that point, in a container of 20 cores and 8 GB, set:
+The plan of the engine by default is 4 threads per slot to plan with and batches of 8, which is not the operating point of the study. The study measured the model alone, without downloads or an analysis lane next to it, so its 3 transcriptions of 6 threads take 18 of 20 cores and leave too few for the rest: with 3 downloads and 2 analysis threads the engine cuts the threads per slot to 5, and says so in its log. To run that point with 6 threads per slot in a container of 20 cores and 8 GB, give the downloads and the analysis one core each:
 
 ```bash
 ENGINE_SLOTS=3
 ENGINE_THREADS_PER_SLOT=6
 ENGINE_BATCH_SIZE=4
+ENGINE_DOWNLOADS=1
+ENGINE_ANALYSIS_THREADS=1
 ```
 
-Values set by hand are used as they are: the engine does not check that they fit in the memory. Leave them at `0` unless you have measured your own machine.
+3 × 6 + 1 + 1 = 20 threads for 20 cores. One download at a time is enough while the media last less than the windows take to transcribe. Values set by hand are used as they are, except threads per slot that do not fit the cores: the engine does not check that they fit in the memory. Leave them at `0` unless you have measured your own machine.
 
 ### Cores the engine counts
 
 The engine reads the processor limit of its own container. When the container has no processor limit, it counts every core it is allowed to run on, which on a shared node is every core of the node.
 
 > [!IMPORTANT]
-> The Kubernetes base gives the engine a processor request and no processor limit. On a node shared with other workloads, set a processor limit on the engine container or set `ENGINE_SLOTS` and `ENGINE_THREADS_PER_SLOT`, so that the engine does not plan for cores it will not get.
+> Give the engine a processor limit, as the Kubernetes base does (4 cores), and keep it whenever you change its resources. Without one, on a node shared with other workloads, the engine plans its threads for every core of the node and competes with them for those cores.
 
 ### Disk
 
@@ -109,7 +118,7 @@ Nothing to match: the worker reads the slots of the engine and never sends it mo
 
 Keep **one** engine replica per deployment. The audio a plan prepares stays in the cache of the replica that prepared it, so every window of that medium must reach the same replica. Grow the engine with more cores and memory, not with more replicas.
 
-The engine plans its slots as `min(cores / threads per slot, (memory × ENGINE_MEMORY_SHARE − model) / memory per slot)`, with about four threads per slot. The cores are the CPU limit of its container, so give it the same request and limit; with a limit higher than the request it plans for cores the node may not give it.
+The engine plans its slots with the formulas above: the cores left after the analysis lanes and one core per download, and the memory left after the models, bound the slots, which then share out the cores left. The cores are the CPU limit of its container, so give it the same request and limit; with a limit higher than the request it plans for cores the node may not give it.
 
 ## More throughput
 

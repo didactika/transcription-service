@@ -25,7 +25,7 @@ El avance de una solicitud se cuenta en ventanas: `windows.done` de `windows.tot
 
 El motor no acepta todas las llamadas que recibe. Tiene un número fijo de *ranuras*; una ranura es el derecho a transcribir una ventana. Una llamada que encuentra una ranura libre la ocupa y la devuelve al terminar.
 
-Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (tantos como ranuras) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria de una ranura. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben.
+Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (tantos como ranuras) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria de una ranura. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben. Cada carril tiene hilos propios, que el plan cuenta contra los núcleos: consulte el plan de capacidad del motor, más abajo.
 
 Una descarga está acotada por la duración del medio (véanse los límites más abajo), y el motor deja de trabajar en un medio en cuanto el worker que llamó cuelga, por ejemplo cuando su llamada superó `ENGINE_CALL_DEADLINE_MS`: se detienen ffprobe y ffmpeg, se elimina el audio a medio escribir y se liberan ambos carriles. Ese trabajo se cuenta en `speech_engine_abandoned_total`, no como fallo.
 
@@ -44,45 +44,101 @@ Los modelos Whisper funcionan de otro modo. Whisper siempre oye fragmentos de 30
 
 ## El plan de capacidad del motor
 
-Al arrancar, el motor mide los núcleos de procesador y la memoria que su contenedor puede usar, y planifica a partir de ellos:
+Al arrancar, el motor mide los núcleos de procesador y la memoria que su contenedor puede usar, y planifica a partir de ellos. Cada hilo que va a ejecutar se cuenta contra los núcleos, de modo que el contenedor nunca tiene más hilos listos para ejecutarse que núcleos donde ejecutarlos.
+
+### Adónde van los hilos
+
+Un medio pasa por tres carriles del motor, uno tras otro, y cada carril tiene hilos propios:
+
+| Carril | Cuántos a la vez | Hilos de cada uno | Qué se ejecuta en él |
+|---|---|---|---|
+| Descarga | `ENGINE_DOWNLOADS`, tantos como ranuras por defecto | 1 | ffprobe y ffmpeg leen el audio del medio; ambos se ejecutan con `-threads 1`, que es todo lo que necesita leer audio |
+| Análisis | `ENGINE_PREPARE_SLOTS` (1) | `ENGINE_ANALYSIS_THREADS` (2) | El detector de voz encuentra el habla con un hilo y después el modelo que identifica idiomas oye cada región con los hilos del carril |
+| Ranura | Las ranuras | Los hilos por ranura | El modelo transcribe una ventana |
+
+El plan mantiene la suma dentro de los núcleos:
+
+```text
+ranuras × hilos por ranura + carriles de análisis × hilos de análisis + descargas ≤ núcleos
+```
+
+Cada entorno de ejecución recibe exactamente los hilos que le da el plan: PyTorch (Cohere Transcribe, Rumble) los fija llamada a llamada, así que el mismo modelo transcribe con los hilos de una ranura e identifica idiomas con los de un carril de análisis; CTranslate2 (Whisper) mantiene un equipo de hilos por cada llamada que puede ejecutarse a la vez, uno por ranura, y uno por carril de análisis para el modelo que identifica idiomas; ONNX Runtime (Parakeet, Canary) comparte entre las ranuras un equipo con los hilos de una ranura, y el detector de voz usa un solo hilo. Las bibliotecas a las que el plan no da hilos (la aritmética de NumPy, los tokenizadores) usan un solo hilo.
+
+Cuando el modelo que identifica idiomas es un modelo Whisper que también transcribe (`ENGINE_LANGUAGE_MODEL` igual a `ENGINE_MODEL` o a un modelo de `ENGINE_LANGUAGE_ROUTES`), CTranslate2 no puede cambiar sus hilos de una llamada a otra: el carril de análisis lo ejecuta entonces con los hilos de una ranura, y el plan lo cuenta así.
+
+### Los pasos del plan
 
 | Valor | Cómo se planifica |
 |---|---|
 | Presupuesto de memoria | Memoria del contenedor × `ENGINE_MEMORY_SHARE` (0.8 por defecto) |
-| Hilos por ranura | 4, o el número de núcleos cuando hay menos de 4 |
-| Ranuras por núcleos | Núcleos divididos entre los hilos por ranura |
+| Hilos de análisis | `ENGINE_ANALYSIS_THREADS` (2), con los carriles de análisis juntos como máximo en una cuarta parte de los núcleos y al menos 1 hilo cada uno: 1 en un contenedor de menos de 8 núcleos |
+| Hilos con los que se planifican las ranuras | 4, o el número de núcleos cuando hay menos |
+| Ranuras por núcleos | (Núcleos − carriles de análisis × hilos de análisis) dividido entre los hilos con los que se planifica más 1, el núcleo de la descarga que aporta cada ranura |
 | Ranuras por memoria | (Presupuesto − memoria de los pesos de todos los modelos elegidos − una transcripción por carril de análisis − 128 MB por descarga) dividido entre la memoria que necesita una transcripción |
-| Ranuras | El menor de los dos valores, y como mínimo 1 |
-| Tamaño de lote | El doble de los hilos por ranura, como máximo 16; 8 con 4 hilos |
+| Ranuras | La menor de las dos, y al menos 1 |
+| Descargas | Tantas como ranuras |
+| Hilos por ranura | (Núcleos − carriles de análisis × hilos de análisis − descargas) dividido entre las ranuras, como máximo 8: las ranuras reciben los núcleos que dejan los demás carriles |
+| Tamaño del lote | El doble de los hilos con los que se planifica, como máximo 16; 8 con 4 hilos. No crece con los hilos que las ranuras reciben después, para que más hilos nunca ocupen más memoria |
 
-Las cifras de memoria de cada modelo proceden del catálogo: véase [Referencia de modelos](page:reference/models).
+Como máximo 8 hilos por ranura porque una transcripción no es más rápida con más: en el [estudio sobre lotes y paralelismo](page:studies/batching-and-parallelism), Cohere Transcribe alcanzó 31.8 horas de audio por hora con 8 hilos y 20.5 con 12.
 
-Un ejemplo con el modelo predeterminado (`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción) en un contenedor con 16 núcleos y 30 GiB:
+Las cifras de memoria de cada modelo vienen del catálogo: consulte la [Referencia de modelos](page:reference/models).
+
+### Ejemplo práctico: el contenedor de producción
+
+El modelo predeterminado (`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción; también identifica los idiomas) en un contenedor limitado a 20 núcleos y 6 GiB:
 
 ```text
-budget           = 30 GiB × 0.8                 = 24 GiB (24576 MB)
-threads per slot = 4
-slots by cores   = 16 / 4                       = 4
-slots by memory  = (24576 − 2048 − 768 − 256) / 768 = 27
-slots            = the smaller of 4 and 27      = 4
-batch size       = 4 × 2                        = 8
+presupuesto          = 6 GiB × 0.8                                 = 4915 MB
+hilos para planificar = 4
+análisis             = 1 carril × 2 hilos                          = 2 hilos
+ranuras por núcleos  = (20 − 2) / (4 + 1)                          = 3
+ranuras por memoria  = (4915 − 2048 − 768) / (768 + 128)           = 2
+ranuras              = la menor de 3 y 2                           = 2
+descargas            = tantas como ranuras                         = 2
+hilos por ranura     = (20 − 2 − 2) / 2                            = 8
+tamaño del lote      = 4 × 2                                       = 8
+hilos                = 2 × 8 + 1 × 2 + 2 × 1                       = 20 de 20 núcleos
 ```
 
-`GET /v1/operations/engine` muestra el plan en uso:
+Aquí la memoria decide las ranuras: una tercera ranura no cabría en los 6 GiB. Los núcleos que deja van a las dos ranuras, 8 hilos cada una, el punto en el que una transcripción es más rápida. La primera línea del registro del motor dice lo mismo:
+
+```text
+[engine] 20 cores, 6.0 GiB: 2 slots x 8 threads, batches of 8; 1 preparing x 2 threads, 2 downloads x 1 thread; 20 threads for 20 cores
+```
+
+Antes de que el plan contara cada hilo, las descargas y el carril de análisis quedaban fuera de él, y ffmpeg y las bibliotecas sin hilos propios tomaban un hilo por núcleo del host, que puede tener más núcleos que el contenedor.
+
+### Ejemplo práctico: un contenedor mayor
+
+El mismo modelo en un contenedor con 16 núcleos y 30 GiB:
+
+```text
+presupuesto          = 30 GiB × 0.8                           = 24576 MB
+ranuras por núcleos  = (16 − 2) / (4 + 1)                     = 2
+ranuras por memoria  = (24576 − 2048 − 768) / (768 + 128)     = 24
+ranuras              = la menor de 2 y 24                     = 2
+hilos por ranura     = (16 − 2 − 2) / 2                       = 6
+hilos                = 2 × 6 + 2 + 2                          = 16 de 16 núcleos
+```
+
+`GET /v1/operations/engine` muestra el plan en uso, con `thread_budget`, los hilos de cada carril y su total frente a los núcleos:
 
 ```json
 {
   "device": "cpu",
-  "cores": 16,
-  "slots": 4,
-  "slots_free": 3,
+  "cores": 20,
+  "slots": 2,
+  "slots_free": 1,
   "prepare_slots": 1,
   "prepare_slots_free": 1,
   "downloads": 2,
   "downloads_free": 1,
-  "threads_per_slot": 4,
+  "threads_per_slot": 8,
+  "analysis_threads": 2,
+  "thread_budget": { "slots": 16, "analysis": 2, "downloads": 2, "total": 20, "cores": 20 },
   "batch_size": 8,
-  "memory_budget_bytes": 25769803776,
+  "memory_budget_bytes": 5153960755,
   "media_prepared": 2,
   "model": "cohere-transcribe-2.0-nano",
   "language_model": "cohere-transcribe-2.0-nano",
@@ -96,15 +152,17 @@ batch size       = 4 × 2                        = 8
 
 ### Fijar el plan a mano
 
-Tres variables del motor sustituyen los valores planificados. `0`, el valor predeterminado, significa «planificarlo».
+Estas variables del motor sustituyen los valores planificados. `0`, el valor predeterminado de las cuatro primeras, significa «planificarlo».
 
 | Variable | Sustituye |
 |---|---|
 | `ENGINE_SLOTS` | El número de ranuras |
-| `ENGINE_THREADS_PER_SLOT` | Los hilos de cada ranura |
+| `ENGINE_THREADS_PER_SLOT` | Los hilos de cada ranura, recortados a los núcleos que dejan los demás carriles cuando no caben |
 | `ENGINE_BATCH_SIZE` | Las regiones por lote |
+| `ENGINE_DOWNLOADS` | Las descargas a la vez |
+| `ENGINE_ANALYSIS_THREADS` | Los hilos de cada carril de análisis (2) |
 
-Un valor fijado a mano se usa tal cual: el motor no comprueba que quepa en la memoria. [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) explica cuándo fijarlos y da los valores que midió el estudio.
+Un valor fijado a mano se usa tal cual: el motor no comprueba que quepa en la memoria. Los hilos por ranura son la excepción: cuando las ranuras, los carriles de análisis y las descargas dejan menos núcleos de los que pide `ENGINE_THREADS_PER_SLOT`, el motor los recorta y lo indica en su registro. Cuando las ranuras y las descargas fijadas a mano necesitan más hilos que núcleos incluso con un hilo por ranura, el registro también lo indica. [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) explica cuándo fijarlos y da los valores que midió el estudio.
 
 ## Cuando el motor está lleno
 

@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from speech_engine.errors import EngineError
-from speech_engine.media import AddressGuard, download_budget, extract_pcm, is_private, origin_of, read_pcm
+from speech_engine.media import (AddressGuard, download_budget, extract_command, extract_pcm, failure_of_reading, is_private, origin_of, probe_command,
+                                 read_pcm)
 from tests.conftest import silence, tone, wav
 
 
@@ -92,7 +93,7 @@ def test_a_store_that_refuses_whoever_comes_from_nowhere_serves_what_the_address
     assert round(extract_pcm(final, tmp_path / "kept.pcm", 3600, 60, origin_of(given)), 1) == 2.0
     with pytest.raises(EngineError) as error:
         extract_pcm(final, tmp_path / "refused.pcm", 3600, 60)
-    assert error.value.code == "media_unsupported"
+    assert error.value.code == "media_access_denied"
 
 
 def test_a_redirection_is_still_refused_when_it_is_not_https_or_leads_to_a_private_address():
@@ -177,3 +178,47 @@ def test_a_reading_may_take_only_time_in_proportion_to_the_length_of_the_medium(
     assert time.monotonic() - begun < 10
     assert not target.exists() and not target.with_suffix(".partial").exists()
     assert children_named("ffmpeg") == []
+
+
+def test_ffprobe_and_ffmpeg_decode_on_one_thread():
+    probing = probe_command("https://cdn.example.org/a.mp4", "https://cdn.example.org/")
+    assert probing[probing.index("-threads") + 1] == "1" and probing.index("-threads") < probing.index("https://cdn.example.org/a.mp4")
+    extracting = extract_command("https://cdn.example.org/a.mp4", Path("/tmp/a.partial"), 3600)
+    assert extracting[extracting.index("-threads") + 1] == "1" and extracting.index("-threads") < extracting.index("-i")
+    assert extracting[extracting.index("-filter_threads") + 1] == "1"
+
+
+@pytest.mark.parametrize("status", [401, 403, 410])
+def test_an_expired_or_revoked_grant_asks_for_a_new_address(media_server, status):
+    media_server.status[f"/grant-{status}.wav"] = status
+    with pytest.raises(EngineError) as denied:
+        AddressGuard((), allow_private=True).resolve(f"{media_server.base}/grant-{status}.wav", 5)
+    assert denied.value.code == "media_access_denied" and denied.value.retryable
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_a_store_down_for_a_while_is_tried_again(media_server, status):
+    media_server.status[f"/down-{status}.wav"] = status
+    media_server.answer_headers[f"/down-{status}.wav"] = {"Retry-After": "30"}
+    with pytest.raises(EngineError) as down:
+        AddressGuard((), allow_private=True).resolve(f"{media_server.base}/down-{status}.wav", 5)
+    assert down.value.code == "media_unreachable" and down.value.retryable
+    assert f"answered {status}" in down.value.message and "30 s" in down.value.message
+
+
+@pytest.mark.parametrize(("status", "code", "retryable"), [(403, "media_access_denied", True), (410, "media_access_denied", True),
+                                                           (404, "media_unreachable", False), (502, "media_unreachable", True),
+                                                           (503, "media_unreachable", True), (504, "media_unreachable", True)])
+def test_an_address_that_fails_once_checked_is_told_from_a_medium_that_cannot_be_read(media_server, tmp_path, status, code, retryable):
+    media_server.status[f"/late-{status}.wav"] = status
+    with pytest.raises(EngineError) as error:
+        extract_pcm(f"{media_server.base}/late-{status}.wav", tmp_path / "late.pcm", 3600, 30)
+    assert (error.value.code, error.value.retryable) == (code, retryable)
+    assert not (tmp_path / "late.pcm").exists()
+
+
+def test_what_ffmpeg_writes_tells_the_failure_of_the_address():
+    assert failure_of_reading("Error opening input: Server returned 4XX Client Error, but not one of 40{0,1,3,4}").code == "media_access_denied"
+    assert failure_of_reading("Error opening input: Server returned 5XX Server Error reply").retryable
+    assert failure_of_reading("Error opening input: Connection refused").code == "media_unreachable"
+    assert failure_of_reading("Invalid data found when processing input") is None

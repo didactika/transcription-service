@@ -161,6 +161,24 @@ def test_an_unreadable_address_answers_its_code(engine_url, media_server):
     assert status == 422 and body["code"] == "media_access_denied"
 
 
+def test_the_capacity_tells_the_threads_of_every_part_against_the_cores(engine_url):
+    base, _engine = engine_url
+    capacity = call("GET", f"{base}/engine/v1/capacity")[1]
+    assert (capacity["threads_per_slot"], capacity["analysis_threads"]) == (1, 1)
+    assert capacity["thread_budget"] == {"slots": 1, "analysis": 1, "downloads": 2, "total": 4, "cores": 2}
+
+
+def test_a_grant_gone_or_a_store_down_answer_their_codes(engine_url, media_server):
+    base, _engine = engine_url
+    media_server.status["/gone.wav"] = 410
+    media_server.status["/unavailable.wav"] = 503
+    media_server.answer_headers["/unavailable.wav"] = {"Retry-After": "30"}
+    gone = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/gone.wav"})
+    assert gone[0] == 422 and (gone[1]["code"], gone[1]["retryable"]) == ("media_access_denied", True)
+    down = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/unavailable.wav"})
+    assert down[0] == 422 and (down[1]["code"], down[1]["retryable"]) == ("media_unreachable", True)
+
+
 def test_the_language_of_a_region_is_told_from_its_first_seconds(engine_url, media_server, monkeypatch):
     base, engine = engine_url
     heard: list[int] = []
