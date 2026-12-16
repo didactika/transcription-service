@@ -8,6 +8,37 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Changed
 
+- Queue and database at bulk volumes, measured with 2 000, 20 000 and 100 000 rows in
+  `process_queue` and a bulk of 2 000 orders against a fake engine (see
+  [Queue and database performance](docs/en/guides/queue-performance.md)):
+  - Every connection opens with `jit=off`: the planner priced the claims past `jit_above_cost` and
+    PostgreSQL compiled them at every call (a window claim of 13 ms spent 450 ms compiling at
+    100 000 rows). Not set behind PgBouncer (`pgbouncer=true`) or when the address sets `options`.
+  - The claim of a window works out the share of every request in one pass over the windows
+    running or due: 9 / 63 / 541 ms become 2.9 / 2.3 / 2.4 ms at 2 000 / 20 000 / 100 000 rows.
+    The expression index `process_queue_window_request_idx`, which nothing reads any more, is
+    dropped (`CONCURRENTLY`).
+  - The claim of a plan finds the first queued plan once per claim and reads the status of a
+    request by its key, never through a join that statistics taken before a bulk turn into a scan
+    of every queued request per plan: 3.9 / 27 / 224 ms become 2.0 / 6.7 / 29 ms with room in the
+    pipeline, 1.4 / 9.1 / 88 ms become 1.3 / 6.4 / 29 ms without.
+  - A pass of the worker stops asking for a kind of work that came back short within `refillMs`;
+    each route names the kinds it feeds (`feeds`), which are asked for again as soon as one of its
+    jobs ends. Half of the claims of a bulk were such empty questions.
+  - The result of a job is written with one statement, without a transaction of its own.
+  - `/v1/operations/metrics` reads the figures of the messaging library in the namespace of the
+    service (an index range instead of every figure kept) and the calls of the engine through a
+    new index on `engine_call.updated_at` (`CONCURRENTLY`).
+  - `process_queue`, `request`, `media_window`, `outbox_events` and `inbox_events` are analyzed
+    after 2 % and vacuumed after 5 % of their rows change, so the statistics follow a bulk.
+  - A worker claims every kind of work in one statement (`claimEach`: one `LATERAL` per kind, each
+    up to its own room, `FOR UPDATE SKIP LOCKED`), and writes the results of the jobs that ended
+    together in one statement (`saveMany`); a failed job is still written on its own, in the
+    transaction that fails what it belongs to. As in the captioning service.
+  - The outbox is claimed in one statement and the publications confirmed together are written
+    together (`BatchedOutbox`), and the metric events of the bus are written in batches of up to
+    500 a second (`BatchedMetricsSink`), instead of one statement and one commit each. As in the
+    captioning service.
 - Documentation, examples and comments describe requesters and media providers generically: the
   service assumes nothing about who orders a transcription or who hands the medium over. The
   `provide_media` example carries a plain signed HTTPS address, key examples use the invented
@@ -17,6 +48,18 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- Publisher: the messaging library closed and opened its AMQP connection again for every message
+  the broker returned for having no queue bound, which is every event nobody listens to: hundreds of
+  reconnections and heartbeat errors in a bulk of 2 000, and publications in flight failed with the
+  connection. `SteadyEventPublisher` reconnects only when the connection is really down, as in the
+  captioning service.
+- `DB_CONNECTION_LIMIT` and `DB_POOL_TIMEOUT` now apply also with `DATABASE_URL` set, before the
+  `connection_limit` and `pool_timeout` of the address.
+- Database pool: `connection_limit` and `pool_timeout` of the address (`DB_CONNECTION_LIMIT`,
+  `DB_POOL_TIMEOUT`) were ignored by `pg`, which opened ten connections whatever they said and let
+  a query wait for one for ever. The pool now takes both from the address.
+- `tools/bench.mjs` read pages as `{ items, next_cursor }`, which the API no longer answers, and
+  waited an hour for requests it could not see; it reads the HAL pages by cursor.
 - Orders: an order with a NUL character or broken UTF-16 anywhere could not be recorded in the
   inbox (`jsonb`), and the library put it back in the queue for ever, holding a prefetch slot. The
   inbox now records a copy with those characters written as U+FFFD (`StorableInbox`), and the
