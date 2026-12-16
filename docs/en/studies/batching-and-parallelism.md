@@ -235,11 +235,11 @@ Cohere Transcribe does not degrade along the hour: its windows go from 1.2 % to 
 
 ## The load test
 
-The last test is the closest to real work. The ten real recordings of lessons, about 4.3 hours of audio in five languages, were put in one queue on the 20 cores of the transcription. At the same time a translation ran in its own container of 8 cores and kept translating subtitles, so that the machine was as busy as it would be in use.
+The last test is the closest to real work. The ten real recordings of lessons, about 4.3 hours of audio in five languages, were put in one queue on the 20 cores of the transcription. At the same time another CPU-heavy model ran in its own container of 8 cores and kept working without pause, so that the machine was as busy as it would be in use.
 
 These recordings have no human transcript, so this test measures speed and memory, not errors.
 
-| Configuration | Transcriptions × threads | Hours of audio per hour | Time for the queue | Memory of the transcription | Cores busy | Speed of the translation beside it | Memory of the translation | Total with a reserve of 1.5 GB |
+| Configuration | Transcriptions × threads | Hours of audio per hour | Time for the queue | Memory of the transcription | Cores busy | Speed of the other workload | Memory of the other workload | Total with a reserve of 1.5 GB |
 |---|---|---|---|---|---|---|---|---|
 | Cohere Transcribe 2.0 nano, PyTorch, batches of 4 sorted | 3 × 6 | 38.8× | 6.6 minutes | 5.0 GB | 9.0 | 200 words per second | 2.0 GB | 8.5 GB |
 | Cohere Transcribe 2.0 nano, PyTorch, batches of 8 sorted | 3 × 6 | 46.1× | 5.5 minutes | 6.5 GB | 10.5 | 186 words per second | 2.1 GB | 10.1 GB |
@@ -248,7 +248,7 @@ These recordings have no human transcript, so this test measures speed and memor
 | Cohere Transcribe 2.0 nano, llama.cpp, 8 bits | 5 × 4 | 24.8× | 10.3 minutes | 6.7 GB | 17.7 | 124 words per second | 2.1 GB | 10.3 GB |
 | Cohere Transcribe 2.0 nano, Rust, 5-minute windows | 1 × 20 | 20.4× | 12.5 minutes | 4.9 GB | 5.3 | 253 words per second | 2.0 GB | 8.4 GB |
 
-The memory figures are sampled ones. The last column adds the memory of the transcription, the memory of the translation and 1.5 GB kept for the rest of a deployment; the machine the study planned for has 12 GB.
+The memory figures are sampled ones. The last column adds the memory of the transcription, the memory of the other workload and 1.5 GB kept for the rest of a deployment; the machine the study planned for has 12 GB.
 
 What the test shows:
 
@@ -256,7 +256,7 @@ What the test shows:
 - **Sorted batches of 8** are 19 % faster, at 6.5 GB sampled. The study saw real peaks of 6.4 GB where the samples say 5.0 GB, so this configuration is too close to the limit of 8 GB.
 - **Without sorting**, the same configuration gives 30.9×.
 - **The Rust runtime** gives 25.8× with its one process of 8 threads, and less with 20 threads.
-- **llama.cpp** needs five processes and almost all the cores to reach 24.8×, and slows the translation beside it to 124 words per second.
+- **llama.cpp** needs five processes and almost all the cores to reach 24.8×, and slows the other workload beside it to 124 words per second.
 
 ## What the service takes from this
 

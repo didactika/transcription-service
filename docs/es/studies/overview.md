@@ -31,13 +31,13 @@ El estudio tenía un punto de partida con el que comparar, al que estas páginas
 | Tarjeta gráfica | No se usó ninguna |
 | Sistema | Docker sobre WSL2 |
 | Contenedor de la transcripción | 20 núcleos y 8 GB, sin memoria de intercambio |
-| Contenedor de una traducción que se ejecutaba al mismo tiempo | 8 núcleos y 4 GB, sin memoria de intercambio |
+| Contenedor de otra carga de trabajo que se ejecutaba al mismo tiempo | 8 núcleos y 4 GB, sin memoria de intercambio |
 | Núcleos que quedaban libres | 2 |
 | Memoria reservada para el resto de un despliegue | 1.5 GB |
 
 Los límites de los contenedores no son los del equipo de pruebas. Son los de la máquina para la que se planificó el estudio: 30 núcleos, 12 GB de memoria y ninguna tarjeta gráfica. Todos los modelos se ejecutaron dentro del contenedor de 20 núcleos y 8 GB, de modo que un modelo que necesita más de 8 GB no llegó a ejecutarse.
 
-El segundo contenedor solo importa en una página. Durante la prueba de carga se ejecutó en él una traducción, para ver cómo se comporta la transcripción cuando la máquina está ocupada además con otro trabajo. La traducción no forma parte de este servicio y sus resultados no se presentan aquí.
+El segundo contenedor solo importa en una página. Durante la prueba de carga se ejecutó en él otro modelo que exige mucha CPU, para ver cómo se comporta la transcripción cuando la máquina está ocupada además con otro trabajo. Esa carga no forma parte de este servicio y sus resultados no se presentan aquí.
 
 ## Las grabaciones
 

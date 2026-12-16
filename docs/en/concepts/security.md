@@ -61,8 +61,8 @@ Letting a service fetch any address it is given is dangerous: a caller could mak
 **When the audio is read**, the engine checks again, with what only it can know:
 
 - it resolves the name of the host, and every address the name gives must be public;
-- it follows at most five redirections, and each new address must be HTTPS, without credentials and public. `MEDIA_ALLOWED_HOSTS` is not asked of them: the list names who may hand a medium over, and an allowed host, such as a file manager, may redirect to wherever it keeps the content;
-- it says where it comes from in every request for a medium, with a `Referer` that holds only the origin of the address it was given (`https://files.example.org/`), never its path or its query. A store that refuses requests that come from nowhere, as a CDN that blocks direct access does, then serves what that address led to;
+- it follows at most five redirections, and each new address must be HTTPS, without credentials and public. `MEDIA_ALLOWED_HOSTS` is not asked of them: the list names who may hand a medium over, and an allowed host, such as a media provider, may redirect to wherever it keeps the content;
+- it says where it comes from in every request for a medium, with a `Referer` that holds only the origin of the address it was given (`https://media.example.org/`), never its path or its query. A store that refuses requests that come from nowhere, as a CDN that blocks direct access does, then serves what that address led to;
 - it lets ffmpeg use only the network and file protocols needed to read a medium over HTTPS.
 
 Set `MEDIA_ALLOWED_HOSTS` in the control plane and in the engine to the hosts that hand your media over: the host of the addresses in the requests, not the storage behind it. With the list empty, any public host is read.
