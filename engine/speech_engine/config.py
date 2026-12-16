@@ -58,6 +58,8 @@ class EngineConfig:
     max_media_bytes: int = 20 * 1024**3
     max_media_seconds: int = 12 * 3600
     media_timeout_seconds: int = 3600
+    media_timeout_per_second: float = 0.25
+    media_timeout_margin_seconds: int = 120
     cache_ttl_seconds: int = 6 * 3600
     catalogue_file: str = ""
     model_dir: Path = Path("./models")
@@ -97,6 +99,8 @@ class EngineConfig:
             max_media_bytes=_integer("MEDIA_MAX_BYTES", 20 * 1024**3, 1),
             max_media_seconds=_integer("MAX_MEDIA_SECONDS", 12 * 3600, 1),
             media_timeout_seconds=_integer("MEDIA_TIMEOUT_SECONDS", 3600, 1),
+            media_timeout_per_second=_decimal("MEDIA_TIMEOUT_PER_SECOND", 0.25, 0.0),
+            media_timeout_margin_seconds=_integer("MEDIA_TIMEOUT_MARGIN_SECONDS", 120, 1),
             cache_ttl_seconds=_integer("ENGINE_CACHE_TTL_SECONDS", 6 * 3600, 60),
             catalogue_file=os.environ.get("MODELS_FILE", ""),
             model_dir=Path(os.environ.get("MODEL_DIR", "./models")),

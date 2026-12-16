@@ -1,8 +1,44 @@
+import os
+import time
+from pathlib import Path
+
 import pytest
 
 from speech_engine.errors import EngineError
-from speech_engine.media import AddressGuard, extract_pcm, is_private, origin_of, read_pcm
+from speech_engine.media import AddressGuard, download_budget, extract_pcm, is_private, origin_of, read_pcm
 from tests.conftest import silence, tone, wav
+
+
+def slow_medium(media_server, path: str, seconds: float = 60, pause: float = 0.1) -> str:
+    """A medium the media server drips, so that reading it takes far longer than any test.
+
+    :param media_server: The media server.
+    :param path: Where it is served.
+    :param seconds: Its length.
+    :param pause: Seconds between its chunks.
+    :returns: Its address.
+    """
+    media_server.files[path] = wav(tone(seconds, 0.5))
+    media_server.slow[path] = pause
+    return f"{media_server.base}{path}"
+
+
+def children_named(name: str) -> list[int]:
+    """Processes of a program started by this one, running or left unreaped.
+
+    :param name: The program.
+    :returns: Their ids.
+    """
+    found = []
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            text = stat.read_text()
+        except OSError:
+            continue
+        fields = text[text.rindex(")") + 2:].split()
+        if text[text.index("(") + 1:text.rindex(")")] == name and int(fields[1]) == os.getpid():
+            found.append(int(stat.parent.name))
+    return found
 
 
 def test_private_and_reserved_addresses_are_told_apart_from_public_ones():
@@ -105,3 +141,39 @@ def test_a_medium_with_no_audio_at_all_is_unsupported(media_server, tmp_path):
         extract_pcm(f"{media_server.base}/empty.wav", tmp_path / "d.pcm", 3600, 60)
     assert error.value.code == "media_unsupported"
     assert not (tmp_path / "d.pcm").exists()
+
+
+def test_a_reading_whose_caller_went_away_stops_at_once_and_leaves_nothing(media_server, tmp_path):
+    url = slow_medium(media_server, "/slow-gone.wav")
+    target = tmp_path / "gone.pcm"
+    partial = target.with_suffix(".partial")
+    begun = time.monotonic()
+    gone: list[float] = []
+
+    def cancelled() -> bool:
+        if not gone and partial.exists() and time.monotonic() - begun > 0.5:
+            gone.append(time.monotonic())
+        return bool(gone)
+
+    with pytest.raises(EngineError) as error:
+        extract_pcm(url, target, 3600, 30, cancelled=cancelled)
+    assert error.value.code == "client_gone" and error.value.status == 499 and error.value.retryable
+    assert gone and time.monotonic() - gone[0] < 2
+    assert not target.exists() and not partial.exists()
+    assert children_named("ffmpeg") == [] and children_named("ffprobe") == []
+
+
+def test_a_reading_may_take_only_time_in_proportion_to_the_length_of_the_medium(media_server, tmp_path):
+    assert download_budget(600, 3600, 0.25, 120) == 270
+    assert download_budget(36000, 3600, 0.25, 120) == 3600
+    assert download_budget(0, 3600, 0.25, 120) == 3600
+    assert download_budget(600, 3600, None, 120) == 3600
+    url = slow_medium(media_server, "/slow-late.wav")
+    target = tmp_path / "late.pcm"
+    begun = time.monotonic()
+    with pytest.raises(EngineError) as error:
+        extract_pcm(url, target, 3600, 60, per_second=0, margin_seconds=1)
+    assert error.value.code == "media_unreachable" and "took too long" in error.value.message
+    assert time.monotonic() - begun < 10
+    assert not target.exists() and not target.with_suffix(".partial").exists()
+    assert children_named("ffmpeg") == []

@@ -1,6 +1,9 @@
+import http.client
 import json
 import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -200,3 +203,24 @@ def test_a_model_that_groups_pieces_itself_gets_them_all_at_once_in_the_order_of
     assert status == 200 and len(calls) == 1
     assert [abs(heard - expected) <= 16 for heard, expected in zip(calls[0], lengths)] == [True, True, True]
     assert result["words"][0]["start_ms"] == regions[0]["start_ms"]
+
+
+def test_a_caller_that_goes_away_frees_its_download_and_is_counted_as_abandoned(engine_url, media_server):
+    base, engine = engine_url
+    media_server.files["/slow-caller.wav"] = wav(tone(60, 0.5))
+    media_server.slow["/slow-caller.wav"] = 0.1
+    address = urllib.parse.urlsplit(base)
+    connection = http.client.HTTPConnection(address.hostname, address.port, timeout=1)
+    body = json.dumps({"url": f"{media_server.base}/slow-caller.wav", "languages": ["en"]})
+    connection.request("POST", "/engine/v1/media", body, {"Content-Type": "application/json", "Authorization": f"Bearer {TOKEN}"})
+    with pytest.raises(TimeoutError):
+        connection.getresponse()
+    assert engine.downloads.free < engine.plan.downloads
+    connection.close()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and (engine.downloads.free != engine.plan.downloads or engine.counters.abandoned < 1):
+        time.sleep(0.1)
+    assert engine.downloads.free == engine.plan.downloads
+    assert engine.counters.abandoned == 1 and engine.counters.failed == 0
+    assert "speech_engine_abandoned_total 1" in call("GET", f"{base}/metrics")[1]
+    assert engine.cache.count() == 0 and not list(engine.config.cache_dir.glob("*"))

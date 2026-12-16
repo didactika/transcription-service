@@ -2,6 +2,7 @@
 
 import io
 import threading
+import time
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -48,13 +49,21 @@ def wav(samples: np.ndarray) -> bytes:
 
 
 class MediaServer:
-    """Serves files from memory, with redirections and refusals on demand."""
+    """Serves files from memory, with redirections, refusals and slow files on demand.
+
+    A slow file sends its first :data:`SLOW_HEAD` bytes at once, so that its header is read
+    at once, and the rest in chunks of :data:`SLOW_CHUNK` bytes, `slow[path]` seconds apart.
+    """
+
+    SLOW_HEAD = 64 * 1024
+    SLOW_CHUNK = 4096
 
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
         self.redirects: dict[str, str] = {}
         self.status: dict[str, int] = {}
         self.referers: dict[str, str] = {}
+        self.slow: dict[str, float] = {}
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -97,7 +106,19 @@ class MediaServer:
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(end - start + 1))
                 self.end_headers()
-                self.wfile.write(content[start:end + 1])
+                body = content[start:end + 1]
+                pause = server.slow.get(self.path)
+                if pause is None:
+                    self.wfile.write(body)
+                    return
+                try:
+                    self.wfile.write(body[:server.SLOW_HEAD])
+                    for offset in range(server.SLOW_HEAD, len(body), server.SLOW_CHUNK):
+                        time.sleep(pause)
+                        self.wfile.write(body[offset:offset + server.SLOW_CHUNK])
+                        self.wfile.flush()
+                except OSError:
+                    return
 
             do_HEAD = do_GET
 
