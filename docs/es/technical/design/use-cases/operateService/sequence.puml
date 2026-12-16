@@ -6,19 +6,39 @@ autonumber
 actor "Operator" as O
 participant "OperationsController" as C
 participant "OperationsService" as S
+participant "EngineInfoController" as EI
 participant "ServiceWorker" as W
 participant "RetentionRunner" as RR
+participant "MediaRequests" as MR
+participant "motor de voz" as E
 database "PostgreSQL" as D
 
 O -> C : GET /health/ready
 C -> S : databaseReady()
-C --> O : 200 or 503
+C --> O : 200 o 503
 O -> C : GET /v1/operations/queue, /metrics
-C -> S : queue(), metrics() or prometheus()
-S -> D : jobs waiting, running, retrying or failed by type\n(reused for five seconds), last hour
-C --> O : JSON or Prometheus text
-W -> D : queue RETENTION_CLEANUP for each target
-W -> RR : run(target)
-RR -> D : delete past retention, in batches of 5000;\na finished request leaves a tombstone
-
+C -> S : queue(), metrics() o prometheus()
+S -> D : trabajos por tipo y estado (reutilizados durante cinco segundos),\nllamadas y mensajes de la última hora
+C --> O : JSON o texto de Prometheus
+O -> EI : GET /v1/operations/engine
+alt motor ausente
+  EI --> O : 503 engine_unavailable
+else
+  EI --> O : capacidad y reparto
+end
+O -> E : GET /metrics (token del motor)
+E --> O : contadores, bucles encontrados, recuperados y cortados
+W -> W : sin trabajo
+opt cada RETENTION_INTERVAL_MS
+  W -> D : encola RETENTION_CLEANUP para cada destino
+  W -> RR : run(target)
+  RR -> D : borra lo pasado de retención, por lotes;\nuna solicitud borrada deja una lápida
+end
+opt cada minuto
+  W -> MR : sweep()
+  MR -> D : media_requested de nuevo, o fail media_unreachable;\nencola los planes que faltan
+end
+alt un trabajo termina en FAILED
+  W -> D : trabajo FAILED; solicitud fallida con su código;\nnotification_generated (una transacción)
+end
 @enduml

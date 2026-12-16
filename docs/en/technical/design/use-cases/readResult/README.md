@@ -20,8 +20,10 @@ Analysis: [README](../../../analysis/use-cases/readResult/README.md)
 | Design element | Kind | Code target |
 | --- | --- | --- |
 | `TranscriptionsController.result` | HTTP route | `src/modules/requests/transcriptions.controller.ts` |
-| `RequestsService.result` | service | `src/modules/requests/requests.service.ts` |
-| `SubtitleFormats` | formats | `src/modules/assembly/subtitle-formats.ts` |
+| `ResultQuerySchema` | schema | `src/modules/requests/request.schemas.ts` |
+| `RequestsService.result`, `visible` | service | `src/modules/requests/requests.service.ts` |
+| `RequestViews.result` | view | `src/modules/requests/request.views.ts` |
+| `SubtitleFormats`, `TranscriptParts.canonical` | formats | `src/modules/assembly/subtitle-formats.ts`, `transcript-parts.ts` |
 
 ## Sequence
 
@@ -31,11 +33,11 @@ Analysis: [README](../../../analysis/use-cases/readResult/README.md)
 
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `GET /v1/transcriptions/{uuid}/result` | `format` (`json`, `vtt`, `srt`, `text`), `words` | `200` the result | `404`, `409 result_not_ready`, `410 result_expired` |
+| `GET /v1/transcriptions/{uuid}/result` | `format` (`json`, `vtt`, `srt`, `text`), `words` (`true`, `false`) | `200` the result; in JSON `request`, `transcript` (`language`, `languages`, `duration_seconds`, `segment_count`, `sha256`, `bytes`, `review`, `segments`, `words` with `words=true`), `metrics` (`compute_ms`, `models`), `expires_at` | `400`, `401`, `403`, `404 not_found`, `409 result_not_ready`, `410 result_expired`, `429` |
 
 ## Data touched
 
 | Table or entity | Operation |
 | --- | --- |
 | `transcription.request` | read |
-| `transcription.transcript` | read |
+| `transcription.transcript` | read, `review` included |

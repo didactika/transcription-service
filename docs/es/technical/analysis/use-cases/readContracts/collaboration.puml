@@ -1,0 +1,15 @@
+@startuml
+!theme plain
+hide empty members
+skinparam linetype polyline
+top to bottom direction
+
+class "Requester" as user <<actor>>
+class "Contracts API" as api <<boundary>>
+class "Contract documents" as documents <<control>>
+class "Message" as message <<entity>>
+
+user --> api : 1: GET /v1/openapi.* o /v1/asyncapi.*
+api --> documents : 2: document(name) o yaml(name)
+documents --> message : 3: el fichero de CONTRACTS_DIR;\nOpenAPI con este despliegue como servidor
+@enduml

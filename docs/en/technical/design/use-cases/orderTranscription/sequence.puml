@@ -7,8 +7,11 @@ actor "Ordering service" as O
 queue "RabbitMQ" as B
 participant "OrderSubscriberService" as SUB
 participant "MessageGuard" as G
+participant "OrderIntake" as I
 participant "OrderIntakeRunner" as W
 participant "RequestsService" as S
+participant "RequestLedger" as L
+participant "MediaRequests" as MR
 database "PostgreSQL" as D
 participant "EventPublisherService" as P
 
@@ -16,22 +19,49 @@ O -> B : transcribe_media
 B -> SUB : deliver
 SUB -> D : inbox: seen before?
 SUB -> G : signature and sealed media.url
-alt off schema, bad signature or seen
+alt seen, bad signature, address in clear, off schema or not storable
   SUB --> B : acknowledge, no retry
 else valid
-  SUB -> D : record the order as an ORDER_INTAKE job
-  SUB --> B : acknowledge
+  SUB -> I : accept(order)
+  I -> D : insert the ORDER_INTAKE rows of the batch (one statement)
+  alt the insert fails
+    SUB --> B : retry queue, then dead letter
+  else stored
+    SUB --> B : acknowledge
+  end
 end
-W -> D : claim a batch of orders (one transaction)
-loop each kind: cancellations, provide_media, new requests
-  W -> S : submitOrders(orders), inside a savepoint
-  S -> D : requests QUEUED and TRANSCRIPTION_PLAN, nothing for a\nrequest.uuid known or kept as a tombstone, or the request\nREJECTED and transcription_failed
-  opt the kind fails
-    W -> S : its orders one by one, each in a savepoint;\nthe one that fails is tried again on its own job
+W -> D : claim the job and up to 199 more (FOR UPDATE SKIP LOCKED)
+group one transaction, a savepoint per kind
+  W -> S : cancelOrders, then provideMedia, then submitOrders
+  S -> L : open: QUEUED and TRANSCRIPTION_PLAN by priority;\nnothing for a request.uuid known or kept as a tombstone
+  alt address may not be read
+    S -> L : openFailed: REJECTED, transcription_failed
+  end
+  opt a kind fails
+    W -> S : its orders one by one, each in a savepoint
+    W -> D : the failing order RETRYING, or FAILED and\nOrderIntakeFailures: retries_exhausted, notification_generated
+  end
+end
+opt order without media.url, when its turn comes (UC-003)
+  MR -> L : askForMedium: AWAITING_MEDIA, media_requested (attempt 1)
+  P -> B : media_requested
+  B -> O : media_requested
+  alt the ordering service answers
+    O -> B : provide_media
+    W -> S : provideMedia (same intake as above): newest by fired_at
+    alt address may not be read
+      S -> L : fail: REJECTED media_host_not_allowed
+    else accepted
+      S -> L : giveMedia: PREPARING (waiting_lane), plan woken;\nor windows woken for a request that had them
+    end
+  else no answer within MEDIA_REQUEST_TIMEOUT_MS
+    MR -> L : askAgainForMedium (attempt n + 1), or fail\nmedia_unreachable after MEDIA_REQUEST_ATTEMPTS
   end
 end
 P -> D : claim outbox rows
 P -> B : events with their routing key, signed when configured
-B -> O : transcription_* events
-
+alt no queue bound to the routing key
+  P -> D : settled as published
+end
+B -> O : language_detected, transcription_started,\ntranscription_completed parts with review, or transcription_failed
 @enduml

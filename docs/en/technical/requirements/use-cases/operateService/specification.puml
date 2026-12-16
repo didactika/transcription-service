@@ -7,19 +7,27 @@ state "operateService" as operateService {
   state " " as Start
   state " " as Watched
   state " " as Cleaned
+  state " " as Swept
   state " " as Alerted
+  state " " as Refused
 
   [*] --> Start
-  Start --> Watched : Operator reads health, queue, metrics and engine capacity
-  Start --> Cleaned : System deletes what passed its retention, every RETENTION_INTERVAL_MS
-  Start --> Alerted : System fails a request whose job ran out of attempts and publishes notification_generated
+  Start --> Watched : Operator reads health, queue, metrics, engine capacity and scheduling, and the counters of the engine
+  Start --> Refused : E1-E4: System answers 503 for health, 401, 403 or 429, or 503 engine_unavailable
+  Watched --> Watched : A4: Operator sees loops cut and checks the review of the results
+  Start --> Cleaned : System deletes what passed its retention every RETENTION_INTERVAL_MS, leaving tombstones
+  Start --> Swept : System asks again for media not given, fails requests out of questions, queues missing plans
+  Start --> Alerted : A1-A2: System fails the request of a job FAILED and publishes notification_generated
+  Start --> Alerted : A3: System raises engine_unauthorized or engine_unavailable, once every ten minutes
   Watched --> [*]
   Cleaned --> [*]
+  Swept --> [*]
   Alerted --> [*]
+  Refused --> [*]
 
   note on link
-    Operator: /health, /v1/operations/*
-    System: retention and alerts
+    Operator: /health/*, /v1/operations/*, engine /metrics
+    System: retention, media sweep and alerts
   end note
 }
 

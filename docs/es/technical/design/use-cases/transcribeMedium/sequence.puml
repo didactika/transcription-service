@@ -7,38 +7,75 @@ participant "ServiceWorker" as W
 participant "PlanRunner" as PL
 participant "WindowRunner" as WI
 participant "AssemblyRunner" as AS
+participant "RequestLedger" as L
 participant "EngineClient" as EC
-participant "speech engine" as E
+participant "motor de voz" as E
+participant "loops" as LP
 database "PostgreSQL" as D
 
-W -> W : claim a plan only while fewer than\nWORKER_PIPELINE_REQUESTS are in the pipeline
+W -> W : toma un plan solo mientras la reserva de preparados\ny WORKER_PIPELINE_REQUESTS tienen sitio, uno por toma
 W -> PL : TRANSCRIPTION_PLAN
-PL -> D : request PREPARING (waiting_lane); once a lane is free, stage reading
-PL -> EC : prepare(url, languages)
-EC -> D : engine_call started
-EC -> E : POST /engine/v1/media
-E --> EC : media_id, regions with languages
-PL -> D : request PREPARED (ASSEMBLING when there is no speech), windows,\none job per window, language_detected (one transaction)
-loop every window, in any order, on any worker
-  W -> WI : TRANSCRIPTION_WINDOW n
-  WI -> D : window RUNNING; the first one moves the request\nto TRANSCRIBING and writes transcription_started
-  WI -> EC : transcribe(media_id, regions)
-  EC -> E : POST /engine/v1/media/{id}/windows
-  alt engine full, away, or refusing the token
-    E --> EC : 429, no answer or 502/503/504, 401/403
-    WI --> W : wait (engine_busy, engine_outage, operator),\nno attempt spent, engine_call put back
-  else medium lost
-    E --> EC : 404 media_not_found
-    WI -> EC : read again (reading_again), then transcribe
-  else call refused as not valid
-    E --> EC : 400, or 422 not retryable
-    WI -> D : request REJECTED or FAILED, transcription_failed
+alt orden sin dirección
+  PL -> L : askForMedium: AWAITING_MEDIA, media_requested
+  PL --> W : notYet; el plan vuelve a mirar más tarde
+else con dirección
+  PL -> L : startPreparing: PREPARING (waiting_lane)
+  PL -> EC : prepare(url, languages)
+  EC -> D : engine_call started; stage reading
+  EC -> E : POST /engine/v1/media
+  alt motor lleno, ausente o que rechaza el token
+    E --> EC : 429, sin respuesta o 502/503/504, 401/403
+    PL -> L : anota waiting_for engine_busy, engine_outage u operator;\nsin gastar intento, alertas pasado el margen
+  else el medio no se puede leer, o la llamada se rechaza por no válida
+    E --> EC : 4xx con su código
+    PL -> L : fail: REJECTED o FAILED, transcription_failed\n(una dirección caducada de una orden hace pedir una nueva)
+  else preparado
+    E --> EC : media_id, regiones con idiomas
+    PL -> L : prepared: PREPARED (ASSEMBLING cuando no hay habla),\nventanas, un trabajo por ventana, language_detected (una transacción);\nREJECTED language_unsupported cuando ningún idioma tiene modelo
   end
-  WI -> D : words of the window; the last one moves the request\nto ASSEMBLING and queues the assembly (one transaction)
+end
+loop cada ventana, en cualquier orden, en cualquier worker, según se reparten los huecos
+  W -> WI : TRANSCRIPTION_WINDOW n
+  WI -> EC : transcribe(media_id, regions)
+  EC -> L : windowStarted: ventana RUNNING; la primera pasa\nla solicitud a TRANSCRIBING y guarda transcription_started
+  EC -> E : POST /engine/v1/media/{id}/windows
+  E -> E : cada idioma a su modelo, por lotes
+  loop cada trozo decodificado
+    E -> LP : find_loops(words, ENGINE_LOOP_REPEATS)
+    alt sin bucle, o la búsqueda está desactivada
+      LP --> E : ninguno; se conservan las palabras
+    else bucle encontrado
+      E -> LP : split_point: donde empieza el bucle, o la mitad
+      E -> E : vuelve a decodificar las dos partes, cada una en su propia llamada
+      alt las partes no tienen bucle
+        E -> E : sus palabras sustituyen a las del trozo (loops_recovered)
+      else el bucle vuelve
+        E -> LP : without(words, loops)
+        E -> E : se conservan las palabras de alrededor; el tramo va\na review, reason repetition (loops_cut)
+      end
+    end
+  end
+  alt motor lleno, ausente o que rechaza el token
+    E --> EC : 429, sin respuesta o 502/503/504, 401/403
+    WI -> L : windowStopped: PENDING, waiting_for engine_busy,\nengine_outage u operator; sin gastar intento
+  else medio perdido
+    E --> EC : 404 media_not_found
+    WI -> EC : vuelve a preparar una sola vez para la solicitud (reading_again),\nreplaceMedium, después transcribe
+  else llamada rechazada por no válida
+    E --> EC : 400, o 422 no reintentable
+    WI -> L : fail: REJECTED o FAILED (engine_rejected), transcription_failed
+  else palabras
+    E --> EC : words, models, review
+    WI -> L : windowDone: palabras, modelos y review ([] si falta);\nla última pasa la solicitud a ASSEMBLING y encola el montaje
+  end
 end
 W -> AS : TRANSCRIPTION_ASSEMBLY
-AS -> D : transcript, request COMPLETED, MEDIA_RELEASE,\ntranscription_completed in parts (one transaction)
+AS -> AS : segmentos sin mezclar idiomas, review de cada ventana\npor orden de tiempo, huella, partes de EVENT_MAX_BYTES
+alt el resultado no se puede cortar en eventos
+  AS -> L : fail: FAILED event_too_large
+else partes
+  AS -> D : solicitud COMPLETED, transcripción con review, ventanas borradas,\nMEDIA_RELEASE, transcription_completed en partes (una transacción)
+end
 W -> EC : release(media_id)
 EC -> E : DELETE /engine/v1/media/{id}
-
 @enduml

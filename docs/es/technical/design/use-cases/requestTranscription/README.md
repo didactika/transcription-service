@@ -20,10 +20,14 @@ Análisis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 | Elemento de diseño | Tipo | Destino en el código |
 | --- | --- | --- |
 | `TranscriptionsController.create` | ruta HTTP | `src/modules/requests/transcriptions.controller.ts` |
-| `RequestsService.submit`, `store` | servicio | `src/modules/requests/requests.service.ts` |
-| `MediaAddress.check` | validación | `src/modules/requests/media-address.ts` |
+| `AuthGuard`, `RequestLimiter`, `@RequireScope("transcriptions:write")` | seguridad | `src/modules/auth/auth.guard.ts`, `request-limiter.ts` |
 | `TranscriptionBodySchema` | esquema | `src/modules/requests/request.schemas.ts` |
-| `AuthGuard` con `@RequireScope("transcriptions:write")` | seguridad | `src/modules/auth/auth.guard.ts` |
+| `RequestsService.submit`, `store`, `repeated` | servicio | `src/modules/requests/requests.service.ts` |
+| `MediaAddress.check` | validación | `src/modules/requests/media-address.ts` |
+| `RequestLedger.open` | registro | `src/modules/requests/request-ledger.ts` |
+| `QueuePriority.plan` | orden de la cola | `src/modules/requests/queue-priority.ts` |
+| `AuditService.record` | auditoría | `src/modules/audit/audit.service.ts` |
+| `RequestViews.transcription` | vista | `src/modules/requests/request.views.ts` |
 
 ## Secuencia
 
@@ -33,12 +37,13 @@ Análisis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 
 | Operación | Entrada | Salida | Errores |
 | --- | --- | --- | --- |
-| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` nueva o `200` repetida, con la solicitud | `400` esquema, `401`, `403` permiso, `409 request_uuid_taken` o `request_uuid_expired`, `422 media_host_not_allowed` |
+| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` nueva o `200` repetida, con la solicitud | `400 invalid_request` esquema, `401 unauthorized`, `403 insufficient_scope`, `409 request_uuid_taken` o `request_uuid_expired`, `413 payload_too_large`, `415 unsupported_media_type`, `422 media_host_not_allowed`, `429 rate_limited` |
 
 ## Datos que toca
 
 | Tabla o entidad | Operación |
 | --- | --- |
-| `transcription.request` | inserta o lee |
-| `operations.process_queue` | inserta `TRANSCRIPTION_PLAN` |
-| `operations.audit_log` | inserta |
+| `transcription.request` | lee; inserta `QUEUED`, `waiting_for` `pipeline`, historial `queued` |
+| `transcription.request_tombstone` | lee, para rechazar un `request.uuid` pasado su retención |
+| `operations.process_queue` | inserta `TRANSCRIPTION_PLAN`, con la prioridad de `QueuePriority.plan` |
+| `operations.audit_log` | inserta `request_transcription` (por lotes, después de la respuesta) |

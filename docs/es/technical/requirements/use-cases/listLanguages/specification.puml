@@ -5,18 +5,21 @@ hide empty description
 
 state "listLanguages" as listLanguages {
   state " " as Start
+  state " " as Allowed
   state " " as Listed
-  state " " as Unavailable
+  state " " as Refused
 
   [*] --> Start
-  Start --> Listed : Requester asks which languages are transcribed
-  Start --> Unavailable : System answers 503 when the engine does not answer
-  Listed --> [*]
-  Unavailable --> [*]
+  Start --> Allowed : Solicitante pregunta qué idiomas se transcriben; Sistema comprueba la credencial y el permiso
+  Start --> Refused : E1: Sistema responde 401, 403 o 429
+  Allowed --> Listed : Sistema lee la capacidad del motor y conserva un modelo por idioma
+  Allowed --> Refused : E2: Sistema responde 503 engine_unavailable cuando el motor no responde
+  Listed --> [*] : Sistema responde con los idiomas por orden alfabético, cada uno con su modelo
+  Refused --> [*]
 
   note on link
-    Requester: GET /v1/languages
-    System: languages and their models
+    Solicitante: GET /v1/languages
+    Sistema: GET /engine/v1/capacity
   end note
 }
 

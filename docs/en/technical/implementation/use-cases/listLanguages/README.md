@@ -19,14 +19,16 @@ Design: [README](../../../design/use-cases/listLanguages/README.md)
 
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
-| `EngineInfoController.languages` | controller | `src/modules/requests/engine-info.controller.ts:21` | yes |
-| `EngineInfoController.read` | controller | `src/modules/requests/engine-info.controller.ts:41` | yes |
-| `EngineClient` | client | `src/modules/engine/engine.client.ts` | yes |
-| Capacity route of the engine | engine | `engine/speech_engine/server.py:50` | yes |
+| `EngineInfoController.languages` | controller | `src/modules/requests/engine-info.controller.ts:25` | yes |
+| `EngineInfoController.read` | controller | `src/modules/requests/engine-info.controller.ts:49` | yes |
+| `EngineClient.capacity` | client | `src/modules/engine/engine.client.ts:167` | yes |
+| Capacity route of the engine (`_capacity`) | engine | `engine/speech_engine/server.py:126` | yes |
+| `Catalogue.shares` | engine | `engine/speech_engine/catalogue.py:272` | yes |
 
 ## Tests
 
 | Test | Covers | Location |
 | --- | --- | --- |
-| tells the languages it transcribes and the capacity of the engine | main flow | `tests/integration/transcriptions.spec.ts:316` |
-| each model answers for the languages it transcribes here | main flow | `engine/tests/test_catalogue.py:97` |
+| tells the languages it transcribes and the capacity of the engine | S1, main flow | `tests/integration/transcriptions.spec.ts:675` |
+| each model answers for the languages it transcribes here | S2, step 2 | `engine/tests/test_catalogue.py:97` |
+| languages can be sent to another model | S3, RN-016 | `engine/tests/test_catalogue.py:42` |

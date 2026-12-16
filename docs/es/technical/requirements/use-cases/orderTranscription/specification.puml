@@ -6,26 +6,43 @@ hide empty description
 state "orderTranscription" as orderTranscription {
   state " " as Received
   state " " as Checked
+  state " " as Recorded
+  state " " as Applied
   state " " as Stored
+  state " " as AwaitingMedium
+  state " " as Working
   state " " as Ignored
   state " " as Rejected
+  state " " as Failed
   state " " as Told
 
-  [*] --> Received
-  Received --> Ignored : System acknowledges an order off its schema, a bad signature or an order already seen
-  Received --> Checked : Ordering service sends transcribe_media
-  Checked --> Rejected : System finds an address it may not read
-  Checked --> Ignored : System creates nothing for a request.uuid known or past its retention
-  Checked --> Stored : System stores the request and queues its plan
-  Rejected --> Told : System publishes transcription_failed (side requester)
-  Stored --> Told : System publishes started, language, completed or failed events
+  [*] --> Received : Servicio que ordena publica transcribe_media
+  Received --> Ignored : A1: Sistema encuentra el identificador del mensaje en la bandeja de entrada
+  Received --> Checked : Sistema comprueba la firma y abre un media.url sellado
+  Received --> Ignored : E1: Sistema confirma una orden sin firma, alterada o ajena, o una dirección en claro
+  Checked --> Recorded : Sistema anota la orden como ORDER_INTAKE y la confirma
+  Checked --> Ignored : E2: Sistema confirma una orden fuera de su esquema o con texto que no puede guardar
+  Recorded --> Recorded : E3: Sistema envía a la cola de reintentos una orden que no pudo anotar
+  Recorded --> Applied : Sistema aplica un lote de órdenes, tipo a tipo, en puntos de guardado
+  Applied --> Applied : E5: Sistema aplica una a una las órdenes de un tipo que falló; la que falla espera en su propio trabajo
+  Applied --> Failed : E6: Sistema hace fallar la solicitud de una orden sin intentos y lanza notification_generated
+  Applied --> Ignored : A2: Sistema no crea nada para un request.uuid conocido o pasado su retención
+  Applied --> Rejected : E4: Sistema encuentra una dirección que no puede leer
+  Applied --> Stored : Sistema guarda la solicitud en queued y su plan
+  Stored --> Working : Sistema deja entrar la solicitud con su dirección (Transcribir un medio)
+  Stored --> AwaitingMedium : A3: Sistema publica media_requested cuando llega el turno de una solicitud sin dirección
+  AwaitingMedium --> AwaitingMedium : A5: Sistema vuelve a pedir pasado MEDIA_REQUEST_TIMEOUT_MS
+  AwaitingMedium --> AwaitingMedium : A7: Sistema ignora un provide_media para una solicitud que no espera
+  AwaitingMedium --> Working : A4, A6: Servicio que ordena publica provide_media; Sistema toma el más reciente por fired_at
+  AwaitingMedium --> Rejected : E7, E8: Sistema rechaza cuando se agotan las peticiones o la dirección no se puede leer
+  Working --> AwaitingMedium : A8: Sistema pide una nueva dirección cuando la dada dejó de abrir el medio
+  Working --> Told : Sistema publica language_detected, transcription_started y transcription_completed en partes, con review (A9, A10)
+  Working --> Failed : E9: Sistema rechaza o hace fallar la transcripción
+  Working --> Told : A11: Sistema publica transcription_canceled
+  Rejected --> Told : Sistema publica transcription_failed (side requester)
+  Failed --> Told : Sistema publica transcription_failed
+  Told --> [*] : Sistema reenvía los eventos guardados; uno que nadie escucha cuenta como publicado (A12)
   Ignored --> [*]
-  Told --> [*]
-
-  note on link
-    Ordering service: order on the bus
-    System: events on the bus
-  end note
 }
 
 @enduml

@@ -27,7 +27,9 @@ El servicio acepta dos órdenes y publica seis eventos en un topic exchange de R
 | Mensaje | Tipo | Clave de enrutamiento | Se envía cuando |
 |---|---|---|---|
 | `transcribe_media` | Orden | `transcription.transcribe_media` | Alguien quiere que se transcriba un medio |
+| `provide_media` | Orden | `transcription.provide_media` | El solicitante da la dirección de un medio pedido con `media_requested` |
 | `cancel_transcription` | Orden | `transcription.cancel_transcription` | Alguien ya no lo quiere |
+| `media_requested` | Evento | `transcription.media_requested` | Una solicitud ordenada sin `media.url` llegó a su turno, o su dirección dejó de abrir el medio |
 | `language_detected` | Evento | `transcription.language_detected` | El plan encontró los idiomas del habla |
 | `transcription_started` | Evento | `transcription.transcription_started` | La primera ventana empezó su llamada al motor |
 | `transcription_completed` | Evento | `transcription.transcription_completed` | El ensamblado guardó el resultado |

@@ -19,8 +19,9 @@ Análisis: [README](../../../analysis/use-cases/listLanguages/README.md)
 
 | Elemento de diseño | Tipo | Destino en el código |
 | --- | --- | --- |
-| `EngineInfoController.languages` | ruta HTTP | `src/modules/requests/engine-info.controller.ts` |
+| `EngineInfoController.languages`, `read` | ruta HTTP | `src/modules/requests/engine-info.controller.ts` |
 | `EngineClient.capacity` | cliente | `src/modules/engine/engine.client.ts` |
+| `GET /engine/v1/capacity`, `Catalogue.shares` | motor | `engine/speech_engine/server.py`, `catalogue.py` |
 
 ## Secuencia
 
@@ -30,10 +31,11 @@ Análisis: [README](../../../analysis/use-cases/listLanguages/README.md)
 
 | Operación | Entrada | Salida | Errores |
 | --- | --- | --- | --- |
-| `GET /v1/languages` |  | `200` `items` con `code` y `model` | `401`, `403`, `503 engine_unavailable` |
+| `GET /v1/languages` |  | `200` `items`, cada uno con `language` y `model`, por orden alfabético | `401`, `403`, `429`, `503 engine_unavailable` |
+| `GET /engine/v1/capacity` |  | huecos, carriles, hilos, tamaño de lote, presupuesto de memoria, modelos con sus idiomas | `401` |
 
 ## Datos que toca
 
 | Tabla o entidad | Operación |
 | --- | --- |
-| `operations.engine_call` | inserta la llamada al motor |
+| ninguna | la llamada al motor para pedir su capacidad no se registra; solo actualiza los huecos a los que el cliente envía llamadas |

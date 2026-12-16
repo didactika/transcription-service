@@ -5,27 +5,44 @@ hide empty description
 
 state "transcribeMedium" as transcribeMedium {
   state " " as Queued
+  state " " as AwaitingMedium
+  state " " as Preparing
   state " " as Planned
   state " " as Windows
+  state " " as Decoded
   state " " as Assembled
+  state " " as Completed
   state " " as Ended
 
   [*] --> Queued
-  Queued --> Planned : System lets the request into the pipeline, finds the regions of speech and their languages
-  Queued --> Ended : System rejects a medium it cannot read or whose languages have no model
-  Planned --> Assembled : System completes a medium without speech with no segments
-  Planned --> Windows : System cuts the speech into windows and queues one job per window
-  Windows --> Windows : System waits while the engine is full, away or refuses the token; reads a lost medium again
-  Windows --> Ended : System fails the request when attempts or waits run out, or the engine refuses the call
-  Windows --> Assembled : System joins the words of every window into segments
-  Assembled --> Ended : System fails a result that cannot be cut into events
-  Assembled --> [*]
-  Ended --> [*]
-
   note on link
-    Worker: TRANSCRIPTION_PLAN, WINDOW, ASSEMBLY
-    Engine: prepare, transcribe, release
+    Worker: TRANSCRIPTION_PLAN, TRANSCRIPTION_WINDOW,
+    TRANSCRIPTION_ASSEMBLY, MEDIA_RELEASE
+    Motor: prepare, transcribe, release
   end note
+  Queued --> Preparing : Sistema deja entrar la solicitud en la tubería y pide al motor que prepare el medio
+  Queued --> AwaitingMedium : A1: Sistema publica media_requested para una orden sin dirección
+  AwaitingMedium --> Preparing : A1: Servicio que ordena da la dirección con provide_media
+  Preparing --> Preparing : A5-A7, A14: Sistema espera a un motor lleno, ausente o que rechaza, o reintenta
+  Preparing --> AwaitingMedium : A9: Sistema pide una nueva dirección que abra el medio
+  Preparing --> Ended : E1-E3: Sistema rechaza un medio ilegible, idiomas sin modelo o una llamada rechazada
+  Preparing --> Planned : Servidor del medio sirve el audio; Sistema encuentra regiones e idiomas (A2: se toma el único idioma esperado)
+  Planned --> Assembled : A3: Sistema completa un medio sin habla sin segmentos
+  Planned --> Windows : Sistema corta el habla en ventanas, encola un trabajo por ventana, publica language_detected (A4: idiomas sin modelo fuera)
+  Windows --> Windows : A5-A7, A14: Sistema espera o reintenta; A8: vuelve a leer un medio perdido
+  Windows --> AwaitingMedium : A9: Sistema pide una nueva dirección; las ventanas esperan
+  Windows --> Decoded : Sistema transcribe las regiones de una ventana, cada una con el modelo de su idioma
+  Decoded --> Decoded : A10: Sistema vuelve a decodificar en dos partes un trozo con un bucle
+  Decoded --> Windows : Sistema no encuentra bucles (A12: búsqueda desactivada) y guarda las palabras y el review de la ventana (A13: review vacío)
+  Decoded --> Windows : A11: Sistema deja fuera el bucle que volvió e informa de su tramo en review
+  Windows --> Assembled : Sistema pasa la solicitud a assembling cuando termina la última ventana
+  Windows --> Ended : E3-E5: Sistema hace fallar la solicitud cuando se rechaza la llamada o se agotan los intentos o las esperas
+  Assembled --> Completed : Sistema guarda los segmentos, la huella y el review, publica transcription_completed en partes
+  Assembled --> Ended : E6: Sistema hace fallar un resultado que no se puede cortar en eventos
+  Completed --> [*] : Sistema libera el audio
+  Ended --> [*] : Sistema publica transcription_failed y libera el audio
+  Queued --> [*] : A15: Sistema omite el trabajo de una solicitud que terminó
+
 }
 
 @enduml

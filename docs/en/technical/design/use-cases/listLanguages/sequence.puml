@@ -11,11 +11,14 @@ participant "speech engine" as E
 R -> C : GET /v1/languages
 C -> EC : capacity()
 EC -> E : GET /engine/v1/capacity
-alt engine does not answer
+alt engine does not answer, or answers an error
+  E --> EC : no answer or error
+  EC --> C : EngineError
   C --> R : 503 engine_unavailable
 else
-  E --> EC : models, languages, slots
-  C --> R : 200 items: code and model
+  E --> EC : models with their languages, slots
+  EC -> EC : resize the gates to the slots and downloads
+  C -> C : one model per language, sorted
+  C --> R : 200 items: language and model
 end
-
 @enduml

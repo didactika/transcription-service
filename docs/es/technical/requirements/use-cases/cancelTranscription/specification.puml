@@ -5,22 +5,27 @@ hide empty description
 
 state "cancelTranscription" as cancelTranscription {
   state " " as Start
+  state " " as Found
   state " " as Canceled
   state " " as Unchanged
-  state " " as Waiting
+  state " " as Refused
 
   [*] --> Start
-  Start --> Canceled : Requester or ordering service cancels a request still being worked on
-  Start --> Unchanged : System leaves a request that already ended as it is, with its result
-  Start --> Unchanged : System does nothing for a request past its retention
-  Start --> Waiting : System records a cancel_transcription that arrives before its order
-  Waiting --> Canceled : System stores the late order as canceled, with no work
-  Canceled --> [*]
-  Unchanged --> [*]
+  Start --> Found : Solicitante envía DELETE; Sistema comprueba la credencial, el permiso y que la pidió quien llama
+  Start --> Refused : E1-E3: Sistema responde 401, 403, 429, 400 o 404
+  Start --> Found : A1: Servicio que ordena publica cancel_transcription; Sistema la aplica con su lote
+  Start --> Refused : E4: Sistema confirma una orden que no puede leer
+  Found --> Canceled : Sistema pasa a canceled una solicitud en curso, cierra su trabajo, encola la liberación, guarda transcription_canceled
+  Found --> Unchanged : A2, A5: Sistema deja como está una solicitud que ya terminó, con su resultado
+  Found --> Unchanged : A4: Sistema no hace nada para una solicitud pasada su retención
+  Found --> Canceled : A3: Sistema guarda una solicitud todavía desconocida como canceled_before_arrival
+  Canceled --> [*] : Sistema responde 202 por HTTP; un trabajo en marcha la encuentra cancelada y no cambia nada
+  Unchanged --> [*] : Sistema responde 202 con la solicitud tal como está; no publica nada
+  Refused --> [*]
 
   note on link
-    Requester: DELETE /v1/transcriptions/{uuid}
-    Ordering service: cancel_transcription
+    Solicitante: DELETE /v1/transcriptions/{uuid}
+    Servicio que ordena: cancel_transcription
   end note
 }
 

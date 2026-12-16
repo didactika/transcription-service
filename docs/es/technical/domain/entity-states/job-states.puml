@@ -3,28 +3,31 @@
 skinparam linetype polyline
 hide empty description
 
-[*] --> PENDING : queued with a priority
-PENDING --> PROCESSING : a worker claims it and holds a lease
-RETRYING --> PROCESSING : available again
-PROCESSING --> COMPLETED : done
-PROCESSING --> RETRYING : retry later, one attempt spent
-PROCESSING --> PENDING : the engine is full, away or refuses\nthe token; no attempt spent
-PROCESSING --> PROCESSING : the lease expired, another worker takes it
-PROCESSING --> FAILED : attempts run out, a failure that cannot pass,\nor a wait past its ceiling
-PROCESSING --> SKIPPED : its request ended, or its window is gone
-PENDING --> SKIPPED : its request ended
-RETRYING --> SKIPPED : its request ended
-PROCESSING --> MISSING_INFORMATION : the request is gone
-PENDING --> CANCELED : superseded
+[*] --> PENDING : en cola con una prioridad\n(UC-001, UC-002, UC-003, UC-008)
+PENDING --> PROCESSING : un worker lo toma y mantiene una concesión
+RETRYING --> PROCESSING : disponible de nuevo
+PROCESSING --> COMPLETED : hecho
+PROCESSING --> RETRYING : reintento más tarde, se gasta un intento\n(también una ejecución que supera su tiempo máximo)
+PROCESSING --> PENDING : espera (notYet): el motor está lleno, ausente o rechaza\nel token, se está pidiendo el medio; no se gasta ningún intento
+PROCESSING --> PENDING : la concesión caducó; se gasta un intento
+PROCESSING --> PENDING : el worker se detiene y lo libera
+PROCESSING --> FAILED : se agotan los intentos, una espera que supera su techo,\no ningún ejecutor para su tipo (UC-008)
+PROCESSING --> SKIPPED : su solicitud terminó o ya no existe,\no su ventana ya no existe
+PENDING --> SKIPPED : su solicitud terminó (UC-003, UC-006)
+RETRYING --> SKIPPED : su solicitud terminó (UC-003, UC-006)
 COMPLETED --> [*]
 FAILED --> [*]
 SKIPPED --> [*]
-CANCELED --> [*]
-MISSING_INFORMATION --> [*]
 
 note right of SKIPPED
   details.skippedReason:
   request_canceled, request_failed,
   request_ended, window_gone
+end note
+
+note bottom of FAILED
+  CANCELED y MISSING_INFORMATION existen en
+  ProcessStatus, pero ningún ejecutor del
+  servicio termina un trabajo en ellos.
 end note
 @enduml

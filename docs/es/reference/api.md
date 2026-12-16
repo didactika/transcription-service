@@ -322,6 +322,6 @@ El motor tiene una interfaz propia, `engine/v1`, que solo usa el plano de contro
 | `GET` | `/engine/v1/health` | `200` cuando el modelo principal y el modelo de idiomas están cargados; `503` mientras se cargan. No necesita token |
 | `GET` | `/engine/v1/capacity` | El plan y los modelos |
 | `POST` | `/engine/v1/media` | Prepara un medio: lee su audio y localiza sus regiones y sus idiomas |
-| `POST` | `/engine/v1/media/{id}/windows` | Transcribe regiones de un medio preparado |
+| `POST` | `/engine/v1/media/{id}/windows` | Transcribe regiones de un medio preparado; responde las palabras, el modelo de cada idioma y `review`, los tramos dejados fuera tras un bucle de repetición |
 | `DELETE` | `/engine/v1/media/{id}` | Elimina el audio de un medio |
-| `GET` | `/metrics` | Contadores del motor desde su arranque |
+| `GET` | `/metrics` | Contadores del motor desde su arranque, entre ellos los bucles de repetición encontrados, recuperados y cortados |

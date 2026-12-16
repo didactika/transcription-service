@@ -20,15 +20,21 @@ Design: [README](../../../design/use-cases/readResult/README.md)
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
 | `TranscriptionsController.result` | controller | `src/modules/requests/transcriptions.controller.ts:84` | yes |
-| `RequestsService.result` | service | `src/modules/requests/requests.service.ts:234` | yes |
-| `ResultQuerySchema` | schema | `src/modules/requests/request.schemas.ts:78` | yes |
-| `SubtitleFormats` | formats | `src/modules/assembly/subtitle-formats.ts` | yes |
+| `ResultQuerySchema` | schema | `src/modules/requests/request.schemas.ts:117` | yes |
+| `RequestsService.result` | service | `src/modules/requests/requests.service.ts:239` | yes |
+| `RequestViews.result` (gives `review`) | view | `src/modules/requests/request.views.ts:48` | yes |
+| `SubtitleFormats` | formats | `src/modules/assembly/subtitle-formats.ts:6` | yes |
+| `TranscriptParts.canonical` | formats | `src/modules/assembly/transcript-parts.ts:23` | yes |
 
 ## Tests
 
 | Test | Covers | Location |
 | --- | --- | --- |
-| gives the result as WebVTT, SubRip, text and JSON with the words when they were asked for | main flow | `tests/integration/transcriptions.spec.ts:98` |
-| answers 409 for a result not ready yet and 410 for one past its retention | A1, A2, RN-008 | `tests/integration/transcriptions.spec.ts:594` |
-| writes WebVTT with escaped text and language spans | main flow | `tests/unit/domain.spec.ts:64` |
-| writes SubRip and plain text | main flow | `tests/unit/domain.spec.ts:68` |
+| gives the result as WebVTT, SubRip, text and JSON with the words when they were asked for | S1, main flow, A1, A2 | `tests/integration/transcriptions.spec.ts:99` |
+| keeps the stretches the engine left out for review and gives them in the result and in the event | S2, A3, RN-022 | `tests/integration/transcriptions.spec.ts:159` |
+| gives an empty review when nothing was left out, also from an engine that does not report it | S3, A3 | `tests/integration/transcriptions.spec.ts:185` |
+| answers 409 for a result not ready yet and 410 for one past its retention | S4, E4, E5, RN-008 | `tests/integration/transcriptions.spec.ts:637` |
+| gives no result for a canceled transcription, and keeps it canceled when asked to cancel again | S5, E4 | `tests/integration/api-edges.spec.ts:132` |
+| writes WebVTT with escaped text and language spans | S6, A1 | `tests/unit/domain.spec.ts:64` |
+| writes SubRip and plain text | S7, A2 | `tests/unit/domain.spec.ts:68` |
+| cuts a result too large for one event into ordered parts that join back into the whole | S8 | `tests/integration/transcriptions.spec.ts:650` |

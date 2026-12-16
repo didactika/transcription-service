@@ -19,14 +19,16 @@ Diseño: [README](../../../design/use-cases/listLanguages/README.md)
 
 | Elemento | Tipo | Ubicación | Verificado |
 | --- | --- | --- | --- |
-| `EngineInfoController.languages` | controlador | `src/modules/requests/engine-info.controller.ts:21` | sí |
-| `EngineInfoController.read` | controlador | `src/modules/requests/engine-info.controller.ts:41` | sí |
-| `EngineClient` | cliente | `src/modules/engine/engine.client.ts` | sí |
-| Ruta de capacidad del motor | motor | `engine/speech_engine/server.py:50` | sí |
+| `EngineInfoController.languages` | controlador | `src/modules/requests/engine-info.controller.ts:25` | sí |
+| `EngineInfoController.read` | controlador | `src/modules/requests/engine-info.controller.ts:49` | sí |
+| `EngineClient.capacity` | cliente | `src/modules/engine/engine.client.ts:167` | sí |
+| Ruta de capacidad del motor (`_capacity`) | motor | `engine/speech_engine/server.py:126` | sí |
+| `Catalogue.shares` | motor | `engine/speech_engine/catalogue.py:272` | sí |
 
 ## Pruebas
 
 | Prueba | Cubre | Ubicación |
 | --- | --- | --- |
-| tells the languages it transcribes and the capacity of the engine | flujo principal | `tests/integration/transcriptions.spec.ts:316` |
-| each model answers for the languages it transcribes here | flujo principal | `engine/tests/test_catalogue.py:97` |
+| tells the languages it transcribes and the capacity of the engine | S1, flujo principal | `tests/integration/transcriptions.spec.ts:675` |
+| each model answers for the languages it transcribes here | S2, paso 2 | `engine/tests/test_catalogue.py:97` |
+| languages can be sent to another model | S3, RN-016 | `engine/tests/test_catalogue.py:42` |

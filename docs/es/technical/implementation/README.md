@@ -20,3 +20,4 @@ Esta carpeta une el modelo con el código. El [mapa del código](./code-map.md) 
 | UC-007 | Consultar los idiomas | [implementación](./use-cases/listLanguages/README.md) |
 | UC-008 | Operar el servicio | [implementación](./use-cases/operateService/README.md) |
 | UC-009 | Crear claves | [implementación](./use-cases/createKeys/README.md) |
+| UC-010 | Leer los contratos | [implementación](./use-cases/readContracts/README.md) |

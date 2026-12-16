@@ -12,6 +12,7 @@ package "Level 1 - Core" <<level1>> {
     uuid
     reference
     priority
+    source
     status
     stage
     waiting_for
@@ -23,7 +24,7 @@ package "Level 1 - Core" <<level1>> {
 
 package "Level 2 - Structural" <<level2>> {
   class Medium {
-    url
+    url [0..1]
     host
     duration
   }
@@ -32,11 +33,13 @@ package "Level 2 - Structural" <<level2>> {
     start, end
     status
     words
+    review
   }
   class Transcript {
     segments
     words
     sha256
+    review
     expires_at
   }
 }
@@ -51,6 +54,10 @@ package "Level 3 - Detail" <<level3>> {
     text
     language
   }
+  class "Review stretch" as ReviewStretch {
+    start, end
+    reason
+  }
   class Job {
     type
     status
@@ -62,6 +69,7 @@ package "Level 4 - Support" <<level4>> {
   class Model {
     name
     languages
+    identifies languages
   }
   class Credential {
     id
@@ -80,7 +88,9 @@ Request "1" *-down- "0..1" Transcript : produces
 Request "1" o-down- "0..*" Job : is worked by
 Medium "1" o-down- "0..*" Region : holds speech in
 Window "1" o-down- "1..*" Region : covers
+Window "1" *-down- "0..*" ReviewStretch : reports
 Transcript "1" *-down- "0..*" Segment : is made of
+Transcript "1" *-down- "0..*" ReviewStretch : lists for review
 Region "0..*" -down- "1" Model : is transcribed by
 Request "1" .down. "0..*" Message : is announced by
 @enduml

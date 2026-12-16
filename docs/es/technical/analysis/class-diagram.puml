@@ -7,6 +7,7 @@ left to right direction
 class "Transcriptions API" as api <<boundary>>
 class "Languages API" as langs <<boundary>>
 class "Operations API" as opsApi <<boundary>>
+class "Contracts API" as contracts <<boundary>>
 class "Order consumer" as consumer <<boundary>>
 class "Event relay" as relay <<boundary>>
 class "Worker" as worker <<boundary>>
@@ -18,9 +19,12 @@ class "Request reader" as reader <<control>>
 class "Request ledger" as ledger <<control>>
 class "Address check" as address <<control>>
 class "Message guard" as guard <<control>>
+class "Media requests" as media <<control>>
 class "Plan runner" as plan <<control>>
 class "Window runner" as window <<control>>
 class "Assembly runner" as assembly <<control>>
+class "Engine outcomes" as outcomes <<control>>
+class "Loop finder" as loops <<control>>
 class "Event outbox" as outbox <<control>>
 class "Operations reader" as ops <<control>>
 class "Retention runner" as retention <<control>>
@@ -28,6 +32,7 @@ class "Retention runner" as retention <<control>>
 class "Request" as request <<entity>>
 class "Window" as win <<entity>>
 class "Transcript" as transcript <<entity>>
+class "Review stretch" as review <<entity>>
 class "Job" as job <<entity>>
 class "Message" as message <<entity>>
 
@@ -38,27 +43,35 @@ consumer --> guard
 consumer --> intake
 consumer --> ledger
 intake --> address
-intake --> request
-intake --> job
+intake --> ledger
 reader --> request
 reader --> transcript
 ledger --> request
+ledger --> win
+ledger --> job
 ledger --> outbox
 worker --> plan
 worker --> window
 worker --> assembly
 worker --> retention
+worker --> media
+media --> ledger
 plan --> engine
+plan --> outcomes
+plan --> ledger
 window --> engine
+window --> outcomes
+window --> ledger
+engine --> loops
+loops --> review
 langs --> engine
-plan --> win
-window --> win
 assembly --> transcript
+assembly --> review
 assembly --> outbox
 outbox --> message
 relay --> message
 opsApi --> ops
 ops --> job
 retention --> request
-keys ..> guard : keys for
+keys ..> guard : claves para
 @enduml

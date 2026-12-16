@@ -15,6 +15,7 @@ package "Speech engine (own image)" {
   [media, vad, regions] as media
   [catalogue, models] as models
   [capacity, admission, cache] as capacity
+  [engine, loops] as loops
 }
 database "PostgreSQL" as db
 queue "RabbitMQ" as bus
@@ -31,5 +32,7 @@ api --> server : capacity
 server --> media
 server --> models
 server --> capacity
+server --> loops : transcribe, repetition loops
+loops --> models : decode a piece again
 media --> host : audio only
 @enduml

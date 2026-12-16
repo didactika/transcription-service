@@ -18,6 +18,7 @@ package "Level 2 - Structural" <<level2>> {
 package "Level 3 - Detail" <<level3>> {
   class Region
   class Segment
+  class "Review stretch" as ReviewStretch
   class Job
 }
 package "Level 4 - Support" <<level4>> {
@@ -33,7 +34,9 @@ Request *-down- Transcript
 Request o-down- Job
 Medium o-down- Region
 Window o-down- Region
+Window *-down- ReviewStretch
 Transcript *-down- Segment
+Transcript *-down- ReviewStretch
 Region -down- Model
 Request .down. Message
 @enduml

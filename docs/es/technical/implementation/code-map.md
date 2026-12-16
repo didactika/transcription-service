@@ -10,34 +10,41 @@ sourceOfTruth: code
 | Elemento del modelo | Tipo | Ubicación en el código | Verificado |
 | --- | --- | --- | --- |
 | Request | tabla | `src/database/prisma/schemas/transcription.prisma` (`request`) | sí |
-| Window | tabla | `src/database/prisma/schemas/transcription.prisma` (`media_window`) | sí |
-| Transcript | tabla | `src/database/prisma/schemas/transcription.prisma` (`transcript`) | sí |
+| Window | tabla | `src/database/prisma/schemas/transcription.prisma` (`media_window`, con `review`) | sí |
+| Transcript | tabla | `src/database/prisma/schemas/transcription.prisma` (`transcript`, con `review`) | sí |
+| Review stretch | tipo | `src/types/transcription/transcription.types.d.ts` (`ReviewRange`, `ReviewReason`) | sí |
 | Lápida de una solicitud | tabla | `src/database/prisma/schemas/transcription.prisma` (`request_tombstone`) | sí |
 | Job | tabla | `src/database/prisma/schemas/operations.prisma` (`process_queue`) | sí |
 | Message | tablas | `src/database/prisma/schemas/resilientmq.prisma` | sí |
-| Cambios de estado de la solicitud | clase | `src/modules/requests/request-ledger.ts:49` | sí |
+| Cambios de estado de la solicitud | clase | `src/modules/requests/request-ledger.ts:56` | sí |
 | Lados de un fallo | clase | `src/modules/requests/failure-sides.ts:33`, tipos en `src/types/requests/failure.types.d.ts` | sí |
 | Paso, espera y motivos del historial | tipos | `src/types/requests/request-progress.types.d.ts` | sí |
-| Entrada y lectura de solicitudes | clase | `src/modules/requests/requests.service.ts:33` | sí |
-| Comprobación de direcciones | clase | `src/modules/requests/media-address.ts` | sí |
-| API HTTP | controladores | `src/modules/requests/transcriptions.controller.ts:20`, `engine-info.controller.ts:11`, `src/modules/operations/operations.controller.ts:10` | sí |
-| Órdenes | clase | `src/modules/orders/order-subscriber.service.ts:26`, `order-intake.ts:26` | sí |
-| Órdenes que aplica el worker | clases | `src/modules/requests/order-intake.runner.ts:33`, `order-intake-failures.ts:15` | sí |
+| Entrada y lectura de solicitudes | clase | `src/modules/requests/requests.service.ts:34` | sí |
+| Vistas de la API | clase | `src/modules/requests/request.views.ts:9` | sí |
+| Comprobación de direcciones | clase | `src/modules/requests/media-address.ts:12` | sí |
+| API HTTP | controladores | `src/modules/requests/transcriptions.controller.ts:20`, `src/modules/requests/engine-info.controller.ts:12`, `src/modules/operations/operations.controller.ts:10`, `src/modules/contracts/contracts.controller.ts:12` | sí |
+| Órdenes | clases | `src/modules/orders/order-subscriber.service.ts:28`, `src/modules/orders/order-intake.ts:26` | sí |
+| Órdenes que aplica el worker | clases | `src/modules/requests/order-intake.runner.ts:33`, `src/modules/requests/order-intake-failures.ts:15` | sí |
+| Medio pedido, vuelto a pedir y barrido | clase | `src/modules/transcription/media-requests.ts:24` | sí |
 | Puntos de guardado | función | `src/database/savepoint.ts:16` | sí |
-| Ventanas | clase | `src/modules/planning/window-planner.ts` | sí |
-| Segmentos, formatos, partes | clases | `src/modules/assembly/` | sí |
-| Ejecutores de una solicitud | clases | `src/modules/transcription/` | sí |
+| Ventanas | clase | `src/modules/planning/window-planner.ts:9` | sí |
+| Segmentos, formatos, partes | clases | `src/modules/assembly/segment-builder.ts:19`, `src/modules/assembly/subtitle-formats.ts:6`, `src/modules/assembly/transcript-parts.ts:15` | sí |
+| Ejecutores de una solicitud | clases | `src/modules/transcription/plan.runner.ts:27`, `src/modules/transcription/window.runner.ts:32`, `src/modules/transcription/assembly.runner.ts:28`, `src/modules/transcription/media-release.runner.ts:15` | sí |
 | Veredicto ante un error del motor | clase | `src/modules/transcription/engine-outcomes.ts:31` (inyectable) | sí |
-| Avisos del motor | clase | `src/modules/transcription/engine-alerts.ts:16` | sí |
-| Por qué se omitió un trabajo | clase | `src/modules/transcription/skip-reasons.ts:5`, `request-ended.error.ts:4`, tipos en `src/types/transcription/skip-reason.types.d.ts` | sí |
-| Cliente del motor | clase | `src/modules/engine/engine.client.ts` | sí |
-| Bandeja de salida y publicador | clases | `src/modules/events/event-outbox.ts:20`, `event-publisher.service.ts:15` | sí |
+| Alertas del motor | clase | `src/modules/transcription/engine-alerts.ts:16` | sí |
+| Por qué se omitió un trabajo | clase | `src/modules/transcription/skip-reasons.ts:5`, `src/modules/transcription/request-ended.error.ts:4`, tipos en `src/types/transcription/skip-reason.types.d.ts` | sí |
+| Cliente del motor | clase | `src/modules/engine/engine.client.ts:64` | sí |
+| Reparto de los huecos | clase | `src/modules/engine/engine-scheduling.ts:26` | sí |
+| Bandeja de salida y publicador | clases | `src/modules/events/event-outbox.ts:20`, `src/modules/events/event-publisher.service.ts:15` | sí |
 | Firmas y campos sellados | clases | `src/modules/events/security/` | sí |
 | Cola de trabajos | clase | `src/modules/queue/process-queue.service.ts:25` | sí |
-| Worker y retención | clases | `src/modules/worker/service.worker.ts:56`, `runners/retention.runner.ts:20` | sí |
+| Worker y retención | clases | `src/modules/worker/service.worker.ts:64`, `src/modules/worker/runners/retention.runner.ts:20` | sí |
+| Contratos servidos | clase | `src/modules/contracts/contract-documents.ts:17` | sí |
 | Credenciales y permisos | clases | `src/modules/auth/` | sí |
 | Configuración por proceso | esquemas | `src/config/schemas/` | sí |
-| Motor de voz | paquete | `engine/speech_engine/` | sí |
-| Catálogo de modelos | módulos | `engine/speech_engine/library.py`, `catalogue.py` | sí |
+| Motor de voz | clase | `engine/speech_engine/engine.py:50` | sí |
+| Bucles de repetición | módulo | `engine/speech_engine/loops.py:37` (`find_loops`), `engine/speech_engine/engine.py:202` (`_without_loops`), `engine/speech_engine/config.py:126` (`ENGINE_LOOP_REPEATS`) | sí |
+| Catálogo de modelos | módulos | `engine/speech_engine/library.py`, `engine/speech_engine/catalogue.py:113` (`select`) | sí |
+| Interfaz del motor | módulo | `engine/speech_engine/server.py:33` | sí |
 | Contrato de la API HTTP | fichero | `docs/api/openapi.yaml` | sí |
 | Contrato de los mensajes | fichero | `docs/api/asyncapi.yaml` | sí |

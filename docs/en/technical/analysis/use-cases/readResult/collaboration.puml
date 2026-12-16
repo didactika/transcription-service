@@ -7,14 +7,17 @@ top to bottom direction
 class "Requester" as user <<actor>>
 class "Transcriptions API" as api <<boundary>>
 class "Request reader" as reader <<control>>
+class "Request views" as views <<control>>
 class "Subtitle formats" as formats <<control>>
 class "Request" as request <<entity>>
 class "Transcript" as transcript <<entity>>
+class "Review stretch" as review <<entity>>
 
 user --> api : 1: asks for the result in a format
 api --> reader : 2: result(uuid, format, words)
 reader --> request : 3: visible and completed?
-reader --> transcript : 4: segments, words
-reader --> formats : 5: JSON, WebVTT, SubRip or text
-
+reader --> transcript : 4: segments, words, review
+reader --> views : 5: JSON with review and words
+views --> review : 5a: stretches in time order
+reader --> formats : 6: A1-A2: WebVTT, SubRip or text
 @enduml

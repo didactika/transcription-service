@@ -19,15 +19,24 @@ Requisitos: [README](../../../requirements/use-cases/listLanguages/README.md)
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Languages API | boundary | Responde la lista. |
-| Engine client | control | Llama al motor. |
-| Speech engine | boundary | Conoce sus modelos. |
+| Requester | actor | Pide los idiomas. |
+| Languages API | boundary | Comprueba la credencial y el permiso; responde con la lista. |
+| Engine client | control | Llama al motor e indica cuándo no responde. |
+| Speech engine | boundary | Conoce sus modelos y los idiomas que cada uno transcribe aquí. |
 | Model | entity | Un modelo del catálogo y sus idiomas. |
 
 ## Colaboración
 
 ![Colaboración](./collaboration.svg)
 
+## Caminos
+
+| Camino de la especificación | Mensajes |
+| --- | --- |
+| Flujo principal | 1 a 5 |
+| E1: credencial, permiso, límite | 1 rechazado |
+| E2: motor ausente | 3 falla; 5 responde `503 engine_unavailable` |
+
 ## Notas
 
-La lista se lee del motor en cada llamada, así que siempre coincide con los modelos que ejecuta.
+La lista se lee del motor en cada llamada, así que siempre coincide con los modelos que ejecuta el motor.

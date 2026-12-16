@@ -1,0 +1,14 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+[*] --> PENDING : el plan guarda las ventanas\ndel medio (UC-003)
+PENDING --> RUNNING : su llamada al motor\ntiene un hueco (UC-003)
+RUNNING --> PENDING : la llamada terminó sin palabras: el motor\nestá lleno o ausente, un reintento, se pidió una nueva dirección (UC-003)
+RUNNING --> DONE : se guardan las palabras, los modelos y los\ntramos para revisar (UC-003)
+PENDING --> DONE : se guardan las palabras; el registro también las toma\nde una ventana pendiente (UC-003)
+DONE --> [*] : el montaje guarda el\nresultado y la borra (UC-003)
+PENDING --> [*] : su solicitud terminó: failed,\nrejected o canceled (UC-003, UC-006)
+RUNNING --> [*] : su solicitud terminó (UC-003, UC-006)
+@enduml

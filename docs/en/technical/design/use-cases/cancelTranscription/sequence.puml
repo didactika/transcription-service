@@ -4,23 +4,48 @@ skinparam linetype polyline
 autonumber
 
 actor "Requester" as R
+actor "Ordering service" as O
 participant "TranscriptionsController" as C
+participant "OrderIntakeRunner" as W
 participant "RequestsService" as S
 participant "RequestLedger" as L
 database "PostgreSQL" as D
 
-R -> C : DELETE /v1/transcriptions/{uuid}
-C -> S : cancel(requester, uuid)
-S -> L : cancel([uuid])
-L -> D : move to CANCELED only while still being worked on;\nforget address and windows; close engine calls;\nskip queued jobs (request_canceled); queue MEDIA_RELEASE;\ntranscription_canceled (one transaction)
-C --> R : 202 the request as it is
-note over S, D
-  A request that already ended (completed, rejected,
-  failed, canceled) is left as it is, with its result;
-  nothing is published.
-  cancel_transcription before its order: the request is
-  stored CANCELED (canceled_before_arrival) and creates no work;
-  for a request past its retention it does nothing.
+alt over HTTP
+  R -> C : DELETE /v1/transcriptions/{uuid}
+  C -> S : cancel(requester, uuid)
+  S -> D : request by uuid
+  alt not found or not asked for by the caller
+    S --> C : 404 not_found
+    C --> R : 404
+  else owned
+    S -> L : cancel([uuid], requester)
+  end
+else by order
+  O -> W : cancel_transcription (recorded by the subscriber)
+  W -> S : cancelOrders(uuids), first in its batch
+  S -> L : cancel(uuids, order)
+end
+group one transaction
+  L -> D : CANCELED only while still being worked on, history canceled,\naddress forgotten (one statement)
+  alt canceled now
+    L -> D : closeWork: calls failed, windows deleted,\nqueued jobs SKIPPED request_canceled, MEDIA_RELEASE
+    L -> D : transcription_canceled
+  else already ended
+    L -> L : leave it as it is, publish nothing
+  else not known and no tombstone (by order)
+    L -> D : insert CANCELED canceled_before_arrival,\ntranscription_canceled
+  else tombstone
+    L -> L : nothing
+  end
+end
+opt over HTTP
+  C -> C : audit cancel_transcription
+  C --> R : 202 the request as it is
+end
+note over W, D
+  A job of the request that runs meanwhile finds it canceled
+  when it saves: it changes nothing, is skipped, and a medium
+  it prepared is released.
 end note
-
 @enduml

@@ -6,16 +6,19 @@ autonumber
 actor "Requester" as R
 participant "EngineInfoController" as C
 participant "EngineClient" as EC
-participant "speech engine" as E
+participant "motor de voz" as E
 
 R -> C : GET /v1/languages
 C -> EC : capacity()
 EC -> E : GET /engine/v1/capacity
-alt engine does not answer
+alt el motor no responde, o responde con un error
+  E --> EC : sin respuesta o error
+  EC --> C : EngineError
   C --> R : 503 engine_unavailable
 else
-  E --> EC : models, languages, slots
-  C --> R : 200 items: code and model
+  E --> EC : modelos con sus idiomas, huecos
+  EC -> EC : ajusta las compuertas a los huecos y las descargas
+  C -> C : un modelo por idioma, ordenados
+  C --> R : 200 items: idioma y modelo
 end
-
 @enduml

@@ -28,14 +28,15 @@ The code is organised by feature under `src/modules`, and every `interface` and 
 | Module | Responsibility |
 | --- | --- |
 | `auth`, `audit` | Service keys and tokens with scopes; who did what, and every refusal. |
-| `requests` | Asking for, canceling and reading transcriptions; `RequestLedger` moves a request between statuses; `FailureSides` tells a rejected request from a failed one. |
-| `orders` | The subscriber of the orders. |
+| `requests` | Asking for, canceling and reading transcriptions, and applying the orders; `RequestLedger` moves a request between statuses; `FailureSides` tells a rejected request from a failed one. |
+| `orders` | The subscriber of the orders and `OrderIntake`, which records them for the worker. |
 | `planning`, `assembly` | Windows, segments, subtitle formats and parts of a result. |
 | `engine` | `EngineClient`, the client of `engine/v1`; every call logged. |
-| `transcription` | The runners of the jobs of a request; `EngineOutcomes` decides whether a failed call means wait, retry or fail, and `EngineAlerts` raises the alerts of the engine. |
+| `transcription` | The runners of the jobs of a request; `MediaRequests` asks for the medium of an order and sweeps the questions not answered; `EngineOutcomes` decides whether a failed call means wait, retry or fail, and `EngineAlerts` raises the alerts of the engine. |
 | `events` | Outbox, publisher, signatures and sealed fields. |
 | `queue`, `worker` | The job queue in PostgreSQL and the worker that routes each type to its runner. |
 | `operations` | Health, queue and metrics. |
+| `contracts` | Serves the OpenAPI and AsyncAPI documents of the deployment. |
 | `extensions` | API modules a deployment adds and names in `EXTENSION_MODULES`. The service ships none. |
 
 The engine, in `engine/speech_engine`, has these parts:
@@ -48,7 +49,8 @@ The engine, in `engine/speech_engine`, has these parts:
 | `models` | One adapter per family of models (`cohere`, `whisper`, `onnx-asr`, `prompted`, and `fake` for tests); `weights` downloads weights at the exact revision of the catalogue. |
 | `capacity`, `admission` | Plan slots, threads and batch size within `ENGINE_MEMORY_SHARE`, and refuse work when full. |
 | `cache` | The audio of each prepared medium, deleted on release or after `ENGINE_CACHE_TTL_SECONDS`. |
-| `engine`, `server` | Prepare a medium, transcribe a window, release; the routes of `engine/v1`. |
+| `engine`, `server` | Prepare a medium, transcribe a window, release; the routes of `engine/v1` and the counters of `/metrics`. |
+| `loops` | Find the repetition loops of a model in the words of a piece (`ENGINE_LOOP_REPEATS`), where to split the piece to decode it again, and the words left once a loop is cut; `SpeechEngine._without_loops` uses them. |
 
 ## Design classes
 
@@ -71,15 +73,15 @@ The same images run with Docker Compose (`etc/compose/docker-compose.yaml`) and 
 | Schema | Table | Keeps | Until |
 | --- | --- | --- | --- |
 | `transcription` | `request` | Each request: who asked, its `reference`, the address, the options, the status, its stage and what it waits for, the history, the languages, the progress and the failure. | `RETENTION_REQUEST_DAYS` after it finished |
-| `transcription` | `media_window` | Each window of a request being transcribed: its regions and, once done, its words. | The assembly, a failure or a cancellation |
-| `transcription` | `transcript` | The result: segments, words when asked for, fingerprint, models and compute time. | `RESULT_RETENTION_HOURS` after completion |
+| `transcription` | `media_window` | Each window of a request being transcribed: its regions and, once done, its words, the model of each language and `review`, the stretches the engine left out. | The assembly, a failure or a cancellation |
+| `transcription` | `transcript` | The result: segments, words when asked for, fingerprint, `review` (the stretches left out, `[]` when none), models and compute time. | `RESULT_RETENTION_HOURS` after completion |
 | `transcription` | `request_tombstone` | What is left of a request past its retention: `uuid`, owner, status and end time, to refuse its `request.uuid` again. | `RETENTION_TOMBSTONE_DAYS` |
 | `operations` | `process_queue` | The jobs with their status, attempts, availability and lease. | `RETENTION_FINISHED_JOB_DAYS` or `RETENTION_FAILED_JOB_DAYS` |
 | `operations` | `engine_call` | Every call to the engine, one row however many times it is tried: status (`started`, `retrying`, `completed`, `failed`), attempts, route, result and `durationMs`. | `RETENTION_ENGINE_CALL_DAYS` |
 | `operations` | `audit_log` | Who asked for or canceled what, and every refusal. Never content, never a credential. | `RETENTION_AUDIT_DAYS` |
 | `resilientmq` | `inbox_events`, `outbox_events`, `metric_events` | Orders received, events to publish and metrics of the messaging library. | `RETENTION_MESSAGE_DAYS`, `RETENTION_METRIC_DAYS` |
 
-Only the table of applied migrations, `_prisma_migrations`, lives in `public`. Windows and results reference their request with `ON DELETE CASCADE`. The fingerprint of a result is computed on the canonical JSON of its segments, because PostgreSQL reorders the keys of a `jsonb`.
+Only the table of applied migrations, `_prisma_migrations`, lives in `public`. Windows and results reference their request with `ON DELETE CASCADE`. The fingerprint of a result is computed on the canonical JSON of its segments, because PostgreSQL reorders the keys of a `jsonb`. The `review` columns of `media_window` and `transcript` (`jsonb`, `NOT NULL`, default `[]`) were added by the migration `20261216233000_transcript_review`, which only adds columns.
 
 ## Use-case realizations
 
@@ -94,3 +96,4 @@ Only the table of applied migrations, `_prisma_migrations`, lives in `public`. W
 | UC-007 | [List the languages](./use-cases/listLanguages/README.md) | [sequence](./use-cases/listLanguages/sequence.svg) |
 | UC-008 | [Operate the service](./use-cases/operateService/README.md) | [sequence](./use-cases/operateService/sequence.svg) |
 | UC-009 | [Create keys](./use-cases/createKeys/README.md) | [sequence](./use-cases/createKeys/sequence.svg) |
+| UC-010 | [Read the contracts](./use-cases/readContracts/README.md) | [sequence](./use-cases/readContracts/sequence.svg) |

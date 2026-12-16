@@ -19,15 +19,26 @@ Requirements: [README](../../../requirements/use-cases/readResult/README.md)
 
 | Class | Stereotype | Responsibility |
 | --- | --- | --- |
-| Transcriptions API | boundary | Returns the result. |
+| Requester | actor | Asks for the result in a format. |
+| Transcriptions API | boundary | Checks the credential, the scope and the query; returns the result with its content type. |
 | Request reader | control | Checks visibility, status and expiry. |
+| Request views | control | Writes the JSON result, with `review` and the words when asked for. |
 | Subtitle formats | control | Writes WebVTT, SubRip and text. |
-| Transcript | entity | The stored segments and words. |
+| Request, Transcript, Review stretch | entity | The request, its stored segments and words, and the stretches left out. |
 
 ## Collaboration
 
 ![Collaboration](./collaboration.svg)
 
+## Paths
+
+| Path of the specification | Messages |
+| --- | --- |
+| Main flow, A3, A4 | 1, 2, 3, 4, 5 |
+| A1, A2: subtitles or text | 1, 2, 3, 4, 6 |
+| E3-E4: not visible or not completed | 3 answers `404` or `409` |
+| E5: past its retention | 4 finds no transcript; `410` |
+
 ## Notes
 
-The fingerprint (`sha256`) and the size are computed on the canonical JSON of the segments, so every reader gets the same fingerprint whatever the order of the keys.
+The fingerprint (`sha256`) and the size are computed on the canonical JSON of the segments, so every reader gets the same fingerprint whatever the order of the keys. `review` travels only in the JSON: the subtitles and the text carry the segments alone.

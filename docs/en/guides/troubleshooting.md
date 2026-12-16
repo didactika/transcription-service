@@ -17,6 +17,7 @@ Find the symptom in the tables, then read the short explanation below the table 
 | `docker compose up` stops with "set POSTGRES_PASSWORD" | The variable is required by the Compose file | Give it in the shell or in a `.env` file |
 | The engine stops and lists the names of the models | `ENGINE_MODEL`, `ENGINE_LANGUAGE_MODEL` or a route names a model that is not in the catalogue | Use one of the names listed |
 | The engine stops and says a model cannot identify languages | `ENGINE_LANGUAGE_MODEL` names a Parakeet, Canary or Rumble model | Name a Whisper model or Cohere Transcribe, or leave it empty |
+| The engine stops and says `ENGINE_LOOP_REPEATS` must be 0 or at least 2 | `ENGINE_LOOP_REPEATS=1`, which would take every word for a loop | Set `0` to turn the search off, or 2 or more; 10 by default |
 | The engine does not become ready for minutes after the first start | It is downloading the weights of its models | Wait and read its log. It needs outbound access to Hugging Face the first time |
 | `/health/ready` answers `503` | The API cannot reach the database | Check `DATABASE_URL` and the database |
 | A process stops and says `EVENT_SIGNATURE_CHECK needs EVENT_TRUSTED_KEYS_FILE` or `EVENT_ENCRYPTION_CHECK needs EVENT_ENCRYPTION_KEY_FILE` | A check of the messages was turned on without the keys it needs | Set the file, or set the check back to `off` |

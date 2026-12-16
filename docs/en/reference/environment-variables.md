@@ -201,7 +201,7 @@ The operating point of the study is 3 slots, 6 threads per slot and batches of 4
 | Variable | Default | Values | What it does |
 |---|---|---|---|
 | `REGION_MAX_SECONDS` | `28` | Decimal number, at least 1 | Longest piece of speech given to a model in one go. Lower it only for a model of your own that takes shorter pieces |
-| `ENGINE_LOOP_REPEATS` | `10` | Whole number: `0`, or at least 2 | Fewest consecutive repetitions of one word, or of one group of up to four words, that the engine takes for a repetition loop of the model. A piece with a loop is decoded again in two parts, split where the loop starts; if the loop comes back, its words are left out, the words around it are kept and the stretch is listed in `review` of the result. Real speech repeats too ("bla bla bla", eight times, is not a loop); a model in a loop writes the same word hundreds of times. Words are compared without case, accents or punctuation. `0` turns the search off |
+| `ENGINE_LOOP_REPEATS` | `10` | Whole number: `0`, or at least 2 | Fewest consecutive repetitions of one word, or of one group of up to four words, that the engine takes for a repetition loop of the model. A piece with a loop is decoded again in two parts, split where the loop starts; if the loop comes back, its words are left out, the words around it are kept and the stretch is listed in `review` of the result. Real speech repeats too ("bla bla bla", eight times, is not a loop); a model in a loop writes the same word hundreds of times. Words are compared without case, accents or punctuation. `0` turns the search off; `1` stops the engine at start |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Decimal number, at least 1 | Seconds of each region heard to tell its language. In the study, 10 seconds told the language as well as 30 |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | Decimal number, at least 0 | A region shorter than this takes the language around it. `0` switches this off |
 
@@ -230,6 +230,10 @@ The operating point of the study is 3 slots, 6 threads per slot and batches of 4
 |---|---|---|---|
 | `ENGINE_DETECTOR` | Not set | `energy` | Replaces the voice detector by a simple one based on loudness. For the tests of the engine only |
 | `ONEDNN_PRIMITIVE_CACHE_CAPACITY` | `16`, set by the engine when a PyTorch model is loaded and the variable is not set | Whole number | A setting of the numerical library under PyTorch. Leave it alone unless you tune memory use |
+| `OMP_WAIT_POLICY` | `PASSIVE`, set by the engine when the variable is not set | `PASSIVE`, `ACTIVE` | The threads of OpenMP (PyTorch and CTranslate2) sleep while they wait instead of spinning |
+| `GOMP_SPINCOUNT` | Not set | Whole number | When set, wins over `OMP_WAIT_POLICY`: how long an OpenMP thread spins before it sleeps |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `RAYON_NUM_THREADS` | `1`, set by the engine when the variable is not set | Whole number | Threads of the libraries the plan gives no threads to; the models get theirs from the plan |
+| `TOKENIZERS_PARALLELISM` | `false`, set by the engine when the variable is not set | `true`, `false` | Whether the tokenizers run threads of their own |
 
 ## Docker Compose file
 

@@ -7,19 +7,27 @@ state "operateService" as operateService {
   state " " as Start
   state " " as Watched
   state " " as Cleaned
+  state " " as Swept
   state " " as Alerted
+  state " " as Refused
 
   [*] --> Start
-  Start --> Watched : Operator reads health, queue, metrics and engine capacity
-  Start --> Cleaned : System deletes what passed its retention, every RETENTION_INTERVAL_MS
-  Start --> Alerted : System fails a request whose job ran out of attempts and publishes notification_generated
+  Start --> Watched : Operador lee la salud, la cola, las métricas, la capacidad y el reparto del motor, y los contadores del motor
+  Start --> Refused : E1-E4: Sistema responde 503 para la salud, 401, 403 o 429, o 503 engine_unavailable
+  Watched --> Watched : A4: Operador ve bucles cortados y revisa el review de los resultados
+  Start --> Cleaned : Sistema borra lo que superó su retención cada RETENTION_INTERVAL_MS, dejando lápidas
+  Start --> Swept : Sistema vuelve a pedir los medios no dados, hace fallar las solicitudes sin peticiones, encola los planes que faltan
+  Start --> Alerted : A1-A2: Sistema hace fallar la solicitud de un trabajo FAILED y publica notification_generated
+  Start --> Alerted : A3: Sistema lanza engine_unauthorized o engine_unavailable, una vez cada diez minutos
   Watched --> [*]
   Cleaned --> [*]
+  Swept --> [*]
   Alerted --> [*]
+  Refused --> [*]
 
   note on link
-    Operator: /health, /v1/operations/*
-    System: retention and alerts
+    Operador: /health/*, /v1/operations/*, /metrics del motor
+    Sistema: retención, barrido de medios y alertas
   end note
 }
 

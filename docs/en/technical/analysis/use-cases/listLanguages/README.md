@@ -19,14 +19,23 @@ Requirements: [README](../../../requirements/use-cases/listLanguages/README.md)
 
 | Class | Stereotype | Responsibility |
 | --- | --- | --- |
-| Languages API | boundary | Answers the list. |
-| Engine client | control | Calls the engine. |
-| Speech engine | boundary | Knows its models. |
+| Requester | actor | Asks for the languages. |
+| Languages API | boundary | Checks the credential and the scope; answers the list. |
+| Engine client | control | Calls the engine and tells when it does not answer. |
+| Speech engine | boundary | Knows its models and the languages each transcribes here. |
 | Model | entity | A model of the catalogue and its languages. |
 
 ## Collaboration
 
 ![Collaboration](./collaboration.svg)
+
+## Paths
+
+| Path of the specification | Messages |
+| --- | --- |
+| Main flow | 1 to 5 |
+| E1: credential, scope, rate | 1 refused |
+| E2: engine away | 3 fails; 5 answers `503 engine_unavailable` |
 
 ## Notes
 

@@ -19,15 +19,27 @@ Requirements: [README](../../../requirements/use-cases/operateService/README.md)
 
 | Class | Stereotype | Responsibility |
 | --- | --- | --- |
-| Operations API | boundary | Health, queue, metrics and engine. |
-| Operations reader | control | Computes the figures from the queue and the call log. |
-| Service worker, Retention runner | control | Run the retention and report failed jobs. |
-| Job, Call log, Request | entity | What is counted and deleted. |
+| Operator | actor | Reads health, figures and counters; answers the alerts. |
+| Operations API, Languages API | boundary | Health, queue, metrics and engine capacity with its scheduling. |
+| Speech engine | boundary | Its own counters at `/metrics`, the loops among them. |
+| Operations reader | control | Computes the figures from the queue, the calls to the engine and the metrics of the bus. |
+| Worker, Retention runner, Media requests | control | Run the retention and the media sweep when idle, and report failed jobs. |
+| Request ledger, Event outbox | control | Fail the request of a failed job and save `notification_generated`. |
+| Job, Request, Transcript, Message | entity | What is counted, deleted or told. |
 
 ## Collaboration
 
 ![Collaboration](./collaboration.svg)
 
+## Paths
+
+| Path of the specification | Messages |
+| --- | --- |
+| Main flow | 1 to 9 |
+| A1-A2: a job FAILED | 10, 11 |
+| A3: engine alerts | 11 from the engine outcomes of UC-003 |
+| E1-E4 | 1, 2 or 4 refused |
+
 ## Notes
 
-The retention runs as ordinary jobs of the queue, so it shares workers, leases and attempts with the rest of the work.
+The retention runs as ordinary jobs of the queue, so it shares workers, leases and attempts with the rest of the work. The counters of the engine, the repetition loops among them, are read from the engine itself, on its internal network.

@@ -7,31 +7,61 @@ actor "Ordering service" as O
 queue "RabbitMQ" as B
 participant "OrderSubscriberService" as SUB
 participant "MessageGuard" as G
+participant "OrderIntake" as I
 participant "OrderIntakeRunner" as W
 participant "RequestsService" as S
+participant "RequestLedger" as L
+participant "MediaRequests" as MR
 database "PostgreSQL" as D
 participant "EventPublisherService" as P
 
 O -> B : transcribe_media
-B -> SUB : deliver
-SUB -> D : inbox: seen before?
-SUB -> G : signature and sealed media.url
-alt off schema, bad signature or seen
-  SUB --> B : acknowledge, no retry
-else valid
-  SUB -> D : record the order as an ORDER_INTAKE job
-  SUB --> B : acknowledge
-end
-W -> D : claim a batch of orders (one transaction)
-loop each kind: cancellations, provide_media, new requests
-  W -> S : submitOrders(orders), inside a savepoint
-  S -> D : requests QUEUED and TRANSCRIPTION_PLAN, nothing for a\nrequest.uuid known or kept as a tombstone, or the request\nREJECTED and transcription_failed
-  opt the kind fails
-    W -> S : its orders one by one, each in a savepoint;\nthe one that fails is tried again on its own job
+B -> SUB : entrega
+SUB -> D : bandeja de entrada: ¿ya vista?
+SUB -> G : firma y media.url sellado
+alt vista, firma mala, dirección en claro, fuera de esquema o no guardable
+  SUB --> B : confirma, sin reintento
+else válida
+  SUB -> I : accept(order)
+  I -> D : inserta las filas ORDER_INTAKE del lote (una sentencia)
+  alt la inserción falla
+    SUB --> B : cola de reintentos, después dead letter
+  else guardada
+    SUB --> B : confirma
   end
 end
-P -> D : claim outbox rows
-P -> B : events with their routing key, signed when configured
-B -> O : transcription_* events
-
+W -> D : toma el trabajo y hasta 199 más (FOR UPDATE SKIP LOCKED)
+group una transacción, un punto de guardado por tipo
+  W -> S : cancelOrders, después provideMedia, después submitOrders
+  S -> L : open: QUEUED y TRANSCRIPTION_PLAN por prioridad;\nnada para un request.uuid conocido o guardado como lápida
+  alt la dirección no se puede leer
+    S -> L : openFailed: REJECTED, transcription_failed
+  end
+  opt falla un tipo
+    W -> S : sus órdenes una a una, cada una en un punto de guardado
+    W -> D : la orden que falla RETRYING, o FAILED y\nOrderIntakeFailures: retries_exhausted, notification_generated
+  end
+end
+opt orden sin media.url, cuando le llega el turno (UC-003)
+  MR -> L : askForMedium: AWAITING_MEDIA, media_requested (attempt 1)
+  P -> B : media_requested
+  B -> O : media_requested
+  alt el servicio que ordena responde
+    O -> B : provide_media
+    W -> S : provideMedia (la misma recepción de arriba): la más reciente por fired_at
+    alt la dirección no se puede leer
+      S -> L : fail: REJECTED media_host_not_allowed
+    else aceptada
+      S -> L : giveMedia: PREPARING (waiting_lane), plan despertado;\no ventanas despertadas para una solicitud que las tenía
+    end
+  else sin respuesta dentro de MEDIA_REQUEST_TIMEOUT_MS
+    MR -> L : askAgainForMedium (attempt n + 1), o fail\nmedia_unreachable tras MEDIA_REQUEST_ATTEMPTS
+  end
+end
+P -> D : toma filas de la bandeja de salida
+P -> B : eventos con su clave de enrutado, firmados si se configura
+alt ninguna cola enlazada a la clave de enrutado
+  P -> D : liquidado como publicado
+end
+B -> O : language_detected, transcription_started,\npartes de transcription_completed con review, o transcription_failed
 @enduml

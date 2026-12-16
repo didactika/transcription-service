@@ -1,0 +1,27 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+
+state "readContracts" as readContracts {
+  state " " as Start
+  state " " as Allowed
+  state " " as Given
+  state " " as Refused
+
+  [*] --> Start
+  Start --> Allowed : Requester asks for a contract; System checks credential and transcriptions:read
+  Start --> Refused : E1: System answers 401, 403 or 429
+  Allowed --> Given : System reads the OpenAPI document and names this deployment as its server
+  Allowed --> Given : A1-A2: System reads the document asked for, in JSON or YAML
+  Allowed --> Refused : E2: System answers 404 when the deployment does not carry it
+  Given --> [*] : System answers 200 with the document
+  Refused --> [*]
+
+  note on link
+    Requester: GET /v1/openapi.* or /v1/asyncapi.*
+    System: the documents of CONTRACTS_DIR
+  end note
+}
+
+@enduml

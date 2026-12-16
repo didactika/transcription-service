@@ -6,14 +6,17 @@ hide empty description
 state "createKeys" as createKeys {
   state " " as Start
   state " " as ServiceKey
+  state " " as Installed
   state " " as EventKeys
   state " " as Refused
 
   [*] --> Start
-  Start --> ServiceKey : Operator runs keys with an id, scopes and an optional expiry
-  Start --> EventKeys : Operator runs keys --event-keys with the namespace
-  Start --> Refused : System refuses a missing id, an unknown scope or a bad date
-  ServiceKey --> [*]
+  Start --> ServiceKey : Operator runs keys with an id, scopes and an optional expiry; System prints the key and its entry
+  Start --> EventKeys : A1: Operator runs keys --event-keys with the namespace; System prints both key pairs and their entries
+  Start --> Refused : E1-E2: System prints the error for a bad id, scope, date or namespace and exits with 1
+  ServiceKey --> Installed : Operator adds the entry to AUTH_KEYS_FILE; System takes it within AUTH_KEYS_RELOAD_SECONDS
+  Installed --> [*]
+  Installed --> [*] : A2: Operator removes the entry; System stops accepting the key without restarting
   EventKeys --> [*]
   Refused --> [*]
 

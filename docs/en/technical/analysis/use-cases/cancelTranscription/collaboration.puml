@@ -8,17 +8,22 @@ class "Requester" as user <<actor>>
 class "Ordering service" as orderer <<actor>>
 class "Transcriptions API" as api <<boundary>>
 class "Order consumer" as consumer <<boundary>>
+class "Request intake" as intake <<control>>
 class "Request ledger" as ledger <<control>>
 class "Request" as request <<entity>>
 class "Window" as window <<entity>>
 class "Job" as job <<entity>>
+class "Message" as message <<entity>>
 
 user --> api : 1: DELETE
-orderer --> consumer : 1: cancel_transcription
-api --> ledger : 2: cancel(uuid)
-consumer --> ledger : 2: cancel(uuids)
-ledger --> request : 3: CANCELED with history,\nonly while being worked on
-ledger --> window : 4: forgotten
-ledger --> job : 5: queued jobs skipped,\nrelease of the audio queued
-
+orderer --> consumer : 1b: cancel_transcription
+api --> intake : 2: cancel(requester, uuid)
+consumer --> intake : 2b: recorded; the worker applies\nthe cancellations of a batch first
+intake --> request : 3: does the caller own it?
+intake --> ledger : 4: cancel(uuids)
+ledger --> request : 4a: CANCELED with history,\nonly while being worked on
+ledger --> request : 4b: A3: created canceled_before_arrival
+ledger --> window : 5: forgotten
+ledger --> job : 6: queued jobs skipped, calls closed,\nrelease of the audio queued
+ledger --> message : 7: transcription_canceled
 @enduml

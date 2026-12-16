@@ -4,32 +4,45 @@ skinparam linetype polyline
 autonumber
 
 actor "Requester" as R
-participant "TranscriptionsController" as C
 participant "AuthGuard" as G
+participant "TranscriptionsController" as C
 participant "RequestsService" as S
 participant "MediaAddress" as M
+participant "RequestLedger" as L
 database "PostgreSQL" as D
 
-R -> C : POST /v1/transcriptions
-C -> G : scope transcriptions:write
+R -> G : POST /v1/transcriptions
+alt sin credencial válida, sin permiso o por encima del límite
+  G --> R : 401, 403 o 429
+end
+G -> C : identidad
+C -> C : TranscriptionBodySchema.parse(body)
+alt cuerpo fuera del esquema
+  C --> R : 400 invalid_request
+end
 C -> S : submit(requester, body)
 S -> M : check(url)
-alt address not allowed
-  M --> S : failure
+alt dirección no permitida
+  M --> S : fallo
   S --> C : 422 media_host_not_allowed
-else allowed
-  S -> D : find request.uuid, and its tombstone
-  alt same uuid, same requester
-    S --> C : 200 the stored request
-  else same uuid, another requester
+else permitida
+  S -> D : begin; solicitud por uuid, después su lápida
+  alt mismo uuid, mismo solicitante
+    S --> C : 200 la solicitud guardada
+  else mismo uuid, otro solicitante
     S --> C : 409 request_uuid_taken
-  else uuid of a request past its retention
+  else uuid de una solicitud pasada su retención
     S --> C : 409 request_uuid_expired
-  else new
-    S -> D : insert request QUEUED and TRANSCRIPTION_PLAN (one transaction)
-    S --> C : 201 the new request
+  else nueva
+    S -> L : open([row])
+    L -> D : inserta la solicitud QUEUED (omite duplicados),\nTRANSCRIPTION_PLAN por prioridad; commit
+    alt una llamada enviada a la vez la guardó antes (P2002)
+      S --> C : 200 la solicitud guardada, o 409
+    else guardada
+      S --> C : 201 la solicitud nueva
+    end
   end
 end
-C --> R : the request as JSON
-
+C -> C : audita request_transcription (solo si se creó)
+C --> R : la solicitud como JSON
 @enduml

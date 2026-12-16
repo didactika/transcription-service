@@ -201,7 +201,7 @@ El punto de trabajo del estudio es de 3 ranuras, 6 hilos por ranura y lotes de 4
 | Variable | Valor predeterminado | Valores | Qué hace |
 |---|---|---|---|
 | `REGION_MAX_SECONDS` | `28` | Número decimal, como mínimo 1 | Tramo de habla más largo que se entrega a un modelo de una vez. Redúzcala solo para un modelo propio que admita tramos más cortos |
-| `ENGINE_LOOP_REPEATS` | `10` | Número entero: `0`, o como mínimo 2 | Menor número de repeticiones seguidas de una palabra, o de un grupo de hasta cuatro palabras, que el motor toma por un bucle de repetición del modelo. Un tramo con un bucle se decodifica de nuevo en dos partes, cortado donde empieza el bucle; si el bucle vuelve, sus palabras se dejan fuera, se conservan las de alrededor y el tramo se indica en `review` del resultado. El habla real también repite ("bla bla bla", ocho veces, no es un bucle); un modelo en bucle escribe la misma palabra cientos de veces. Las palabras se comparan sin mayúsculas, tildes ni puntuación. `0` desactiva la búsqueda |
+| `ENGINE_LOOP_REPEATS` | `10` | Número entero: `0`, o como mínimo 2 | Menor número de repeticiones seguidas de una palabra, o de un grupo de hasta cuatro palabras, que el motor toma por un bucle de repetición del modelo. Un tramo con un bucle se decodifica de nuevo en dos partes, cortado donde empieza el bucle; si el bucle vuelve, sus palabras se dejan fuera, se conservan las de alrededor y el tramo se indica en `review` del resultado. El habla real también repite ("bla bla bla", ocho veces, no es un bucle); un modelo en bucle escribe la misma palabra cientos de veces. Las palabras se comparan sin mayúsculas, tildes ni puntuación. `0` desactiva la búsqueda; `1` hace que el motor se pare al arrancar |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Número decimal, como mínimo 1 | Segundos que se escuchan de cada región para identificar su idioma. En el estudio, 10 segundos identificaron el idioma tan bien como 30 |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | Número decimal, como mínimo 0 | Una región más corta que este valor toma el idioma que la rodea. `0` desactiva este comportamiento |
 
@@ -230,6 +230,10 @@ El punto de trabajo del estudio es de 3 ranuras, 6 hilos por ranura y lotes de 4
 |---|---|---|---|
 | `ENGINE_DETECTOR` | Sin definir | `energy` | Sustituye el detector de voz por uno sencillo basado en el volumen. Solo para las pruebas del motor |
 | `ONEDNN_PRIMITIVE_CACHE_CAPACITY` | `16`, que define el motor cuando se carga un modelo PyTorch y la variable no está definida | Número entero | Un ajuste de la biblioteca numérica que hay bajo PyTorch. No la toque salvo que esté ajustando el uso de memoria |
+| `OMP_WAIT_POLICY` | `PASSIVE`, que define el motor cuando la variable no está definida | `PASSIVE`, `ACTIVE` | Los hilos de OpenMP (PyTorch y CTranslate2) duermen mientras esperan en lugar de girar |
+| `GOMP_SPINCOUNT` | Sin definir | Número entero | Si se define, manda sobre `OMP_WAIT_POLICY`: cuánto gira un hilo de OpenMP antes de dormir |
+| `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `RAYON_NUM_THREADS` | `1`, que define el motor cuando la variable no está definida | Número entero | Hilos de las bibliotecas a las que el plan no da hilos; los modelos reciben los suyos del plan |
+| `TOKENIZERS_PARALLELISM` | `false`, que define el motor cuando la variable no está definida | `true`, `false` | Si los tokenizadores usan hilos propios |
 
 ## Archivo de Docker Compose
 
