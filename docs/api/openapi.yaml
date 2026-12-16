@@ -252,7 +252,8 @@ paths:
         The result exists once the transcription is completed, until `RESULT_RETENTION_HOURS`
         after it. In WebVTT a segment in a language other than the main one is marked with a
         `lang` span. The timed words are given in JSON when the request asked for
-        `word_timestamps`.
+        `word_timestamps`. The JSON lists in `review` the stretches left out of the
+        segments because the speech model looped on them; the transcription is still completed.
       security: [{bearer: ['transcriptions:read']}]
       parameters:
         - name: format
@@ -283,6 +284,7 @@ paths:
                       segment_count: 3
                       sha256: 6e3c2615d7ac6821e878b472bbd01fbdf350d302b3f7dca64140033d524a103d
                       bytes: 264
+                      review: [{start_ms: 1833400, end_ms: 1845100, reason: repetition}]
                       segments:
                         - { start_ms: 1200, end_ms: 4380, text: Bienvenidos a la primera sesión del curso. }
                         - { start_ms: 4600, end_ms: 8120, text: Hoy veremos cómo se organiza el material. }
@@ -1134,6 +1136,19 @@ components:
         end_ms: { type: integer, minimum: 0 }
         text: { type: string }
         language: { type: string }
+    ReviewRange:
+      type: object
+      required: [start_ms, end_ms, reason]
+      description: >-
+        A stretch of the medium whose words were left out of the result. `repetition`: the
+        speech model kept writing the same word or phrase there (a repetition loop), the
+        engine decoded the stretch again in two parts and it still did, so its words were
+        dropped; the words before and after it are kept.
+      properties:
+        start_ms: { type: integer, minimum: 0 }
+        end_ms: { type: integer, minimum: 0 }
+        reason: { type: string, enum: [repetition] }
+      example: { start_ms: 1833400, end_ms: 1845100, reason: repetition }
     Result:
       type: object
       required: [request, transcript, metrics, expires_at]
@@ -1144,7 +1159,7 @@ components:
           properties: { uuid: {type: string, format: uuid}, reference: {type: [string, 'null']} }
         transcript:
           type: object
-          required: [language, languages, duration_seconds, segment_count, sha256, bytes, segments]
+          required: [language, languages, duration_seconds, segment_count, sha256, bytes, review, segments]
           properties:
             language: { type: [string, 'null'], description: 'Main language; null when the medium holds no speech.' }
             languages: { type: array, items: {$ref: '#/components/schemas/TranscriptLanguage'} }
@@ -1158,6 +1173,7 @@ components:
                 objects with the keys in the order `start_ms`, `end_ms`, `text`, `language`
                 (only when present), with no spaces, in UTF-8.
             bytes: { type: integer, minimum: 0, description: Size of that canonical JSON. }
+            review: { type: array, items: {$ref: '#/components/schemas/ReviewRange'}, description: 'Stretches of the medium left out of the segments, for someone to check; empty when none was.' }
             segments: { type: array, items: {$ref: '#/components/schemas/Segment'} }
             words: { type: array, items: {$ref: '#/components/schemas/Word'}, description: 'With `words=true`, when the request asked for `word_timestamps`.' }
         metrics:

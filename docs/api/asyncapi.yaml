@@ -376,7 +376,9 @@ components:
       summary: 'The transcription is done: the segments, in one event or in ordered parts.'
       description: >-
         A medium without speech completes with no segments, a null `language` and an empty
-        `languages` list; it is not a failure. A secondary language without a model does not
+        `languages` list; it is not a failure. A stretch where the speech model looped, writing
+        the same word over and over even when decoded again, is left out of the segments and
+        listed in `review`; the transcription is still completed. A secondary language without a model does not
         fail the request: its speech is left out and it is listed with `transcribed: false`.
       tags: [{$ref: '#/components/tags/event'}]
       traits: [{$ref: '#/components/messageTraits/Signed'}]
@@ -403,6 +405,7 @@ components:
               segment_count: 2
               sha256: 812a1ae9a82f314f31a0a65ff30d265ae94acc2ba73964b1b976e6d6cd0a4acb
               bytes: 170
+              review: []
               part: { index: 0, count: 1 }
               segments:
                 - { start_ms: 1200, end_ms: 4380, text: Bienvenidos a la primera sesión del curso. }
@@ -423,6 +426,7 @@ components:
               segment_count: 18240
               sha256: 4c15577f5ef2946bc81eed0e0cab522a0a25d6d83a8d693b53cb39a221c7904e
               bytes: 2411530
+              review: [{start_ms: 1833400, end_ms: 1845100, reason: repetition}]
               part: { index: 1, count: 3 }
               segments:
                 - { start_ms: 14402100, end_ms: 14405800, text: Seguimos con la segunda parte de la sesión. }
@@ -441,6 +445,7 @@ components:
               segment_count: 0
               sha256: 4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
               bytes: 2
+              review: []
               part: { index: 0, count: 1 }
               segments: []
             metrics: { duration_ms: 3900, model: null }
@@ -618,9 +623,23 @@ components:
         end_ms: { type: integer, minimum: 0 }
         text: { type: string }
         language: { type: string, description: Present only when it is not the main language. }
+    ReviewRange:
+      type: object
+      required: [start_ms, end_ms, reason]
+      description: >-
+        A stretch of the medium whose words were left out of the result. `repetition`: the
+        speech model kept writing the same word or phrase there (a repetition loop), the
+        engine decoded the stretch again in two parts and it still did, so its words were
+        dropped; the words before and after it are kept.
+      properties:
+        start_ms: { type: integer, minimum: 0 }
+        end_ms: { type: integer, minimum: 0 }
+        reason: { type: string, enum: [repetition] }
+      examples:
+        - { start_ms: 1833400, end_ms: 1845100, reason: repetition }
     TranscriptPart:
       type: object
-      required: [language, languages, duration_seconds, segment_count, sha256, bytes, part, segments]
+      required: [language, languages, duration_seconds, segment_count, sha256, bytes, review, part, segments]
       properties:
         language: { type: [string, 'null'], description: 'Main language: the one with most seconds of speech. Null when the medium holds no speech.' }
         languages: { type: array, items: {$ref: '#/components/schemas/TranscriptLanguage'} }
@@ -634,6 +653,7 @@ components:
             array of objects with the keys in the order `start_ms`, `end_ms`, `text`, `language`
             (only when present), with no spaces, in UTF-8.
         bytes: { type: integer, minimum: 0, description: Size of that canonical JSON. }
+        review: { type: array, items: {$ref: '#/components/schemas/ReviewRange'}, description: 'Stretches of the medium left out of the segments, for someone to check; the same in every part, empty when none was. The transcription is still completed.' }
         part:
           type: object
           required: [index, count]

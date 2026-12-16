@@ -46,6 +46,7 @@ package "transcription" {
     status : PENDING | RUNNING | DONE
     words : jsonb
     models : jsonb
+    review : jsonb
     compute_ms : int
     done_at : timestamptz
   }
@@ -61,6 +62,7 @@ package "transcription" {
     sha256 : char(64)
     bytes : int
     models : jsonb
+    review : jsonb
     compute_ms : int
     created_at : timestamptz
     expires_at : timestamptz

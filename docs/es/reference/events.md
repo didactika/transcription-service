@@ -194,6 +194,7 @@ Lo publica el ensamblado, con los segmentos. Un resultado que no cabe en un solo
 | `transcript.segment_count` | Número entero | Segmentos del resultado completo |
 | `transcript.sha256` | 64 caracteres hexadecimales | SHA-256 del JSON canónico de la lista completa de segmentos |
 | `transcript.bytes` | Número entero | Tamaño de ese JSON canónico |
+| `transcript.review` | Lista | Tramos que quedaron fuera de los segmentos para que alguien los revise, cada uno con `start_ms`, `end_ms` y `reason` (`repetition`: el modelo entró ahí en bucle y volvió a hacerlo al decodificarlo de nuevo); igual en todas las partes, vacía si no hay ninguno |
 | `transcript.part.index` | Número entero, desde 0 | Posición de esta parte |
 | `transcript.part.count` | Número entero, como mínimo 1 | Número de partes |
 | `transcript.segments` | Lista | Los segmentos de esta parte, en orden: `start_ms`, `end_ms`, `text` y `language`, este último solo cuando no es el idioma principal |
@@ -214,6 +215,7 @@ El resultado completo en un solo evento:
     "segment_count": 2,
     "sha256": "812a1ae9a82f314f31a0a65ff30d265ae94acc2ba73964b1b976e6d6cd0a4acb",
     "bytes": 170,
+    "review": [],
     "part": { "index": 0, "count": 1 },
     "segments": [
       { "start_ms": 1200, "end_ms": 4380, "text": "Bienvenidos a la primera sesión del curso." },
@@ -238,6 +240,7 @@ Un medio sin habla:
     "segment_count": 0,
     "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "bytes": 2,
+    "review": [],
     "part": { "index": 0, "count": 1 },
     "segments": []
   },

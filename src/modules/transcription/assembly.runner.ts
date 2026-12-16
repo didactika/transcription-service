@@ -13,12 +13,12 @@ import type { RequestOptions } from "../../types/requests/requests.types";
 import type { ServiceEvent, TranscriptLanguageBody, TranscriptPartBody } from "../../types/events/event.types";
 import type { RequestJobDetails } from "../../types/queue/process-details.types";
 import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-queue.types";
-import type { TimedWord } from "../../types/transcription/transcription.types";
+import type { ReviewRange, TimedWord } from "../../types/transcription/transcription.types";
 
 /**
  * `TRANSCRIPTION_ASSEMBLY`: once every window is done, joins the words, forms
  * the segments without mixing two languages in any of them, keeps the result
- * with its fingerprint, completes the request, asks the engine to release the
+ * with its fingerprint and the stretches the engine left out for review, completes the request, asks the engine to release the
  * medium and publishes `transcription_completed`, in as many ordered parts as
  * `EVENT_MAX_BYTES` needs. A result that cannot be cut into events that fit
  * fails its request once, with `event_too_large`: trying again would give the
@@ -75,6 +75,7 @@ export class AssemblyRunner implements ProcessRunner {
             max_chars: options.segmentation.max_chars ?? this.maxChars,
             max_seconds: options.segmentation.max_seconds ?? this.maxSeconds,
         }, request.language);
+        const review = windows.flatMap((window) => window.review as unknown as ReviewRange[]).sort((one, other) => one.start_ms - other.start_ms || one.end_ms - other.end_ms);
         const models = Object.assign({}, ...windows.map((window) => (window.models ?? {}) as Record<string, string>)) as Record<string, string>;
         const computeMs = windows.reduce((sum, window) => sum + (window.computeMs ?? 0), 0);
         const fingerprint = TranscriptParts.fingerprint(segments);
@@ -85,7 +86,7 @@ export class AssemblyRunner implements ProcessRunner {
         let parts: TranscriptPartBody[];
 
         try {
-            parts = TranscriptParts.split({ language: request.language, languages, duration_seconds: (request.durationMs ?? 0) / 1000 }, segments, envelope, this.eventMaxBytes);
+            parts = TranscriptParts.split({ language: request.language, languages, duration_seconds: (request.durationMs ?? 0) / 1000, review }, segments, envelope, this.eventMaxBytes);
         } catch (error) {
             await this.ledger.fail(request.uuid, {
                 reason_code: "event_too_large",
@@ -116,6 +117,7 @@ export class AssemblyRunner implements ProcessRunner {
                     segmentCount: segments.length,
                     sha256: fingerprint.sha256,
                     bytes: fingerprint.bytes,
+                    review: review as unknown as Prisma.InputJsonValue,
                     models: models as Prisma.InputJsonValue,
                     computeMs,
                     expiresAt: new Date(Date.now() + this.retentionHours * 3_600_000),

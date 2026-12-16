@@ -4,27 +4,34 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from .admission import Slots
 from .cache import CachedMedia, MediaCache
 from .capacity import Plan
 from .catalogue import Catalogue
 from .config import EngineConfig
 from .errors import EngineError, client_gone
+from .loops import find_loops, split_point, without
 from .media import SAMPLE_RATE, AddressGuard, extract_pcm, origin_of
-from .protocols import Cancelled, SpeechDetector, never_cancelled
+from .protocols import Cancelled, SpeechDetector, SpeechModel, Word, never_cancelled
 from .regions import Region, smooth, summary
 
 
 @dataclass
 class Counters:
     """What the engine has done since it started, for `/metrics`. Work abandoned because its
-    caller went away is counted apart, never as a failure."""
+    caller went away is counted apart, never as a failure. Every repetition loop found is
+    either recovered, by decoding its piece again, or cut, and left for review."""
 
     prepared: int = 0
     windows: int = 0
     refused_full: int = 0
     failed: int = 0
     abandoned: int = 0
+    loops_found: int = 0
+    loops_recovered: int = 0
+    loops_cut: int = 0
     audio_seconds: float = 0.0
     speech_seconds: float = 0.0
     compute_seconds: float = 0.0
@@ -128,7 +135,8 @@ class SpeechEngine:
         :param regions: Regions with `start_ms`, `end_ms` and `language`.
         :param cancelled: Tells whether the caller went away.
         :returns: The timed words, with times in milliseconds from the start of the medium,
-            and the model that transcribed each language.
+            the model that transcribed each language and, in `review`, the stretches whose
+            words were left out because the model looped on them (see :meth:`_without_loops`).
         :raises EngineError: When the medium is unknown, a language has no model or the engine
             is full, or 499 `client_gone` when the caller went away.
         """
@@ -146,6 +154,7 @@ class SpeechEngine:
             with self.slots.take():
                 started = time.monotonic()
                 words: list[dict] = []
+                review: list[dict] = []
                 for language, group in groups.items():
                     model = self.catalogue.model_for(language)
                     ordered = sorted(group, key=lambda one: (one["start_ms"], one["end_ms"]) if model.packs else (one["end_ms"] - one["start_ms"], 0))
@@ -154,9 +163,12 @@ class SpeechEngine:
                         self._stop_if(cancelled)
                         batch = ordered[index:index + size]
                         pieces = [media.samples(MediaCache.seconds_to_samples(one["start_ms"]), MediaCache.seconds_to_samples(one["end_ms"])) for one in batch]
-                        for region, found in zip(batch, model.transcribe(pieces, language)):
+                        for region, piece, found in zip(batch, pieces, model.transcribe(pieces, language)):
+                            found, cut = self._without_loops(model, language, piece, found, region["start_ms"], cancelled)
                             for start, end, text in found:
                                 words.append({"start_ms": region["start_ms"] + round(start * 1000), "end_ms": region["start_ms"] + round(end * 1000), "text": text, "language": language})
+                            for start, end in cut:
+                                review.append({"start_ms": region["start_ms"] + round(start * 1000), "end_ms": region["start_ms"] + round(end * 1000), "reason": "repetition"})
                 speech = sum(one["end_ms"] - one["start_ms"] for one in regions) / 1000
                 self.counters.add(windows=1, speech_seconds=speech, compute_seconds=time.monotonic() - started)
         except EngineError as error:
@@ -166,7 +178,8 @@ class SpeechEngine:
                 self._abandoned("regions being transcribed", begun)
             raise
         words.sort(key=lambda one: (one["start_ms"], one["end_ms"]))
-        return {"words": words, "models": {language: self.catalogue.model_for(language).name for language in groups}}
+        review.sort(key=lambda one: (one["start_ms"], one["end_ms"]))
+        return {"words": words, "models": {language: self.catalogue.model_for(language).name for language in groups}, "review": review}
 
     def release(self, media_id: str) -> bool:
         """Deletes the audio of a medium.
@@ -185,6 +198,48 @@ class SpeechEngine:
         """
         if cancelled():
             raise client_gone()
+
+    def _without_loops(self, model: SpeechModel, language: str, piece: np.ndarray, words: list[Word], offset_ms: int,
+                       cancelled: Cancelled = never_cancelled) -> tuple[list[Word], list[tuple[float, float]]]:
+        """The words of a piece without repetition loops.
+
+        A loop comes from where the decoder stands, and decoding the same piece again gives
+        the same loop. The piece is therefore split where the loop starts (or in the middle,
+        when the loop starts at one of its ends) and each part is decoded on its own call, so
+        the decoder starts the stretch afresh, without the text it wrote before. When neither
+        part loops, their words replace those of the piece. Otherwise the words of the loops
+        are left out, those before and after them are kept, and the stretches are returned
+        for review.
+
+        :param model: The model that decoded the piece.
+        :param language: Its language.
+        :param piece: Its audio.
+        :param words: The words the model wrote for it, timed from its start.
+        :param offset_ms: Where the piece starts in the medium, for the log.
+        :param cancelled: Tells whether the caller went away; looked at before decoding again.
+        :returns: The words to keep and the (start, end) seconds of every stretch left out.
+        :raises EngineError: 499 `client_gone` when the caller went away.
+        """
+        loops = find_loops(words, self.config.loop_repeats)
+        if not loops:
+            return words, []
+        self.counters.add(loops_found=len(loops))
+        self._stop_if(cancelled)
+        seconds = len(piece) / SAMPLE_RATE
+        at = split_point(words, loops, seconds)
+        cut = int(at * SAMPLE_RATE)
+        head, tail = piece[:cut], piece[cut:]
+        again = list(model.transcribe([head], language)[0]) if len(head) else []
+        if len(tail):
+            again += [(start + at, end + at, text) for start, end, text in model.transcribe([tail], language)[0]]
+        where = f"{offset_ms / 1000 + words[loops[0][0]][0]:.1f} s"
+        if not find_loops(again, self.config.loop_repeats):
+            self.counters.add(loops_recovered=len(loops))
+            print(f"[engine] repetition loop at {where}: decoded again in two parts", flush=True)
+            return again, []
+        self.counters.add(loops_cut=len(loops))
+        print(f"[engine] repetition loop at {where}: it loops again, {sum(last - first for first, last in loops)} words left out for review", flush=True)
+        return without(words, loops), [(words[first][0], words[last - 1][1]) for first, last in loops]
 
     def _abandoned(self, what: str, begun: float) -> None:
         """Counts and tells work abandoned because its caller went away; it is no failure.

@@ -2,7 +2,7 @@ import type { Request, RequestSource, RequestStage, RequestWait } from "@prisma/
 import type { z } from "zod";
 import type { CancelTranscriptionOrderSchema, OptionsSchema, ResultQuerySchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema, TranscriptionBodySchema, TranscriptionListQuerySchema } from "../../modules/requests/request.schemas";
 import type { FailureBody, SegmentBody, TranscriptLanguageBody } from "../events/event.types";
-import type { TimedWord } from "../transcription/transcription.types";
+import type { ReviewRange, TimedWord } from "../transcription/transcription.types";
 import type { HistoryEntry } from "./request-ledger.types";
 
 /** What {@link TranscriptionBodySchema} accepts, once validated. */
@@ -62,6 +62,8 @@ export interface ResultView {
         segment_count: number;
         sha256: string;
         bytes: number;
+        /** Stretches of the medium left out of the segments, for review; empty when none was. */
+        review: ReviewRange[];
         segments: SegmentBody[];
         words?: TimedWord[];
     };

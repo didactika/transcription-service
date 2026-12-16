@@ -134,6 +134,8 @@ model MediaWindow {
   status      WindowStatus @default(PENDING)
   words       Json?
   models      Json?
+  /// Stretches whose words the engine left out for review: `[{start_ms, end_ms, reason}]`.
+  review      Json         @default("[]")
   computeMs   Int?         @map("compute_ms")
   doneAt      DateTime?    @map("done_at") @db.Timestamptz(3)
 
@@ -155,6 +157,8 @@ model Transcript {
   segmentCount Int      @map("segment_count")
   sha256       String   @db.Char(64)
   bytes        Int
+  /// Stretches of the medium left out of the segments for review: `[{start_ms, end_ms, reason}]`, empty when none was.
+  review       Json     @default("[]")
   models       Json
   computeMs    Int      @map("compute_ms")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

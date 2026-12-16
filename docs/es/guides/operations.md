@@ -150,6 +150,9 @@ El motor sirve en `GET /metrics` contadores acumulados desde su arranque, en su 
 | `speech_engine_prepare_slots_free`, `speech_engine_downloads_free` | Carriles libres para analizar y para descargar medios, aparte de las ranuras |
 | `speech_engine_media_cached` | Medios cuyo audio está en la caché |
 | `speech_engine_abandoned_total` | Trabajo detenido porque quien llamó colgó, por ejemplo al superar `ENGINE_CALL_DEADLINE_MS`; no es un fallo |
+| `speech_engine_loops_found_total` | Bucles de repetición del modelo encontrados en las palabras de un tramo: la misma palabra o grupo de palabras repetido al menos `ENGINE_LOOP_REPEATS` veces |
+| `speech_engine_loops_recovered_total` | Bucles que desaparecieron al decodificar su tramo de nuevo en dos partes |
+| `speech_engine_loops_cut_total` | Bucles que volvieron: sus palabras se dejaron fuera y su tramo se indica en `review` del resultado |
 
 ## El motor
 

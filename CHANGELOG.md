@@ -6,6 +6,24 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Added
+
+- Engine: repetition loops of the speech model are found and handled. A run where the same
+  word, or the same group of up to four words, repeats at least `ENGINE_LOOP_REPEATS` times
+  (10 by default; `0` turns it off) is a loop; words are compared without case, accents or
+  punctuation, so real repetitions such as "bla bla bla" said eight times pass. A piece with a
+  loop is decoded again in two parts, split where the loop starts, because decoding is
+  deterministic and the same piece loops the same way again. When the loop comes back, its
+  words are left out, the words before and after it are kept, and the stretch is reported.
+  New counters at `/metrics`: `speech_engine_loops_found_total`,
+  `speech_engine_loops_recovered_total` and `speech_engine_loops_cut_total`.
+- `transcript.review`: the stretches left out of a result for someone to check, each
+  `{start_ms, end_ms, reason}` with `reason` `repetition`, empty when none was. It is in the
+  answer of the engine for a window, in the JSON of `GET /v1/transcriptions/{uuid}/result` and
+  in every part of `transcription_completed`. The transcription is still `completed`.
+- Migration `20261216233000_transcript_review`: the jsonb column `review`, default `'[]'`, in
+  `transcription.media_window` and `transcription.transcript`. Columns are only added.
+
 ### Changed
 
 - Engine: the threads of OpenMP (PyTorch and CTranslate2) sleep while they wait

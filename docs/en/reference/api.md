@@ -196,6 +196,7 @@ The JSON result:
 | `transcript.segment_count` | Whole number | Number of segments |
 | `transcript.sha256` | 64 hexadecimal characters | SHA-256 of the canonical JSON of the segments |
 | `transcript.bytes` | Whole number | Size of that canonical JSON |
+| `transcript.review` | List | Stretches left out of the segments for someone to check, each with `start_ms`, `end_ms` and `reason` (`repetition`: the model looped there); empty when none was |
 | `transcript.segments` | List | Each with `start_ms`, `end_ms`, `text` and, when it is not the main language, `language` |
 | `transcript.words` | List | With `words=true`: each with `start_ms`, `end_ms`, `text`, `language` |
 | `metrics.compute_ms` | Whole number | Time the engine spent on the windows |

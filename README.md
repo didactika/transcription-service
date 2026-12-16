@@ -245,6 +245,7 @@ while it works: the weights are fetched at start-up at an exact revision.
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Seconds of each stretch of speech heard to tell its language |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | A shorter stretch takes the language around it |
 | `REGION_MAX_SECONDS` | `28` | Longest piece of speech given to a model in one go |
+| `ENGINE_LOOP_REPEATS` | `10` | Fewest consecutive repetitions of a word, or of a group of up to four words, taken for a repetition loop of the model: the piece is decoded again in two parts, and a loop that comes back is left out of the result and listed in its `review`. `0` turns the search off |
 | `ENGINE_CACHE_DIR`, `ENGINE_CACHE_TTL_SECONDS` | `/tmp/speech-engine`, 6 h | Audio cache; anything older is deleted even if never released |
 
 ### Models

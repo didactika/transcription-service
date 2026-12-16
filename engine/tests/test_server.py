@@ -242,3 +242,12 @@ def test_a_caller_that_goes_away_frees_its_download_and_is_counted_as_abandoned(
     assert engine.counters.abandoned == 1 and engine.counters.failed == 0
     assert "speech_engine_abandoned_total 1" in call("GET", f"{base}/metrics")[1]
     assert engine.cache.count() == 0 and not list(engine.config.cache_dir.glob("*"))
+
+
+def test_the_metrics_count_repetition_loops_found_recovered_and_cut(engine_url):
+    base, engine = engine_url
+    engine.counters.add(loops_found=3, loops_recovered=2, loops_cut=1)
+    metrics = call("GET", f"{base}/metrics")[1]
+    assert "speech_engine_loops_found_total 3" in metrics
+    assert "speech_engine_loops_recovered_total 2" in metrics
+    assert "speech_engine_loops_cut_total 1" in metrics

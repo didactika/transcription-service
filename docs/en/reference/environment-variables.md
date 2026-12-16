@@ -201,6 +201,7 @@ The operating point of the study is 3 slots, 6 threads per slot and batches of 4
 | Variable | Default | Values | What it does |
 |---|---|---|---|
 | `REGION_MAX_SECONDS` | `28` | Decimal number, at least 1 | Longest piece of speech given to a model in one go. Lower it only for a model of your own that takes shorter pieces |
+| `ENGINE_LOOP_REPEATS` | `10` | Whole number: `0`, or at least 2 | Fewest consecutive repetitions of one word, or of one group of up to four words, that the engine takes for a repetition loop of the model. A piece with a loop is decoded again in two parts, split where the loop starts; if the loop comes back, its words are left out, the words around it are kept and the stretch is listed in `review` of the result. Real speech repeats too ("bla bla bla", eight times, is not a loop); a model in a loop writes the same word hundreds of times. Words are compared without case, accents or punctuation. `0` turns the search off |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Decimal number, at least 1 | Seconds of each region heard to tell its language. In the study, 10 seconds told the language as well as 30 |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | Decimal number, at least 0 | A region shorter than this takes the language around it. `0` switches this off |
 

@@ -43,6 +43,7 @@ curl -H "$AUTH" "$TR/v1/transcriptions/17938d41-e758-4182-820d-b869657cb73d/resu
     "segment_count": 3,
     "sha256": "6e3c2615d7ac6821e878b472bbd01fbdf350d302b3f7dca64140033d524a103d",
     "bytes": 264,
+    "review": [{ "start_ms": 1833400, "end_ms": 1845100, "reason": "repetition" }],
     "segments": [
       { "start_ms": 1200, "end_ms": 4380, "text": "Bienvenidos a la primera sesión del curso." },
       { "start_ms": 4600, "end_ms": 8120, "text": "Hoy veremos cómo se organiza el material." },
@@ -67,6 +68,7 @@ curl -H "$AUTH" "$TR/v1/transcriptions/17938d41-e758-4182-820d-b869657cb73d/resu
 | `transcript.segment_count` | Number of segments |
 | `transcript.sha256`, `transcript.bytes` | Fingerprint and size of the segments: see [Check the fingerprint](#check-the-fingerprint) |
 | `transcript.segments` | The segments, in order |
+| `transcript.review` | Stretches left out of the segments for someone to check, each with `start_ms`, `end_ms` and `reason`. `repetition`: the speech model kept writing the same word or phrase there, the engine decoded the stretch again in two parts and it did again, so its words were dropped and the words around it kept. Empty when nothing was left out; the transcription is completed either way |
 | `segments[].start_ms`, `end_ms` | Start and end, in milliseconds from the start of the medium |
 | `segments[].text` | The text |
 | `segments[].language` | Present only when the segment is not in the main language |
@@ -203,6 +205,7 @@ A medium in which nobody speaks completes normally:
     "segment_count": 0,
     "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
     "bytes": 2,
+    "review": [],
     "segments": []
   }
 }

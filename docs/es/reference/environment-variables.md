@@ -201,6 +201,7 @@ El punto de trabajo del estudio es de 3 ranuras, 6 hilos por ranura y lotes de 4
 | Variable | Valor predeterminado | Valores | Qué hace |
 |---|---|---|---|
 | `REGION_MAX_SECONDS` | `28` | Número decimal, como mínimo 1 | Tramo de habla más largo que se entrega a un modelo de una vez. Redúzcala solo para un modelo propio que admita tramos más cortos |
+| `ENGINE_LOOP_REPEATS` | `10` | Número entero: `0`, o como mínimo 2 | Menor número de repeticiones seguidas de una palabra, o de un grupo de hasta cuatro palabras, que el motor toma por un bucle de repetición del modelo. Un tramo con un bucle se decodifica de nuevo en dos partes, cortado donde empieza el bucle; si el bucle vuelve, sus palabras se dejan fuera, se conservan las de alrededor y el tramo se indica en `review` del resultado. El habla real también repite ("bla bla bla", ocho veces, no es un bucle); un modelo en bucle escribe la misma palabra cientos de veces. Las palabras se comparan sin mayúsculas, tildes ni puntuación. `0` desactiva la búsqueda |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Número decimal, como mínimo 1 | Segundos que se escuchan de cada región para identificar su idioma. En el estudio, 10 segundos identificaron el idioma tan bien como 30 |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | Número decimal, como mínimo 0 | Una región más corta que este valor toma el idioma que la rodea. `0` desactiva este comportamiento |
 
