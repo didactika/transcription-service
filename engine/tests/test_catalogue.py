@@ -152,4 +152,12 @@ def test_an_analysis_lane_is_planned_with_the_figure_of_the_model_that_identifie
     cohere = select(model="cohere-transcribe-2.0-nano")
     assert (cohere.slot_memory_bytes, cohere.analysis_memory_bytes) == (1280 * 1024**2, 768 * 1024**2)
     parakeet = select(model="parakeet-tdt-0.6b-v3-int8")
-    assert parakeet.identifier == "whisper-tiny" and parakeet.analysis_memory_bytes == parakeet.slot_memory_bytes
+    assert parakeet.identifier == "whisper-tiny" and parakeet.analysis_memory_bytes == 256 * 1024**2
+    beside = select(model="cohere-transcribe-2.0-nano", identifier="whisper-tiny")
+    assert beside.analysis_memory_bytes == 256 * 1024**2
+    assert work_out(20, 6 * 1024**3, 0.9, model_bytes=beside.memory_bytes, slot_bytes=beside.slot_memory_bytes,
+                    analysis_bytes=beside.analysis_memory_bytes).slots == 2
+    large = select(model="whisper-large-v3")
+    assert large.analysis_memory_bytes == 256 * 1024**2
+    medium_alone = select(model="whisper-medium", identifier="whisper-medium")
+    assert medium_alone.analysis_memory_bytes == medium_alone.slot_memory_bytes
