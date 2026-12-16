@@ -1,17 +1,7 @@
 import { z } from "zod";
 import { PageQuerySchema } from "../../shared/http/page-query.schema";
+import StorableText from "../../shared/utils/storable-text.utils";
 
-/** Half of a surrogate pair: broken UTF-16, which PostgreSQL refuses to store in JSON. */
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-
-/**
- * Whether PostgreSQL can store a text as it is: it refuses NUL characters and
- * broken UTF-16.
- *
- * @param value - The text.
- * @returns Whether it can.
- */
-const storable = (value: string): boolean => !value.includes("\u0000") && !LONE_SURROGATE.test(value);
 
 /**
  * Free text of a requester, at most `max` characters, that can be stored as it
@@ -20,13 +10,13 @@ const storable = (value: string): boolean => !value.includes("\u0000") && !LONE_
  * @param max - The most characters.
  * @returns The schema.
  */
-export const textSchema = (max: number): z.ZodString => z.string().max(max).refine((value) => storable(value), "must be text without NUL characters or broken UTF-16");
+export const textSchema = (max: number): z.ZodString => z.string().max(max).refine((value) => StorableText.is(value), "must be text without NUL characters or broken UTF-16");
 
 /** A language code as the catalogue writes it: ISO 639-1 or 639-3, with an optional region. */
 export const LanguageCodeSchema = z.string().trim().toLowerCase().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/, "must be a language code such as es or pt-br");
 
 /** The address of a medium: an absolute HTTP(S) address, without NUL characters. */
-const MediaUrlSchema = z.url({ protocol: /^https?$/ }).max(4096).refine((value) => storable(value), "must be an address without NUL characters");
+const MediaUrlSchema = z.url({ protocol: /^https?$/ }).max(4096).refine((value) => StorableText.is(value), "must be an address without NUL characters");
 
 /** What the `request` object holds. */
 const REQUEST_SHAPE = {

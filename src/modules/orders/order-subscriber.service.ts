@@ -3,6 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { IgnoredEventError, ResilientConsumer, type EventMessage, type EventProcessConfig } from "@resilientmq/core";
 import { EventStores } from "../events/event-stores";
 import { MessageGuard } from "../events/security/message-guard";
+import { StorableInbox } from "../events/storable-inbox";
+import StorableText from "../../shared/utils/storable-text.utils";
 import ResilientMqLoggingAdapter from "../events/resilient-mq-logging.adapter";
 import { CancelTranscriptionOrderSchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema } from "../requests/request.schemas";
 import { OrderIntake } from "./order-intake";
@@ -107,6 +109,7 @@ export class OrderSubscriberService implements OnApplicationShutdown {
             ignoreUnknownEvents: true,
             middleware: [this.guard.middleware({ [`${namespace}.transcribe_media`]: ["media.url"], [`${namespace}.provide_media`]: ["media.url"] })],
             ...stores.consumerOptions,
+            store: new StorableInbox(stores.consumerOptions.store),
             eventsToProcess: this.handlers(namespace),
         });
 
@@ -170,6 +173,12 @@ export class OrderSubscriberService implements OnApplicationShutdown {
     }
 
     private parse<T extends z.ZodType>(schema: T, event: EventMessage): z.infer<T> {
+        if (!StorableText.within(event.payload)) {
+            this.logger.warn(`Ignored the order ${event.type ?? "(no type)"} ${event.messageId}: it holds a NUL character or broken UTF-16`);
+
+            throw new IgnoredEventError("The order holds a NUL character or broken UTF-16, which cannot be stored");
+        }
+
         const parsed = schema.safeParse(event.payload);
 
         if (parsed.success) return parsed.data;
