@@ -75,19 +75,25 @@ class SpeechEngine:
                 final = self.guard.resolve(url, timeout=30)
                 media_id, path = self.cache.new_path()
                 duration = extract_pcm(final, path, self.config.max_media_seconds, self.config.media_timeout_seconds, origin_of(url))
+            downloaded = time.monotonic()
             try:
                 with self.preparing.wait(self.config.media_timeout_seconds):
+                    admitted = time.monotonic()
                     media = CachedMedia(media_id, path, duration)
                     audio = media.samples(0, int(duration * 16000) + 1)
                     regions = [Region(start, end) for start, end in self.detector.regions(audio, self.config.region_max_seconds)]
+                    found = time.monotonic()
                     self._identify(media, regions, expected)
                     media.regions = regions
+                    identified = time.monotonic()
             except BaseException:
                 path.unlink(missing_ok=True)
                 raise
             self.cache.add(media)
             speech = sum(region.seconds for region in regions)
             self.counters.add(prepared=1, audio_seconds=duration, compute_seconds=time.monotonic() - started)
+            print(f"[engine] prepared {duration:.0f} s of audio, {len(regions)} regions: download {downloaded - started:.1f} s, "
+                  f"waited {admitted - downloaded:.1f} s for analysis, speech {found - admitted:.1f} s, languages {identified - found:.1f} s", flush=True)
         except EngineError as error:
             self.counters.add(refused_full=1 if error.code == "engine_full" else 0, failed=0 if error.code == "engine_full" else 1)
             raise
