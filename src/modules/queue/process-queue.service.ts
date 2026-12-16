@@ -274,6 +274,9 @@ export class ProcessQueueService {
      * looked for work. Each kind is still read through its own index, in a
      * `LATERAL` subquery whose `LIMIT` is the room of that kind, and `FOR
      * UPDATE SKIP LOCKED` keeps the claim safe between replicas as before.
+     * The rows picked are updated by their ids as an array: joined to the
+     * picked set instead, the planner, which cannot know how many rows the
+     * kinds give, read the whole queue to hash it (20 ms at 100 000 rows).
      * Raw SQL because Prisma can express neither.
      *
      * @param rooms - Each kind with room, how much room, and its own condition.
@@ -310,8 +313,7 @@ export class ProcessQueueService {
                 "locked_by" = ${workerId},
                 "locked_at" = NOW(),
                 "updated_at" = NOW()
-            FROM "candidates"
-            WHERE "process_queue"."id" = "candidates"."id"
+            WHERE "process_queue"."id" = ANY(ARRAY(SELECT "id" FROM "candidates"))
             RETURNING ${ProcessQueueService.COLUMNS}
         `;
     }
