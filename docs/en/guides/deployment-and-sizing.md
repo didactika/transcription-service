@@ -43,8 +43,8 @@ The engine plans its work from three things: the cores of its container, the mem
 ```text
 analysis threads = ENGINE_ANALYSIS_THREADS (2), the lanes together at most cores / 4
 slots by cores   = (cores − analysis lanes × analysis threads) / (4 + 1)    (4 threads to plan with, 1 core for the download of each slot)
-slots by memory  = (memory × ENGINE_MEMORY_SHARE − weights of all models − one transcription per analysis lane − 128 MB per download)
-                   / (memory per transcription + 128 MB)
+slots by memory  = (memory × ENGINE_MEMORY_SHARE − weights of all models − memory of each analysis lane − 64 MB per download)
+                   / (memory per transcription + 64 MB)
 slots            = the smaller of the two, at least 1
 downloads        = slots
 threads per slot = (cores − analysis lanes × analysis threads − downloads) / slots, at most 8
@@ -56,17 +56,18 @@ The weights and the memory per transcription of each model are in the [Models re
 
 ### Worked examples with the default model
 
-`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription, `ENGINE_MEMORY_SHARE` 0.8, one analysis lane.
+`cohere-transcribe-2.0-nano`: 2048 MB of weights, 1280 MB per transcription, 768 MB per analysis lane, `ENGINE_MEMORY_SHARE` 0.9, one analysis lane.
 
 | Container | Budget | Analysis threads | Slots by cores | Slots by memory | Slots × threads | Downloads | Threads of the engine |
 |---|---|---|---|---|---|---|---|
-| 4 cores, 8 GiB | 6553 MB | 1 | 1 | 4 | 1 × 2 | 1 | 4 |
-| 8 cores, 8 GiB | 6553 MB | 2 | 1 | 4 | 1 × 5 | 1 | 8 |
-| 16 cores, 16 GiB | 13107 MB | 2 | 2 | 11 | 2 × 6 | 2 | 16 |
-| 20 cores, 6 GiB (production) | 4915 MB | 2 | 3 | 2 | 2 × 8 | 2 | 20 |
-| 32 cores, 16 GiB | 13107 MB | 2 | 6 | 11 | 6 × 4 | 6 | 32 |
+| 4 cores, 8 GiB | 7372 MB | 1 | 1 | 3 | 1 × 2 | 1 | 4 |
+| 8 cores, 8 GiB | 7372 MB | 2 | 1 | 3 | 1 × 5 | 1 | 8 |
+| 16 cores, 16 GiB | 14745 MB | 2 | 2 | 8 | 2 × 6 | 2 | 16 |
+| 20 cores, 6 GiB (production) | 5529 MB | 2 | 3 | 2 | 2 × 8 | 2 | 20 |
+| 20 cores, 8 GiB | 7372 MB | 2 | 3 | 3 | 3 × 5 | 3 | 20 |
+| 32 cores, 16 GiB | 14745 MB | 2 | 6 | 8 | 6 × 4 | 6 | 32 |
 
-With this model the cores are usually the limit; in the production container of 20 cores and 6 GiB the memory is, and the cores a third slot would have used go to the two slots there are. With heavier models, or several models, the memory becomes the limit more often: read `slots` and `thread_budget` in `GET /v1/operations/engine` after every change.
+With this model the cores are usually the limit; in the production container of 20 cores and 6 GiB the memory is, and the cores a third slot would have used go to the two slots there are. That third slot was measured: it brought the engine within 70 MiB of its limit ([Efficiency of the engine](page:studies/engine-efficiency)). With heavier models, or several models, the memory becomes the limit more often: read `slots` and `thread_budget` in `GET /v1/operations/engine` after every change.
 
 ### What the study measured
 
@@ -96,7 +97,7 @@ ENGINE_DOWNLOADS=1
 ENGINE_ANALYSIS_THREADS=1
 ```
 
-3 × 6 + 1 + 1 = 20 threads for 20 cores. One download at a time is enough while the media last less than the windows take to transcribe. Values set by hand are used as they are, except threads per slot that do not fit the cores: the engine does not check that they fit in the memory. Leave them at `0` unless you have measured your own machine.
+3 × 6 + 1 + 1 = 20 threads for 20 cores. One download at a time is enough while the media last less than the windows take to transcribe. Values set by hand are used as they are, except threads per slot that do not fit the cores; the engine does not refuse slots that do not fit in the memory, but its log says so ("more memory than the budget"). Leave them at `0` unless you have measured your own machine. This point needs 8 GB: in the production container of 6 GiB, three slots with batches of 8 reached 6074 MiB of 6144 MiB, and three with batches of 4 were no faster than the two slots the engine plans ([Efficiency of the engine](page:studies/engine-efficiency)).
 
 ### Cores the engine counts
 

@@ -69,7 +69,8 @@ Lo que se define en el entorno prevalece siempre sobre lo que dice el archivo.
 | `revision` | Sí | La revisión exacta que se descarga: el identificador completo del commit del repositorio, no un nombre de rama |
 | `languages` | Sí | Los códigos de idioma que transcribe el modelo, en minúsculas |
 | `memory_mb` | No | Memoria que ocupan los pesos una vez cargados, en mebibytes. Por defecto, 2048 |
-| `slot_memory_mb` | No | Memoria que ocupa cada transcripción simultánea, en mebibytes. Por defecto, 768 |
+| `slot_memory_mb` | No | Memoria que ocupa cada transcripción simultánea en su pico, con lotes de 8, en mebibytes. Por defecto, 768 |
+| `analysis_memory_mb` | No | Memoria que ocupa un carril de análisis cuando este modelo identifica los idiomas, en mebibytes. Por defecto, `slot_memory_mb` |
 
 Fije la revisión a un commit para que todos los despliegues ejecuten exactamente los mismos pesos, y para que un cambio en el repositorio no pueda alterar sus resultados sin que usted lo sepa.
 

@@ -8,6 +8,28 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Changed
 
+- Engine: the threads of OpenMP (PyTorch and CTranslate2) sleep while they wait
+  (`OMP_WAIT_POLICY=PASSIVE` unless the environment sets it), and the sessions of ONNX Runtime with
+  several threads do not spin (`session.intra_op.allow_spinning=0`). Spinning kept every thread of a
+  slot runnable between the operations of the decoder: three slots of 6 threads kept 17.2 threads
+  in the load of the node and 16.7 cores busy, and now keep 10.5 and 9.8, at 3.5 % less speed.
+- Engine: the memory plan uses figures measured in the engine. Cohere Transcribe 2.0 nano takes
+  1280 MB per transcription at its peak with batches of 8 (was 768 MB, measured up to 1194 MB with
+  three at once), an analysis lane takes `analysis_memory_mb` of the model that identifies languages
+  (new catalogue field, 768 MB for Cohere Transcribe; it was the memory of a transcription), a
+  download 64 MB (was 128 MB; ffmpeg measured 12 MB for audio and 16 MB for a 720p video), and
+  `ENGINE_MEMORY_SHARE` is 0.9 by default (was 0.8), since the figures are peaks. The production
+  container of 20 cores and 6 GiB keeps 2 slots of 8 threads; a third slot, which reached 6074 MiB
+  of 6144 MiB in the measurements, is never planned there. A container of 20 cores and 8 GiB now
+  plans 3 slots of 5 threads. Deployments that set `ENGINE_MEMORY_SHARE=0.8` must set 0.9 or remove
+  it, or a 6 GiB engine plans 1 slot. The log line of the plan tells the memory it counts on and
+  warns when slots set by hand need more than the budget.
+- Engine: Whisper tiny declares `analysis_memory_mb` 256 (measured 234 MiB for an hour), so naming
+  it as the language model beside Cohere Transcribe (`ENGINE_LANGUAGE_MODEL=whisper-tiny`) keeps the
+  two slots of a 6 GiB engine. It tells the languages of an hour in 12.7 to 24.5 s where Cohere
+  Transcribe takes 214.8 s; a queue of media without their language ran at 37.5 hours of audio per
+  hour instead of 13.7. The measurements are in the new study page "Efficiency of the engine".
+
 - Documentation, examples and comments describe requesters and media providers generically: the
   service assumes nothing about who orders a transcription or who hands the medium over. The
   `provide_media` example carries a plain signed HTTPS address, key examples use the invented
@@ -16,6 +38,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
   the messages. No message, field, routing key, setting or failure code changed.
 
 ### Fixed
+
+- Engine: analysing a medium read its whole audio into memory, several times over, to find its
+  speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
+  (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads
+  the cache in chunks of five minutes, with the same result to the bit: 187 MB for an hour, 258 MB
+  for twelve hours.
 
 - Orders: an order with a NUL character or broken UTF-16 anywhere could not be recorded in the
   inbox (`jsonb`), and the library put it back in the queue for ever, holding a prefetch slot. The
@@ -115,6 +143,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- Engine: analysing a medium read its whole audio into memory, several times over, to find its
+  speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
+  (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads
+  the cache in chunks of five minutes, with the same result to the bit: 187 MB for an hour, 258 MB
+  for twelve hours.
+
 - **Engine threads.** Every thread the engine runs is counted against the cores of its container:
   slots × threads per slot + analysis lanes × `ENGINE_ANALYSIS_THREADS` (new, 2; the lanes
   together at most a quarter of the cores) + downloads ≤ cores. ffprobe and ffmpeg run with
@@ -155,6 +189,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- Engine: analysing a medium read its whole audio into memory, several times over, to find its
+  speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
+  (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads
+  the cache in chunks of five minutes, with the same result to the bit: 187 MB for an hour, 258 MB
+  for twelve hours.
+
 - Worker: the result of a job is written only while its worker still holds the lease, in the
   same statement that checks it; a worker whose lease expired, or that handed its work back on
   shutdown, has its result and everything written with it discarded (`LeaseLostError`). Recovering
@@ -172,6 +212,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
   lane, speech, languages), so that the slow step of preparing can be told from the logs.
 
 ### Fixed
+
+- Engine: analysing a medium read its whole audio into memory, several times over, to find its
+  speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
+  (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads
+  the cache in chunks of five minutes, with the same result to the bit: 187 MB for an hour, 258 MB
+  for twelve hours.
 
 - The worker looks at the queue every second or so while work runs, not only when a process
   finishes: a long process (a medium being downloaded, a library being synchronised) no longer
@@ -201,6 +247,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
   expired.
 
 ### Fixed
+
+- Engine: analysing a medium read its whole audio into memory, several times over, to find its
+  speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
+  (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads
+  the cache in chunks of five minutes, with the same result to the bit: 187 MB for an hour, 258 MB
+  for twelve hours.
 
 - A request whose medium arrived while the job that asked for it was still running stayed queued
   with its address and no plan: the queue refused the new plan as a duplicate of the running one.
@@ -279,6 +331,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- Engine: analysing a medium read its whole audio into memory, several times over, to find its
+  speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
+  (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads
+  the cache in chunks of five minutes, with the same result to the bit: 187 MB for an hour, 258 MB
+  for twelve hours.
+
 - The engine no longer refuses a medium whose address, on an allowed host, redirects to a
   host off `MEDIA_ALLOWED_HOSTS`: a media provider may redirect to the storage that keeps
   the file, and every such medium failed with `media_host_not_allowed`. The list is asked of
@@ -313,6 +371,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
   configuration; left there, it is ignored.
 
 ### Fixed
+
+- Engine: analysing a medium read its whole audio into memory, several times over, to find its
+  speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
+  (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads
+  the cache in chunks of five minutes, with the same result to the bit: 187 MB for an hour, 258 MB
+  for twelve hours.
 
 - A fact nobody listens to no longer holds the outbox back. The broker returns such a message
   and the publisher tried it again every five seconds, for ever and ahead of the messages never

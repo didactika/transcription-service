@@ -35,7 +35,7 @@ El equipo era una estación de trabajo con un procesador Intel Core i9-14900KF. 
 
 | `ENGINE_MODEL` | Idiomas | Tasa de error de palabras | Velocidad | Memoria máxima | Pesos | Por transcripción |
 |---|---|---|---|---|---|---|
-| `cohere-transcribe-2.0-nano` | 14 | 3.38 % | 31.8× | 4.2 GB | 2048 MB | 768 MB |
+| `cohere-transcribe-2.0-nano` | 14 | 3.38 % | 31.8× | 4.2 GB | 2048 MB | 1280 MB |
 | `rumble-2-flash` | 45 | 4.07 % | 11.3× | 4.1 GB | 2560 MB | 1024 MB |
 | `whisper-large-v3-turbo` | 99 | 4.41 % | 10.0× | 3.9 GB | 1792 MB | 768 MB |
 | `whisper-large-v3` | 99 | 4.52 % | 5.6× | 7.7 GB | 4352 MB | 1280 MB |

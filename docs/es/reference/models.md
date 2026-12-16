@@ -14,7 +14,7 @@ Esta página describe todos los modelos que el motor conoce sin un archivo de ca
 | Repositorio y revisión | De dónde descarga el motor los pesos, en Hugging Face, y la revisión exacta que fija |
 | Adaptador y entorno de ejecución | La parte del motor que ejecuta el modelo y la biblioteca que hay debajo |
 | Memoria de los pesos | `memory_mb` del catálogo: memoria que ocupan los pesos una vez cargados. Es una cifra de planificación del motor, no una medición del estudio |
-| Memoria por transcripción | `slot_memory_mb` del catálogo: memoria que ocupa cada transcripción simultánea. También es una cifra de planificación |
+| Memoria por transcripción | `slot_memory_mb` del catálogo: memoria que ocupa cada transcripción simultánea en su pico. También es una cifra de planificación; la de Cohere Transcribe se midió en el motor ([Eficiencia del motor](page:studies/engine-efficiency)) |
 | Identifica idiomas | Si el modelo puede ser el modelo de idiomas |
 | Marca tiempos de palabra | Si el modelo da el inicio y el final de cada palabra |
 | Medido | Lo que midió el estudio para este modelo |
@@ -32,7 +32,7 @@ Cada modelo se publica con su propia licencia. Léala en el repositorio del mode
 
 | Nombre | Idiomas | Identifica idiomas | Marca tiempos de palabra | Memoria de los pesos | Memoria por transcripción | Tasa de error de palabras | Velocidad |
 |---|---|---|---|---|---|---|---|
-| `cohere-transcribe-2.0-nano` | 14 | Sí | Sí | 2048 MB | 768 MB | 3.38 % | 31.8× |
+| `cohere-transcribe-2.0-nano` | 14 | Sí | Sí | 2048 MB | 1280 MB | 3.38 % | 31.8× |
 | `rumble-2-flash` | 45 | No | No | 2560 MB | 1024 MB | 4.07 % | 11.3× |
 | `whisper-large-v3-turbo` | 99 | Sí | Sí | 1792 MB | 768 MB | 4.41 % | 10.0× |
 | `whisper-large-v3` | 99 | Sí | Sí | 4352 MB | 1280 MB | 4.52 % | 5.6× |
@@ -86,7 +86,8 @@ El modelo predeterminado. Un modelo de voz de 456 millones de parámetros que tr
 | Adaptador y entorno de ejecución | `cohere`; PyTorch mediante `transformers`, pesos de 32 bits |
 | Idiomas | Los 14 idiomas de Cohere Transcribe |
 | Memoria de los pesos | 2048 MB |
-| Memoria por transcripción | 768 MB |
+| Memoria por transcripción | 1280 MB, medidos en el motor con lotes de 8 |
+| Memoria de un carril de análisis | 768 MB (`analysis_memory_mb`) |
 | Identifica idiomas | Sí, a partir de las marcas de idioma del propio modelo |
 | Marca tiempos de palabra | Sí |
 
