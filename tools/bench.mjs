@@ -38,10 +38,10 @@ while (done < count) {
     done = 0;
 
     do {
-        const page = await (await fetch(`${base}/v1/transcriptions?status=completed&limit=200${cursor ? `&cursor=${cursor}` : ""}`, { headers })).json();
+        const page = await (await fetch(`${base}/v1/transcriptions?status=completed&limit=200&cursor=${cursor ?? ""}`, { headers })).json();
 
-        done += page.items.filter((item) => item.reference?.startsWith(run)).length;
-        cursor = page.next_cursor;
+        done += page.data.filter((item) => item.reference?.startsWith(run)).length;
+        cursor = page.pagination.nextCursor ?? null;
     } while (cursor);
 
     if (Date.now() - started > 3_600_000) throw new Error(`Only ${done} of ${count} completed in an hour`);

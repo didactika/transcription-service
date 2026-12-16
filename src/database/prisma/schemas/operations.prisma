@@ -79,6 +79,7 @@ model EngineCall {
   @@index([status])
   @@index([operation, status])
   @@index([createdAt])
+  @@index([updatedAt])
   @@map("engine_call")
   @@schema("operations")
 }

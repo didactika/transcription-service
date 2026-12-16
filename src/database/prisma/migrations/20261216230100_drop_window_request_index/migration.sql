@@ -1,0 +1,2 @@
+-- The claim of a window now works out the share of every request in one pass over the windows running or due, read through the claim index; nothing reads this index any more, and every write of a window paid for it. Only an index goes, no data. CONCURRENTLY, and alone in its migration, so that the workers writing to the queue are never blocked.
+DROP INDEX CONCURRENTLY IF EXISTS "operations"."process_queue_window_request_idx";
