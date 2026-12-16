@@ -88,12 +88,13 @@ Leave `media.url` out to give it later: the request is queued and, when its turn
 |---|---|
 | The order is valid | Stores the request and queues its plan |
 | The same `request.uuid` arrives again | Nothing: no new work is created |
-| The address of the medium may not be read | Stores the request as failed and publishes `transcription_failed` with `media_host_not_allowed` and `attempts: 0` |
+| The `request.uuid` belonged to a request past its retention | Nothing: no request is created |
+| The address of the medium may not be read | Stores the request as rejected and publishes `transcription_failed` with `media_host_not_allowed`, `attempts: 0` and `side: requester` |
 | The body does not follow the contract | Acknowledges the message, writes it to the log and never retries it |
 
 ### `provide_media`
 
-The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request goes back to the queue ahead of the others of its priority, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). It is also taken by a request being transcribed that asked for a new address after the previous one expired: its windows go on with it. An order for a request that is not waiting for its medium does nothing; an address that may not be read fails the request.
+The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request moves straight to `preparing`, ahead of the plans of its priority still waiting for their turn, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). It is also taken by a request being transcribed that asked for a new address after the previous one expired: its windows go on with it. An order for a request that is not waiting for its medium does nothing; an address that may not be read rejects the request.
 
 ```json
 { "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
@@ -109,7 +110,7 @@ The address of the medium of a request that was ordered without `media.url` and 
 }
 ```
 
-Windows that have not started are skipped; the audio kept by the engine and any stored result are deleted. The service publishes `transcription_canceled`.
+A request still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten, the audio kept by the engine is released and the service publishes `transcription_canceled`. A request that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and nothing is published: to get another transcription, order it again with a new `request.uuid`. A cancellation for a request past its retention does nothing.
 
 ## Consume the events
 
@@ -192,11 +193,11 @@ The timed words never travel in an event. Read them through the API.
   "uuid": "f9ed19a0-bdc1-4eb9-8ce7-6583539182ca",
   "fired_at": "2026-12-11T09:00:07.300Z",
   "request": { "uuid": "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "reference": "order-100001" },
-  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1 }
+  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1, "side": "requester" }
 }
 ```
 
-The codes are explained in [Errors](page:reference/errors). `retryable: true` means that a new order, with a new `request.uuid` and if needed a new address, can work. The service does not try the same request again.
+The codes are explained in [Errors](page:reference/errors). `retryable: true` means that a new order, with a new `request.uuid` and if needed a new address, can work. `side` says who has to act: `requester` when the request was rejected (its address, its medium or its languages), `service` when the service could not finish it. The service does not try the same request again.
 
 ### `transcription_canceled`
 
@@ -210,7 +211,7 @@ The codes are explained in [Errors](page:reference/errors). `retryable: true` me
 
 ### `media_requested`
 
-A request ordered without `media.url` has reached its turn: its status is `awaiting_media`. Answer with `provide_media`. Only as many requests wait for their medium at once as the engine has slots, so a short-lived read grant given now is still valid when the medium is read. Without an answer it is asked again every `MEDIA_REQUEST_TIMEOUT_MS` (10 minutes); after `MEDIA_REQUEST_ATTEMPTS` (3) questions the request fails with `media_unreachable`. When the address given stops opening the medium before the engine read it (the grant expired while the request waited for a window, or the engine restarted and has to read it again), a new one is asked for with another `media_requested`, counted among the same `MEDIA_REQUEST_ATTEMPTS`; the last one that does not open fails the request with `media_access_denied`.
+A request ordered without `media.url` has reached its turn: its status is `awaiting_media`. Answer with `provide_media`. Only `WORKER_PIPELINE_REQUESTS` requests (three per slot of the engine by default) are in the pipeline at once, so a short-lived read grant given now is still valid when the medium is read. Without an answer it is asked again every `MEDIA_REQUEST_TIMEOUT_MS` (10 minutes); after `MEDIA_REQUEST_ATTEMPTS` (3) questions the request is rejected with `media_unreachable`. When the address given stops opening the medium before the engine read it (the grant expired while the request waited for a window, or the engine restarted and has to read it again), a new one is asked for with another `media_requested`, counted among the same `MEDIA_REQUEST_ATTEMPTS`; the last one that does not open rejects the request with `media_access_denied`.
 
 ```json
 { "uuid": "5a2e9b3c-8d4f-4e1a-ab3c-4d5e6f7a8b92", "fired_at": "2026-12-11T12:00:00.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c", "reference": "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" }, "attempt": 1 }
@@ -218,7 +219,7 @@ A request ordered without `media.url` has reached its turn: its status is `await
 
 ### `notification_generated`
 
-An alert for operators: a background job of the service ended as failed. It is not addressed to the requester.
+An alert for operators. It is not addressed to the requester. `kind` says what happened: `transcription_job_failed`, a background job ran out of attempts (`details.job_type`, and for an order `details.order` with its kind); `engine_unauthorized`, the engine refuses the token of the service and the jobs wait for an operator; `engine_unavailable`, a job has found the engine not answering for longer than `ENGINE_UNAVAILABLE_GRACE_MS` and keeps waiting. Each process raises the same engine alert at most once every ten minutes.
 
 ```json
 {
@@ -275,6 +276,8 @@ A result that fits in one event has `part: { "index": 0, "count": 1 }`, so the s
 
 The subscriber stores each message in its inbox and records the order in the queue of the worker (`ORDER_INTAKE`), the orders that arrive together with one statement, and only then acknowledges it. The worker applies the recorded orders in batches of up to 200, in one transaction: cancellations first, then `provide_media`, then the new requests. So the queue of the broker empties as fast as orders arrive, and an order that unblocks work (a cancellation, a medium) never waits behind thousands of others.
 
+Each kind of order is applied together, inside a savepoint. When that fails, only its own writes are undone and its orders are applied one by one: an order that fails is tried again later on its own, counting the attempt and waiting longer each time, while the others are applied. An order that runs out of attempts (`WORKER_MAX_ATTEMPTS`) fails its request with `transcription_failed` (`retries_exhausted`, `side: service`) and raises `notification_generated` with `job_type: ORDER_INTAKE` and `details.order`. When the subscriber stops, it stops taking messages before it writes the orders it holds; it runs a single consumer.
+
 ## Order and repetition
 
 The bus does not promise that messages arrive in the order they were sent, or only once. The service is built for that, and a consumer must be too.
@@ -284,7 +287,8 @@ The bus does not promise that messages arrive in the order they were sent, or on
 | No order between messages is agreed | `transcription_completed` may arrive before `transcription_started`. Decide by `fired_at`, not by arrival |
 | A message may arrive twice | Recognise it by its `uuid` and ignore the repetition |
 | An order may be sent twice | The service ignores the repetition, by the `uuid` of the message and by `request.uuid` |
-| A cancellation may arrive before its request | The service stores the request as canceled; when the order to transcribe arrives it creates no work |
+| A cancellation may arrive before its request | The service stores the request as canceled (history reason `canceled_before_arrival`); when the order to transcribe arrives it creates no work |
+| A cancellation may arrive after its request ended | Nothing changes and nothing is published; the result stays until its retention ends |
 | An event is published if and only if its change was saved | Events are written in the same database transaction as the change and sent afterwards by the publisher |
 
 A consumer that keeps, for each request, the `fired_at` of the newest event it applied reaches the same final state whatever the order of arrival.

@@ -8,10 +8,12 @@ PENDING --> PROCESSING : a worker claims it and holds a lease
 RETRYING --> PROCESSING : available again
 PROCESSING --> COMPLETED : done
 PROCESSING --> RETRYING : retry later, one attempt spent
-PROCESSING --> PENDING : the engine is full, no attempt spent
+PROCESSING --> PENDING : the engine is full, away or refuses\nthe token; no attempt spent
 PROCESSING --> PROCESSING : the lease expired, another worker takes it
-PROCESSING --> FAILED : attempts run out, or a failure that cannot pass
-PROCESSING --> SKIPPED : the request was canceled or closed
+PROCESSING --> FAILED : attempts run out, a failure that cannot pass,\nor a wait past its ceiling
+PROCESSING --> SKIPPED : its request ended, or its window is gone
+PENDING --> SKIPPED : its request ended
+RETRYING --> SKIPPED : its request ended
 PROCESSING --> MISSING_INFORMATION : the request is gone
 PENDING --> CANCELED : superseded
 COMPLETED --> [*]
@@ -19,4 +21,10 @@ FAILED --> [*]
 SKIPPED --> [*]
 CANCELED --> [*]
 MISSING_INFORMATION --> [*]
+
+note right of SKIPPED
+  details.skippedReason:
+  request_canceled, request_failed,
+  request_ended, window_gone
+end note
 @enduml

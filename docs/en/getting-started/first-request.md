@@ -47,13 +47,15 @@ The answer is `201 Created` with the transcription in the status `queued`:
   "priority": "normal",
   "source": "api",
   "status": "queued",
-  "media": { "host": "media.example.org", "content_type": "audio/mp4" },
+  "stage": null,
+  "waiting_for": "pipeline",
+  "media": { "host": "media.example.org", "content_type": "audio/mp4", "requests": 0, "attempt": 0 },
   "options": { "languages": [], "word_timestamps": false, "segmentation": { "max_chars": 84, "max_seconds": 6 } },
   "language": null,
   "languages": [],
   "duration_seconds": null,
   "speech_seconds": null,
-  "windows": { "total": 0, "done": 0 },
+  "windows": { "total": 0, "done": 0, "running": 0 },
   "failure": null,
   "history": [{ "status": "queued", "at": "2026-12-11T09:00:01.000Z" }],
   "created_at": "2026-12-11T09:00:01.000Z",
@@ -70,7 +72,7 @@ If the answer is `422` with the code `media_host_not_allowed`, the host of the a
 curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 ```
 
-`status` moves through `queued`, `planning`, `transcribing` and `assembling`. While it is `transcribing`, `windows.done` of `windows.total` shows the progress. Ask again every few seconds until the status is `completed`:
+`status` moves through `queued`, `preparing`, `prepared`, `transcribing` and `assembling`. While it is `transcribing`, `windows.done` and `windows.running` of `windows.total` show the progress, and `waiting_for` says what the transcription waits for when nothing is being done for it ([How it works](page:concepts/how-it-works) lists every value). Ask again every few seconds until the status is `completed`:
 
 ```json
 {
@@ -79,18 +81,21 @@ curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
   "priority": "normal",
   "source": "api",
   "status": "completed",
-  "media": { "host": "media.example.org", "content_type": "audio/mp4" },
+  "stage": null,
+  "waiting_for": null,
+  "media": { "host": "media.example.org", "content_type": "audio/mp4", "requests": 0, "attempt": 1 },
   "options": { "languages": [], "word_timestamps": false, "segmentation": { "max_chars": 84, "max_seconds": 6 } },
   "language": "es",
   "languages": [{ "language": "es", "speech_seconds": 3120.4, "share": 1, "confidence": 0.97, "transcribed": true }],
   "duration_seconds": 3605.2,
   "speech_seconds": 3120.4,
-  "windows": { "total": 6, "done": 6 },
+  "windows": { "total": 6, "done": 6, "running": 0 },
   "failure": null,
   "history": [
     { "status": "queued", "at": "2026-12-11T09:00:01.000Z" },
-    { "status": "planning", "at": "2026-12-11T09:00:01.200Z" },
-    { "status": "transcribing", "at": "2026-12-11T09:00:39.800Z" },
+    { "status": "preparing", "at": "2026-12-11T09:00:01.200Z" },
+    { "status": "prepared", "at": "2026-12-11T09:00:39.800Z" },
+    { "status": "transcribing", "at": "2026-12-11T09:00:41.120Z" },
     { "status": "assembling", "at": "2026-12-11T09:02:17.300Z" },
     { "status": "completed", "at": "2026-12-11T09:02:17.520Z" }
   ],
@@ -100,7 +105,7 @@ curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 }
 ```
 
-If the status is `failed`, `failure.reason_code` says why. [Errors](page:reference/errors) lists every code.
+If the status is `rejected` (something about the medium or its address) or `failed` (the service could not finish it), `failure.reason_code` says why. [Errors](page:reference/errors) lists every code.
 
 ## 4. Read the result
 

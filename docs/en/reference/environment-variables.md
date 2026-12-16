@@ -76,8 +76,9 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 | `ENGINE_URL` | `http://engine:8090` | `api`, `worker` | An `http://` or `https://` address | Where the engine is |
 | `ENGINE_TOKEN_FILE` | None | `api`, `worker` | Path of a file | File with the token shared with the engine, at least 32 characters. It wins over `ENGINE_TOKEN`. One of the two is required |
 | `ENGINE_TOKEN` | None | `api`, `worker` | Text, at least 32 characters | The token itself. Prefer the file, which keeps the secret out of the environment |
-| `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Whole number, at least 1000 | Longest wait for one call to the engine, 30 minutes by default. Raise it only for very long media read from slow hosts |
-| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | `api`, `worker` | Whole number, 0 or more | How long the engine may not answer (no connection, or 502, 503, 504) before its calls count as failures. Meanwhile the jobs wait without spending attempts and nothing is written to `engine_call`; `0` turns it off |
+| `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Whole number, at least 1000 | Longest time a call to the engine may go without a byte, 30 minutes by default. Raise it only for very long media read from slow hosts |
+| `ENGINE_CALL_DEADLINE_MS` | `7200000` | `api`, `worker` | Whole number, at least 1000 | Longest time of one call to the engine in all, two hours by default, besides `ENGINE_TIMEOUT_MS`. Past it the connection is closed and the engine stops working on the call |
+| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | `api`, `worker` | Whole number, 0 or more | How long a job may find the engine not answering (no connection, or 502, 503, 504) before `notification_generated` (`engine_unavailable`) alerts the operators. The jobs wait without spending attempts as long as the engine is away, up to the six hours the worker allows any wait; then the request fails with `engine_unavailable`. `0` alerts at once |
 | `ENGINE_CAPACITY_REFRESH_MS` | `60000` | `api`, `worker` | Whole number, at least 1000 | How often the slots of the engine are read again; the worker never sends it more calls at once |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | `api`, `worker` | Whole number, at least 100 | How long a job waits when the engine is full and does not say for how long |
 
@@ -98,11 +99,11 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 |---|---|---|---|---|
 | `WORKER_CONCURRENCY` | `0` | `worker` | 0 to 256 | Windows one worker runs at once at most. `0`: as many as the engine has slots. A bigger value is lowered to the slots |
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | 1 to 64 | Plans one worker runs at once, never more than the downloads of the engine. Each plan reads the audio of one medium |
-| `WORKER_PIPELINE_REQUESTS` | `0` | `worker` | 0 to 1000 | Requests in the pipeline at most (waiting for their medium, holding it before their plan, being prepared or transcribed) before another order is asked for its medium. `0`: three per slot of the engine |
+| `WORKER_PIPELINE_REQUESTS` | `0` | `worker` | 0 to 1000 | Requests in the pipeline at most (in `awaiting_media`, `preparing`, `prepared` or `transcribing`, plus plans claimed and not started yet) before another queued request is let in, whether asked through the API or by an order. `0`: three per slot of the engine |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | 1 to 50 | Attempts of a job before it fails its request |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Whole number, at least 50 | Shortest wait between two looks at the queue |
 | `MEDIA_REQUEST_TIMEOUT_MS` | `600000` | `worker` | Whole number, at least 10000 | How long a request ordered without the address of its medium waits for `provide_media` before `media_requested` is published again |
-| `MEDIA_REQUEST_ATTEMPTS` | `3` | `worker` | 1 to 20 | How many times the medium is asked for before the request fails with `media_unreachable` |
+| `MEDIA_REQUEST_ATTEMPTS` | `3` | `worker` | 1 to 20 | How many times the medium is asked for before the request is rejected with `media_unreachable` |
 | `WORKER_POLL_MAX_MS` | `5000` | `worker` | Whole number, at least 100 | Longest wait between two looks at the queue when it is empty. The reservation of a job lasts ten times this value and at least five minutes |
 
 ### Retention
@@ -112,7 +113,8 @@ All are read by `worker`. Each is a whole number, at least 1, except `RETENTION_
 | Variable | Default | What it does |
 |---|---|---|
 | `RETENTION_INTERVAL_MS` | `3600000` | How often the cleaning jobs are queued, one hour by default |
-| `RETENTION_REQUEST_DAYS` | `30` | Days a finished request is kept |
+| `RETENTION_REQUEST_DAYS` | `30` | Days a finished request is kept; it then leaves a tombstone |
+| `RETENTION_TOMBSTONE_DAYS` | `365` | Days the tombstone of a deleted request is kept; meanwhile its `request.uuid` cannot be used again |
 | `RETENTION_FINISHED_JOB_DAYS` | `7` | Days a finished job is kept in the queue table |
 | `RETENTION_FAILED_JOB_DAYS` | `30` | Days a failed job is kept, to investigate it |
 | `RETENTION_ENGINE_CALL_DAYS` | `30` | Days the log of calls to the engine is kept |
@@ -205,8 +207,10 @@ The operating point of the study is 3 slots, 6 threads per slot and batches of 4
 |---|---|---|---|
 | `MEDIA_ALLOWED_HOSTS` | Empty | Hosts separated by commas | Hosts that may hand a medium over, checked again when the audio is read. Where one of them redirects to is not asked to be on the list. Use the same value as in the control plane |
 | `ALLOW_PRIVATE_NETWORKS` | `false` | `true`, `false` | Accept HTTP and private addresses. Only for tests and closed networks |
-| `MAX_MEDIA_SECONDS` | `43200` | Whole number, at least 1 | Longest medium accepted, 12 hours by default. A longer one fails with `media_too_long` |
+| `MAX_MEDIA_SECONDS` | `43200` | Whole number, at least 1 | Longest medium accepted, 12 hours by default. A longer one is rejected with `media_too_long` |
 | `MEDIA_TIMEOUT_SECONDS` | `3600` | Whole number, at least 1 | Longest time to read the audio of one medium, one hour by default |
+| `MEDIA_TIMEOUT_PER_SECOND` | `0.25` | Decimal, at least 0 | Seconds a download may take per second of media, once ffprobe knows its length; the download is stopped at `MEDIA_TIMEOUT_PER_SECOND` × length + `MEDIA_TIMEOUT_MARGIN_SECONDS`, never later than `MEDIA_TIMEOUT_SECONDS` |
+| `MEDIA_TIMEOUT_MARGIN_SECONDS` | `120` | Whole number, at least 1 | Seconds added to the proportional download time; when the length of the media is unknown, only `MEDIA_TIMEOUT_SECONDS` applies. |
 | `MEDIA_MAX_BYTES` | `21474836480` | Whole number, at least 1 | Declared limit of the size of one medium, 20 GiB by default. The engine reads and checks the variable; in version 1.0.0 the limits applied while reading a medium are its duration and the timeout |
 
 ### Cache

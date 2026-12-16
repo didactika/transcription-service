@@ -32,13 +32,13 @@ La posición vertical de una entidad expresa su importancia para el objetivo del
 
 | Entidad | Nivel | Definición | Atributos clave | Atributos omitidos y por qué |
 | --- | --- | --- | --- | --- |
-| Request | 1 | Una petición del texto de un medio, por la API o por una orden. | `uuid`, `reference`, `priority`, `status`, `history`, `languages`, `failure` | Los contadores de avance y los tiempos están en el [modelo de datos](../design/data-model/data-model.svg). |
+| Request | 1 | Una petición del texto de un medio, por la API o por una orden. | `uuid`, `reference`, `priority`, `status`, `stage`, `waiting_for`, `history`, `languages`, `failure` | Los contadores de avance y los tiempos están en el [modelo de datos](../design/data-model/data-model.svg). Pasada su retención solo queda una lápida, para rechazar su `request.uuid`. |
 | Medium | 2 | El archivo de audio o vídeo situado en una dirección HTTPS. Solo se lee su audio, en un canal a 16 kHz. | `url`, `host`, `content_type`, `duration_seconds` | La dirección se olvida al cerrarse la solicitud; solo queda el host. |
-| Window | 2 | Un tramo de unos `WINDOW_SECONDS` de un medio, cortado entre regiones, que se transcribe por separado. | `index`, `start_ms`, `end_ms`, `regions`, `words` | Se borra una vez montado el resultado. |
+| Window | 2 | Un tramo de unos `WINDOW_SECONDS` de un medio, cortado entre regiones, que se transcribe por separado. | `index`, `start_ms`, `end_ms`, `regions`, `status`, `words` | Se borra una vez montado el resultado, o cuando su solicitud termina de otro modo. |
 | Transcript | 2 | El resultado de una solicitud completada. | `segments`, `words`, `sha256`, `bytes`, `models`, `expires_at` | |
 | Region | 3 | Un tramo de habla continua, con el idioma que se oye en él. | `start_ms`, `end_ms`, `language` | Vive dentro de su ventana, no en una tabla propia. |
 | Segment | 3 | Una línea del resultado: un inicio, un final, un texto y un idioma. | `start`, `end`, `text`, `language` | |
-| Job | 3 | Una unidad de trabajo de la cola: planificación, ventana, montaje, liberación o retención. | `type`, `status`, `attempts`, `available_at` | |
+| Job | 3 | Una unidad de trabajo de la cola: entrada de órdenes, planificación, ventana, montaje, liberación o retención. | `type`, `status`, `attempts`, `available_at` | |
 | Model | 4 | Un modelo de voz del catálogo del motor, con los idiomas que transcribe. | nombre, idiomas, memoria | El catálogo es configuración del motor, no una tabla. |
 | Credential | 4 | Una clave de servicio o un token que identifica a un solicitante y lleva permisos. | identificador, permisos, caducidad | De una clave de servicio solo se guarda el hash, en un fichero. |
 | Message | 4 | Una orden recibida o un evento publicado en el bus. | tipo, `uuid`, `fired_at` | Los guarda la librería de mensajería. |
@@ -47,27 +47,29 @@ La posición vertical de una entidad expresa su importancia para el objetivo del
 
 | ID | Regla | Entidades | Origen |
 | --- | --- | --- | --- |
-| RN-001 | Un `request.uuid` repetido no crea trabajo nuevo; uno usado por otro solicitante se rechaza. | Request | `RequestsService.store`, `repeated` |
+| RN-001 | Un `request.uuid` repetido no crea trabajo nuevo, tampoco mientras se conserva la lápida de su solicitud tras su retención; uno usado por otro solicitante se rechaza. | Request | `RequestsService.store`, `repeated`, `submitOrders` |
 | RN-002 | Solo se leen direcciones HTTPS sin credenciales, de un host permitido y fuera de redes privadas; el motor vuelve a comprobar cada dirección resuelta, y que una redirección de un host permitido sigue en HTTPS y en direcciones públicas. | Medium | `MediaAddress.check`, `engine/speech_engine/media.py` |
 | RN-003 | Los idiomas se detectan región a región; un único idioma esperado lo fija y varios acotan la elección. | Region | `engine/speech_engine/regions.py` |
-| RN-004 | Ningún segmento mezcla dos idiomas; un idioma secundario sin modelo se deja fuera y se lista con `transcribed: false`; un medio en el que ninguno de sus idiomas tiene modelo falla con `language_unsupported`. | Segment, Model | `PlanRunner`, `SegmentBuilder` |
+| RN-004 | Ningún segmento mezcla dos idiomas; un idioma secundario sin modelo se deja fuera y se lista con `transcribed: false`; un medio en el que ninguno de sus idiomas tiene modelo se rechaza con `language_unsupported`. | Segment, Model | `PlanRunner`, `SegmentBuilder` |
 | RN-005 | Un medio sin habla se completa sin segmentos. | Request, Transcript | `PlanRunner`, `AssemblyRunner` |
-| RN-006 | Un motor lleno hace esperar al trabajo sin gastar un intento; un motor que perdió el medio lo vuelve a leer. | Job | `EngineOutcomes`, `WindowRunner.prepareAgain` |
+| RN-006 | Un motor lleno, que no responde o que rechaza el token del servicio hace esperar al trabajo sin gastar un intento; un motor que perdió el medio lo vuelve a leer. | Job | `EngineOutcomes`, `WindowRunner.prepareAgain` |
 | RN-007 | Un solicitante solo ve sus propias solicitudes, salvo que tenga `transcriptions:read_all`; cualquier otra responde `404`. | Request, Credential | `RequestsService.visible` |
 | RN-008 | Un resultado existe desde que se completa hasta `RESULT_RETENTION_HOURS` después. | Transcript | `AssemblyRunner`, `RetentionRunner` |
-| RN-009 | Una cancelación que llega antes que su solicitud deja la solicitud cancelada, y la solicitud no crea trabajo al llegar. | Request, Message | `RequestsService.cancelOrder` |
+| RN-009 | Una cancelación que llega antes que su solicitud deja la solicitud cancelada, y la solicitud no crea trabajo al llegar; una de una solicitud que ya superó su retención no hace nada. | Request, Message | `RequestLedger.cancel` |
 | RN-010 | Cada evento nombra su solicitud solo por `uuid` y `reference`; un resultado mayor que `EVENT_MAX_BYTES` viaja en partes ordenadas, cada una con la huella del total. | Message, Transcript | `TranscriptParts` |
 | RN-011 | Un evento se publica si y solo si su cambio se guardó. | Message | `EventOutbox` |
 | RN-012 | Un trabajo que agota sus intentos hace fallar su solicitud y lanza `notification_generated`. | Job, Request | `ServiceWorker` |
 | RN-013 | Con la comprobación de firmas activa, se rechaza una orden sin firma, alterada o ajena; si se exige cifrado, se rechaza `media.url` en claro. | Message | `MessageGuard` |
-| RN-014 | Cancelar una solicitud completada borra su resultado. | Request, Transcript | `RequestLedger.cancel` |
+| RN-014 | Una cancelación solo se aplica a una solicitud en la que todavía se está trabajando; una solicitud que terminó conserva su estado y su resultado, y no se publica nada. | Request, Transcript | `RequestLedger.cancel` |
 | RN-015 | Una clave de servicio quitada de `AUTH_KEYS_FILE` deja de aceptarse sin reiniciar. | Credential | `ServiceKeyStore` |
 | RN-016 | Los modelos salen de la configuración: `ENGINE_MODEL`, `ENGINE_LANGUAGE_MODEL`, `ENGINE_LANGUAGE_ROUTES` y `MODELS_FILE`. | Model | `engine/speech_engine/catalogue.py` |
 | RN-017 | Solo `RequestLedger` cambia el estado de una solicitud, y solo desde el estado que leyó, en una sentencia que además escribe el historial. | Request | `RequestLedger.move` |
+| RN-018 | Una solicitud termina `rejected` cuando solo su solicitante puede actuar (su dirección, su medio, sus idiomas) y `failed` cuando el servicio no pudo terminarla; `failure.side` indica cuál. | Request | `FailureSides` |
+| RN-019 | Como mucho se trabaja a la vez en `WORKER_PIPELINE_REQUESTS` solicitudes; una solicitud en cola espera su turno, entra una por cada plan tomado, y una solicitud cuyo medio ya se dio nunca queda retenida. | Request, Job | `ServiceWorker.claimCondition` |
 
 ## Ciclos de vida
 
-Diagrama de estados de una solicitud. `completed`, `failed` y `canceled` son finales, salvo que una solicitud completada o fallida todavía se puede cancelar.
+Diagrama de estados de una solicitud. `completed`, `rejected`, `failed` y `canceled` son finales. `stage` y `waiting_for` dan más detalle dentro de un estado.
 
 ![Ciclo de vida de una solicitud](./entity-states/entity-states.svg)
 

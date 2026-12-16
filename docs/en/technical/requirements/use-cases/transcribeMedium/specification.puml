@@ -8,18 +8,19 @@ state "transcribeMedium" as transcribeMedium {
   state " " as Planned
   state " " as Windows
   state " " as Assembled
-  state " " as Failed
+  state " " as Ended
 
   [*] --> Queued
-  Queued --> Failed : System cannot read the medium or no language has a model
-  Queued --> Planned : System finds the regions of speech and their languages
+  Queued --> Planned : System lets the request into the pipeline, finds the regions of speech and their languages
+  Queued --> Ended : System rejects a medium it cannot read or whose languages have no model
   Planned --> Assembled : System completes a medium without speech with no segments
   Planned --> Windows : System cuts the speech into windows and queues one job per window
-  Windows --> Windows : System waits while the engine is full, prepares a lost medium again
-  Windows --> Failed : System runs out of attempts
+  Windows --> Windows : System waits while the engine is full, away or refuses the token; reads a lost medium again
+  Windows --> Ended : System fails the request when attempts or waits run out, or the engine refuses the call
   Windows --> Assembled : System joins the words of every window into segments
+  Assembled --> Ended : System fails a result that cannot be cut into events
   Assembled --> [*]
-  Failed --> [*]
+  Ended --> [*]
 
   note on link
     Worker: TRANSCRIPTION_PLAN, WINDOW, ASSEMBLY

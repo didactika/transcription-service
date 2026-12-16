@@ -48,9 +48,9 @@ Whoever runs the service checks that it is alive and ready, how much work is wai
 | Step | Actor | System |
 | --- | --- | --- |
 | 1 | Reads `/health/live` and `/health/ready`. | Answers whether the process lives and whether the database answers. |
-| 2 | Reads `/v1/operations/queue` and `/v1/operations/metrics`. | Counts the jobs by type and status and the durations of the last hour, as JSON or Prometheus text. |
+| 2 | Reads `/v1/operations/queue` and `/v1/operations/metrics`. | Counts the jobs that wait, run, are retried or failed, by type, reusing the counts for five seconds, and the durations of the last hour, as JSON or Prometheus text. |
 | 3 | Reads `/v1/operations/engine`. | Answers the slots, threads, batch size, models and languages of the engine. |
-| 4 |  | Every `RETENTION_INTERVAL_MS` deletes what passed its retention, target by target, in batches. |
+| 4 |  | Every `RETENTION_INTERVAL_MS` deletes what passed its retention, target by target, in batches; a finished request leaves a tombstone for `RETENTION_TOMBSTONE_DAYS`. |
 
 ## Alternative flows
 
@@ -58,6 +58,7 @@ Whoever runs the service checks that it is alive and ready, how much work is wai
 | --- | --- | --- | --- | --- |
 | A1 | 1 | The database does not answer. | Answers `503`. | End |
 | A2 | 4 | A job of a request ends in `FAILED`. | Fails the request and publishes `notification_generated`. | End |
+| A3 | 4 | The engine refuses the token of the service, or a job finds it not answering for longer than `ENGINE_UNAVAILABLE_GRACE_MS`. | Publishes `notification_generated` (`engine_unauthorized` or `engine_unavailable`), at most once every ten minutes per process; the jobs keep waiting. | Step 4 |
 
 ## Business rules
 

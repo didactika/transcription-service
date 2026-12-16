@@ -60,12 +60,13 @@ An application has an audio or video file at an address and needs its text, with
 | A1 | 1 | The body does not follow the schema, or the address may not be read. | Answers `400` or `422 media_host_not_allowed`; nothing is stored. | End |
 | A2 | 3 | The same requester already sent this `request.uuid`. | Answers `200` with the stored request and creates no new work. | End |
 | A3 | 3 | Another requester used this `request.uuid`. | Answers `409 request_uuid_taken`. | End |
+| A4 | 3 | This `request.uuid` belonged to a request past its retention. | Answers `409 request_uuid_expired`; nothing is stored. | End |
 
 ## Business rules
 
 | ID | Rule |
 | --- | --- |
-| RN-001 | A repeated `request.uuid` creates no new work. |
+| RN-001 | A repeated `request.uuid` creates no new work, also while the tombstone of its request is kept. |
 | RN-002 | Only HTTPS addresses without credentials, of an allowed host and outside private networks are read. |
 
 ## Specification

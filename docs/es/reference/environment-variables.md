@@ -76,8 +76,9 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 | `ENGINE_URL` | `http://engine:8090` | `api`, `worker` | Una dirección `http://` o `https://` | Dónde está el motor |
 | `ENGINE_TOKEN_FILE` | Ninguno | `api`, `worker` | Ruta de un archivo | Archivo con el token compartido con el motor, de al menos 32 caracteres. Tiene prioridad sobre `ENGINE_TOKEN`. Una de las dos es obligatoria |
 | `ENGINE_TOKEN` | Ninguno | `api`, `worker` | Texto, de al menos 32 caracteres | El propio token. Es preferible el archivo, que mantiene el secreto fuera del entorno |
-| `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Número entero, como mínimo 1000 | Espera máxima de una llamada al motor, 30 minutos por defecto. Auméntela solo para medios muy largos leídos de hosts lentos |
-| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | `api`, `worker` | Número entero, 0 o más | Cuánto puede tardar el motor en responder (sin conexión, o 502, 503, 504) antes de que sus llamadas cuenten como fallos. Mientras tanto los trabajos esperan sin gastar intentos y no se escribe nada en `engine_call`; `0` lo desactiva |
+| `ENGINE_TIMEOUT_MS` | `1800000` | `api`, `worker` | Número entero, como mínimo 1000 | Tiempo máximo que una llamada al motor puede pasar sin recibir un byte, 30 minutos por defecto. Auméntela solo para medios muy largos leídos de hosts lentos |
+| `ENGINE_CALL_DEADLINE_MS` | `7200000` | `api`, `worker` | Número entero, como mínimo 1000 | Duración máxima de una llamada al motor en total, dos horas por defecto, además de `ENGINE_TIMEOUT_MS`. Pasado ese tiempo se cierra la conexión y el motor deja de trabajar en la llamada |
+| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | `api`, `worker` | Número entero, 0 o más | Cuánto tiempo puede un trabajo encontrar el motor sin responder (sin conexión, o 502, 503, 504) antes de que `notification_generated` (`engine_unavailable`) avise a los operadores. Los trabajos esperan sin gastar intentos mientras el motor no esté, hasta las seis horas que el worker permite a cualquier espera; después la solicitud falla con `engine_unavailable`. `0` avisa de inmediato |
 | `ENGINE_CAPACITY_REFRESH_MS` | `60000` | `api`, `worker` | Número entero, como mínimo 1000 | Cada cuánto se vuelven a leer las ranuras del motor; el worker nunca le envía más llamadas a la vez |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | `api`, `worker` | Número entero, como mínimo 100 | Cuánto espera un trabajo cuando el motor está lleno y no indica cuánto esperar |
 
@@ -98,11 +99,11 @@ Cada proceso define `RUNTIME_NAME` por sí mismo al arrancar; no la defina. La i
 |---|---|---|---|---|
 | `WORKER_CONCURRENCY` | `0` | `worker` | De 0 a 256 | Ventanas que un worker ejecuta a la vez como mucho. `0`: tantas como ranuras tiene el motor. Un valor mayor se reduce a las ranuras |
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | De 1 a 64 | Planes que un worker ejecuta a la vez, nunca más que las descargas del motor. Cada plan lee el audio de un medio |
-| `WORKER_PIPELINE_REQUESTS` | `0` | `worker` | De 0 a 1000 | Solicitudes en la tubería como máximo (esperando su medio, con él antes de su plan, en preparación o en transcripción) antes de pedir el medio de otra orden. `0`: tres por ranura del motor |
+| `WORKER_PIPELINE_REQUESTS` | `0` | `worker` | De 0 a 1000 | Solicitudes en la tubería como máximo (en `awaiting_media`, `preparing`, `prepared` o `transcribing`, más los planes tomados que aún no han empezado) antes de dejar entrar otra solicitud en cola, pedida por la API o por una orden. `0`: tres por ranura del motor |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | De 1 a 50 | Intentos de un trabajo antes de que haga fallar su solicitud |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Número entero, como mínimo 50 | Espera mínima entre dos consultas a la cola |
 | `MEDIA_REQUEST_TIMEOUT_MS` | `600000` | `worker` | Número entero, como mínimo 10000 | Cuánto espera una solicitud ordenada sin la dirección de su medio a `provide_media` antes de volver a publicar `media_requested` |
-| `MEDIA_REQUEST_ATTEMPTS` | `3` | `worker` | De 1 a 20 | Cuántas veces se pide el medio antes de que la solicitud falle con `media_unreachable` |
+| `MEDIA_REQUEST_ATTEMPTS` | `3` | `worker` | De 1 a 20 | Cuántas veces se pide el medio antes de que la solicitud se rechace con `media_unreachable` |
 | `WORKER_POLL_MAX_MS` | `5000` | `worker` | Número entero, como mínimo 100 | Espera máxima entre dos consultas a la cola cuando está vacía. La reserva de un trabajo dura diez veces este valor y como mínimo cinco minutos |
 
 ### Retención
@@ -112,7 +113,8 @@ Todas las lee `worker`. Cada una es un número entero, como mínimo 1, salvo `RE
 | Variable | Valor predeterminado | Qué hace |
 |---|---|---|
 | `RETENTION_INTERVAL_MS` | `3600000` | Cada cuánto se ponen en cola los trabajos de limpieza, una hora por defecto |
-| `RETENTION_REQUEST_DAYS` | `30` | Días que se conserva una solicitud terminada |
+| `RETENTION_REQUEST_DAYS` | `30` | Días que se conserva una solicitud terminada; después deja una lápida |
+| `RETENTION_TOMBSTONE_DAYS` | `365` | Días que se conserva la lápida de una solicitud eliminada; mientras tanto su `request.uuid` no puede usarse de nuevo |
 | `RETENTION_FINISHED_JOB_DAYS` | `7` | Días que se conserva un trabajo terminado en la tabla de la cola |
 | `RETENTION_FAILED_JOB_DAYS` | `30` | Días que se conserva un trabajo fallido, para investigarlo |
 | `RETENTION_ENGINE_CALL_DAYS` | `30` | Días que se conserva el registro de llamadas al motor |
@@ -205,8 +207,10 @@ El punto de trabajo del estudio es de 3 ranuras, 6 hilos por ranura y lotes de 4
 |---|---|---|---|
 | `MEDIA_ALLOWED_HOSTS` | Vacía | Hosts separados por comas | Hosts que pueden entregar un medio; se comprueban de nuevo al leer el audio. A donde redirige uno de ellos no se le exige estar en la lista. Use el mismo valor que en el plano de control |
 | `ALLOW_PRIVATE_NETWORKS` | `false` | `true`, `false` | Acepta HTTP y direcciones privadas. Solo para pruebas y redes cerradas |
-| `MAX_MEDIA_SECONDS` | `43200` | Número entero, como mínimo 1 | Medio más largo que se acepta, 12 horas por defecto. Uno más largo falla con `media_too_long` |
+| `MAX_MEDIA_SECONDS` | `43200` | Número entero, como mínimo 1 | Medio más largo que se acepta, 12 horas por defecto. Uno más largo se rechaza con `media_too_long` |
 | `MEDIA_TIMEOUT_SECONDS` | `3600` | Número entero, como mínimo 1 | Tiempo máximo para leer el audio de un medio, una hora por defecto |
+| `MEDIA_TIMEOUT_PER_SECOND` | `0.25` | Número decimal, como mínimo 0 | Segundos que puede durar la descarga por cada segundo de medio, una vez que ffprobe conoce su duración; la descarga se corta en `MEDIA_TIMEOUT_PER_SECOND` × duración + `MEDIA_TIMEOUT_MARGIN_SECONDS`, nunca más tarde que `MEDIA_TIMEOUT_SECONDS` |
+| `MEDIA_TIMEOUT_MARGIN_SECONDS` | `120` | Número entero, como mínimo 1 | Segundos que se suman al tiempo proporcional de descarga; si no se conoce la duración del medio, solo se aplica `MEDIA_TIMEOUT_SECONDS` |
 | `MEDIA_MAX_BYTES` | `21474836480` | Número entero, como mínimo 1 | Límite declarado del tamaño de un medio, 20 GiB por defecto. El motor lee y comprueba la variable; en la versión 1.0.0, los límites que se aplican al leer un medio son su duración y el tiempo de espera |
 
 ### Caché

@@ -27,13 +27,13 @@ El servicio acepta dos órdenes y publica seis eventos en un topic exchange de R
 | Mensaje | Tipo | Clave de enrutamiento | Se envía cuando |
 |---|---|---|---|
 | `transcribe_media` | Orden | `transcription.transcribe_media` | Alguien quiere que se transcriba un medio |
-| `cancel_transcription` | Orden | `transcription.cancel_transcription` | Alguien ya no lo quiere, o quiere que se borre lo que queda de él |
+| `cancel_transcription` | Orden | `transcription.cancel_transcription` | Alguien ya no lo quiere |
 | `language_detected` | Evento | `transcription.language_detected` | El plan encontró los idiomas del habla |
-| `transcription_started` | Evento | `transcription.transcription_started` | Un worker empezó la primera ventana |
+| `transcription_started` | Evento | `transcription.transcription_started` | La primera ventana empezó su llamada al motor |
 | `transcription_completed` | Evento | `transcription.transcription_completed` | El ensamblado guardó el resultado |
-| `transcription_failed` | Evento | `transcription.transcription_failed` | La solicitud no puede completarse |
+| `transcription_failed` | Evento | `transcription.transcription_failed` | La solicitud se rechazó o falló |
 | `transcription_canceled` | Evento | `transcription.transcription_canceled` | Se aplicó una cancelación |
-| `notification_generated` | Evento | `transcription.notification_generated` | Un trabajo en segundo plano terminó como fallido |
+| `notification_generated` | Evento | `transcription.notification_generated` | Un trabajo en segundo plano terminó como fallido, o el motor necesita a un operador |
 
 ## El sobre
 
@@ -64,7 +64,7 @@ El servicio comprueba las cabeceras de las órdenes que recibe según indique `E
 
 ### `transcribe_media`
 
-Guarda la solicitud y pone en cola su plan.
+Guarda la solicitud y pone en cola su plan. Un `request.uuid` ya usado, también por una solicitud que superó su retención, no crea nada.
 
 Deje fuera `media.url` para darla más tarde: la solicitud queda en cola y, cuando le llega el turno, `media_requested` la pide.
 
@@ -111,7 +111,7 @@ Con dos idiomas esperados:
 
 ### `provide_media`
 
-La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud vuelve a la cola por delante de las demás de su prioridad, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). También la acepta una solicitud en transcripción que pidió una dirección nueva porque la anterior caducó: sus ventanas siguen con ella. Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace fallar la solicitud.
+La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud pasa directamente a `preparing`, por delante de los planes de su prioridad que todavía esperan su turno, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). También la acepta una solicitud en transcripción que pidió una dirección nueva porque la anterior caducó: sus ventanas siguen con ella. Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace que la solicitud se rechace.
 
 ```json
 { "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
@@ -119,7 +119,7 @@ La dirección del medio de una solicitud que se ordenó sin `media.url` y la pid
 
 ### `cancel_transcription`
 
-Cancela la solicitud y borra lo que queda de ella. Las ventanas que no han empezado se omiten; se eliminan el audio en caché y cualquier resultado guardado. Una cancelación que llega antes que su solicitud deja la solicitud cancelada.
+Cancela la solicitud mientras todavía se está trabajando en ella: sus trabajos aún no iniciados se omiten, se olvidan sus ventanas y la dirección de su medio, el audio en caché se libera de inmediato y se publica `transcription_canceled`. Una solicitud que ya terminó (completada, rechazada, fallida o cancelada) se deja como está, con su resultado, y no se publica nada. Una cancelación que llega antes que su solicitud deja la solicitud cancelada (motivo `canceled_before_arrival` en el historial); una de una solicitud que ya superó su retención no hace nada.
 
 | Campo | Obligatorio | Tipo | Significado |
 |---|---|---|---|
@@ -161,7 +161,7 @@ Se publica una vez por solicitud, cuando el plan ha recorrido las regiones de ha
 
 ### `transcription_started`
 
-Se publica cuando un worker empieza la primera ventana.
+Se publica cuando la primera ventana empieza su llamada al motor, lo que pasa la solicitud a `transcribing`.
 
 | Campo | Tipo | Significado |
 |---|---|---|
@@ -248,7 +248,7 @@ La guía muestra [un resultado en varias partes](page:guides/events-and-orders#u
 
 ### `transcription_failed`
 
-Se publica ante un fallo que no tiene arreglo o cuando se agotan los intentos.
+Se publica cuando una solicitud se rechaza o falla: ante un fallo que no tiene arreglo o cuando se agotan los intentos.
 
 | Campo | Tipo | Significado |
 |---|---|---|
@@ -257,24 +257,25 @@ Se publica ante un fallo que no tiene arreglo o cuando se agotan los intentos.
 | `failure.message` | Texto | Una frase para una persona |
 | `failure.retryable` | Booleano | Si solicitar de nuevo, con una dirección nueva y un `request.uuid` nuevo, puede funcionar |
 | `failure.attempts` | Número entero, desde 0 | Intentos del trabajo que falló |
+| `failure.side` | `requester`, `service` | Quién tiene que actuar: `requester` para una solicitud rechazada (su dirección, su medio, sus idiomas), `service` para una fallida (el motor, intentos agotados, un resultado que no cabe en los eventos) |
 
 ```json
 {
   "uuid": "f9ed19a0-bdc1-4eb9-8ce7-6583539182ca",
   "fired_at": "2026-12-11T09:00:07.300Z",
   "request": { "uuid": "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "reference": "order-100001" },
-  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1 }
+  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1, "side": "requester" }
 }
 ```
 
-Una orden cuya dirección no está permitido leer falla antes de cualquier trabajo:
+Una orden cuya dirección no está permitido leer se rechaza antes de cualquier trabajo:
 
 ```json
 {
   "uuid": "6264e35b-e764-4dbc-bd1b-386de3e8705a",
   "fired_at": "2026-12-11T09:20:00.150Z",
   "request": { "uuid": "1c6f4776-ed01-478a-a626-1cf7ecc1cb8c", "reference": "order-100003" },
-  "failure": { "reason_code": "media_host_not_allowed", "message": "The host media.example.net is not in the list of allowed hosts.", "retryable": false, "attempts": 0 }
+  "failure": { "reason_code": "media_host_not_allowed", "message": "The host media.example.net is not in the list of allowed hosts.", "retryable": false, "attempts": 0, "side": "requester" }
 }
 ```
 
@@ -296,7 +297,7 @@ Se publica una vez que se ha aplicado una cancelación.
 
 ### `media_requested`
 
-Una solicitud ordenada sin `media.url` ha llegado a su turno: su estado es `awaiting_media`. Responda con `provide_media`. Solo esperan su medio a la vez tantas solicitudes como ranuras tiene el motor, así que un permiso de lectura corto dado ahora sigue siendo válido cuando se lee el medio. Sin respuesta, se vuelve a pedir cada `MEDIA_REQUEST_TIMEOUT_MS` (10 minutos); tras `MEDIA_REQUEST_ATTEMPTS` (3) preguntas la solicitud falla con `media_unreachable`. Si la dirección dada deja de abrir el medio antes de que el motor lo lea (el permiso caducó mientras esperaba una ventana, o el motor se reinició y tiene que volver a leerlo), se pide otra con otro `media_requested`, contado dentro de los mismos `MEDIA_REQUEST_ATTEMPTS`; la última que no abre hace fallar la solicitud con `media_access_denied`.
+Una solicitud ordenada sin `media.url` ha llegado a su turno: su estado es `awaiting_media`. Responda con `provide_media`. Solo hay `WORKER_PIPELINE_REQUESTS` solicitudes a la vez en la tubería (tres por ranura del motor por defecto), así que un permiso de lectura corto dado ahora sigue siendo válido cuando se lee el medio. Sin respuesta, se vuelve a pedir cada `MEDIA_REQUEST_TIMEOUT_MS` (10 minutos); tras `MEDIA_REQUEST_ATTEMPTS` (3) preguntas la solicitud se rechaza con `media_unreachable`. Si la dirección dada deja de abrir el medio antes de que el motor lo lea (el permiso caducó mientras esperaba una ventana, o el motor se reinició y tiene que volver a leerlo), se pide otra con otro `media_requested`, contado dentro de los mismos `MEDIA_REQUEST_ATTEMPTS`; la última que no abre hace que la solicitud se rechace con `media_access_denied`.
 
 ```json
 { "uuid": "5a2e9b3c-8d4f-4e1a-ab3c-4d5e6f7a8b92", "fired_at": "2026-12-11T12:00:00.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c", "reference": "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" }, "attempt": 1 }
@@ -304,18 +305,21 @@ Una solicitud ordenada sin `media.url` ha llegado a su turno: su estado es `awai
 
 ### `notification_generated`
 
-Un aviso para los operadores, que se publica cuando un trabajo en cola del servicio termina como fallido.
+Un aviso para los operadores, que se publica cuando un trabajo en cola del servicio termina como fallido o cuando el motor necesita a un operador. Cada proceso emite el mismo aviso del motor como mucho una vez cada diez minutos.
 
 | Campo | Tipo | Significado |
 |---|---|---|
-| `notification.kind` | Texto | `transcription_job_failed` |
+| `notification.kind` | Texto | `transcription_job_failed`: un trabajo agotó sus intentos. `engine_unauthorized`: el motor rechaza el token del servicio; los trabajos esperan sin hacer fallar sus solicitudes. `engine_unavailable`: un trabajo lleva más de `ENGINE_UNAVAILABLE_GRACE_MS` encontrando el motor sin responder; los trabajos siguen esperando |
 | `notification.severity` | `warning`, `error` | `error` para un trabajo fallido |
 | `notification.details_version` | Número entero | Versión de la forma de `details` |
 | `notification.details.job_type` | Texto | El tipo de trabajo que falló |
+| `notification.details.order` | Texto | El tipo de orden, en un trabajo `ORDER_INTAKE` |
 | `notification.details.request_uuid` | uuid | La solicitud del trabajo |
 | `notification.details.window` | Número entero | La ventana, en un trabajo de ventana |
 | `notification.details.reason_code` | Texto | El motivo |
 | `notification.details.attempts` | Número entero | Intentos realizados |
+| `notification.details.message` | Texto | Lo que respondió el motor, en un aviso del motor |
+| `notification.details.since` | Fecha y hora | Cuándo encontró el trabajo el motor ausente por primera vez, en `engine_unavailable` |
 
 ```json
 {

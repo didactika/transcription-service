@@ -69,7 +69,7 @@ El motor transcribe los idiomas de su modelo principal más los idiomas dirigido
 | Caso | Qué ocurre |
 |---|---|
 | Un idioma secundario no tiene modelo | Sus regiones quedan fuera de las ventanas y de los segmentos. El idioma sigue figurando en la lista, con `transcribed: false` |
-| Ningún idioma del habla tiene modelo | La solicitud falla con `language_unsupported`, que no merece un reintento |
+| Ningún idioma del habla tiene modelo | La solicitud se rechaza con `language_unsupported`, que no merece un reintento |
 
 Téngase en cuenta que el modelo de idiomas solo elige entre los idiomas que el motor transcribe. Por tanto, al habla en un idioma ajeno a ese conjunto se le suele asignar el idioma más próximo que el motor conoce, en lugar de notificarse como no admitido. `transcribed: false` aparece sobre todo cuando la solicitud indica un idioma para el que el motor no tiene modelo.
 

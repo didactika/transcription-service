@@ -48,9 +48,9 @@ Quien opera el servicio comprueba que está vivo y listo, cuánto trabajo espera
 | Paso | Actor | Sistema |
 | --- | --- | --- |
 | 1 | Lee `/health/live` y `/health/ready`. | Responde si el proceso vive y si la base de datos responde. |
-| 2 | Lee `/v1/operations/queue` y `/v1/operations/metrics`. | Cuenta los trabajos por tipo y estado y las duraciones de la última hora, como JSON o texto de Prometheus. |
+| 2 | Lee `/v1/operations/queue` y `/v1/operations/metrics`. | Cuenta los trabajos que esperan, se ejecutan, se reintentan o fallaron, por tipo, reutilizando los recuentos durante cinco segundos, y las duraciones de la última hora, como JSON o texto de Prometheus. |
 | 3 | Lee `/v1/operations/engine`. | Responde los huecos, hilos, tamaño de lote, modelos e idiomas del motor. |
-| 4 |  | Cada `RETENTION_INTERVAL_MS` borra lo que superó su retención, destino a destino y por lotes. |
+| 4 |  | Cada `RETENTION_INTERVAL_MS` borra lo que superó su retención, destino a destino y por lotes; una solicitud terminada deja una lápida durante `RETENTION_TOMBSTONE_DAYS`. |
 
 ## Flujos alternativos
 
@@ -58,6 +58,7 @@ Quien opera el servicio comprueba que está vivo y listo, cuánto trabajo espera
 | --- | --- | --- | --- | --- |
 | A1 | 1 | La base de datos no responde. | Responde `503`. | Fin |
 | A2 | 4 | Un trabajo de una solicitud termina en `FAILED`. | Hace fallar la solicitud y publica `notification_generated`. | Fin |
+| A3 | 4 | El motor rechaza el token del servicio, o un trabajo lo encuentra sin responder durante más de `ENGINE_UNAVAILABLE_GRACE_MS`. | Publica `notification_generated` (`engine_unauthorized` o `engine_unavailable`), como mucho una vez cada diez minutos por proceso; los trabajos siguen esperando. | Paso 4 |
 
 ## Reglas de negocio
 

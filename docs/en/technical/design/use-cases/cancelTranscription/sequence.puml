@@ -11,12 +11,16 @@ database "PostgreSQL" as D
 
 R -> C : DELETE /v1/transcriptions/{uuid}
 C -> S : cancel(requester, uuid)
-S -> L : cancel(uuid)
-L -> D : move to CANCELED unless already canceled;\nerase windows and transcript; queue MEDIA_RELEASE;\ntranscription_canceled (one transaction)
-C --> R : 202 the request
+S -> L : cancel([uuid])
+L -> D : move to CANCELED only while still being worked on;\nforget address and windows; close engine calls;\nskip queued jobs (request_canceled); queue MEDIA_RELEASE;\ntranscription_canceled (one transaction)
+C --> R : 202 the request as it is
 note over S, D
-  cancel_transcription before its order:
-  the request is stored CANCELED and creates no work
+  A request that already ended (completed, rejected,
+  failed, canceled) is left as it is, with its result;
+  nothing is published.
+  cancel_transcription before its order: the request is
+  stored CANCELED (canceled_before_arrival) and creates no work;
+  for a request past its retention it does nothing.
 end note
 
 @enduml

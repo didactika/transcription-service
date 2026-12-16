@@ -20,8 +20,8 @@ Análisis: [README](../../../analysis/use-cases/cancelTranscription/README.md)
 | Elemento de diseño | Tipo | Destino en el código |
 | --- | --- | --- |
 | `TranscriptionsController.cancel` | ruta HTTP | `src/modules/requests/transcriptions.controller.ts` |
-| `RequestsService.cancel`, `cancelOrder` | servicio | `src/modules/requests/requests.service.ts` |
-| `RequestLedger.cancel`, `forgetWork` | registro | `src/modules/requests/request-ledger.ts` |
+| `RequestsService.cancel`, `cancelOrders` | servicio | `src/modules/requests/requests.service.ts` |
+| `RequestLedger.cancel`, `closeWork` | registro | `src/modules/requests/request-ledger.ts` |
 
 ## Secuencia
 
@@ -31,15 +31,16 @@ Análisis: [README](../../../analysis/use-cases/cancelTranscription/README.md)
 
 | Operación | Entrada | Salida | Errores |
 | --- | --- | --- | --- |
-| `DELETE /v1/transcriptions/{uuid}` | uuid | `202` la solicitud | `401`, `403`, `404` |
-| `<namespace>.cancel_transcription` | `uuid`, `fired_at`, `request.uuid` | `transcription_canceled` | confirmada sin efecto: fuera de esquema, repetida |
+| `DELETE /v1/transcriptions/{uuid}` | uuid | `202` la solicitud, cancelada o tal como terminó | `401`, `403`, `404` |
+| `<namespace>.cancel_transcription` | `uuid`, `fired_at`, `request.uuid` | `transcription_canceled`, solo para una solicitud cancelada ahora | confirmada sin efecto: fuera de esquema, repetida, solicitud ya terminada o pasada su retención |
 
 ## Datos que toca
 
 | Tabla o entidad | Operación |
 | --- | --- |
-| `transcription.request` | actualiza a `CANCELED`, o inserta cancelada |
+| `transcription.request` | actualiza a `CANCELED` mientras se trabaja en ella, o inserta cancelada |
+| `transcription.request_tombstone` | lee, para dejar tranquila una solicitud pasada su retención |
 | `transcription.media_window` | borra |
-| `transcription.transcript` | borra |
-| `operations.process_queue` | inserta `MEDIA_RELEASE` |
+| `operations.engine_call` | actualiza a `failed` las llamadas aún abiertas |
+| `operations.process_queue` | actualiza a `SKIPPED` los trabajos en cola (`request_canceled`), inserta `MEDIA_RELEASE` |
 | `resilientmq.outbox_events` | inserta `transcription_canceled` |

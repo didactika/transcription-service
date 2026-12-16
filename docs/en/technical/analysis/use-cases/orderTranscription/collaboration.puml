@@ -15,7 +15,7 @@ class "Message" as message <<entity>>
 
 user --> consumer : 1: transcribe_media
 consumer --> guard : 2: checks signature, opens a sealed address
-consumer --> intake : 3: submitOrder(order)
+consumer --> intake : 3: records the order; the worker\napplies it with submitOrders(orders)
 intake --> request : 4: stores it once
 intake --> outbox : 5: records the events of every change
 outbox --> message : 6: saved with the change

@@ -31,6 +31,7 @@ Busque el síntoma en las tablas y lea después la breve explicación que sigue 
 | `403 insufficient_scope` | La credencial es válida pero le falta el ámbito que nombra `detail` | Añada el ámbito |
 | `404 not_found` para una transcripción que existe | Pertenece a otra identidad | Use la credencial que la solicitó, o una con `transcriptions:read_all` |
 | `409 request_uuid_taken` | Otra identidad ya usó ese `request.uuid` | Elija otro uuid |
+| `409 request_uuid_expired` | Ese `request.uuid` perteneció a una transcripción que ya superó su retención | Solicite con un uuid nuevo |
 | `400 invalid_request` | El cuerpo o un parámetro no se ajusta al contrato; `detail` nombra el campo. Los campos que no están en el contrato se rechazan | Corrija la solicitud |
 | `422 media_host_not_allowed` | La dirección no es HTTPS, lleva usuario o contraseña, es una dirección privada o su host no está en `MEDIA_ALLOWED_HOSTS` | Use una dirección permitida, o añada el host a `MEDIA_ALLOWED_HOSTS` en el plano de control y en el motor |
 | `429 rate_limited` | Más de `RATE_LIMIT_PER_MINUTE` peticiones en un minuto desde esta identidad | Reduzca el ritmo, o aumente el límite |
@@ -40,20 +41,24 @@ Busque el síntoma en las tablas y lea después la breve explicación que sigue 
 
 | Síntoma | Causa | Qué hacer |
 |---|---|---|
-| Se queda en `queued` | No hay ningún worker en ejecución, o los workers están ocupados con otros planes | Revise los workers y `GET /v1/operations/queue` |
-| Se queda mucho tiempo en `planning` | El motor está leyendo un medio largo, o el host del medio es lento. El límite es `MEDIA_TIMEOUT_SECONDS` (una hora) | Espere y lea el registro del motor |
-| Se queda en `transcribing` y `windows.done` crece despacio | El motor tiene menos ranuras de las que necesita el trabajo | Véase [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) |
-| Se queda en `transcribing` y `windows.done` no crece en absoluto | El motor está caído, o un worker murió con las ventanas reservadas | Revise el motor. Los trabajos de un worker muerto se toman de nuevo a los cinco minutos |
+| Se queda en `queued` con `waiting_for: pipeline` | Ya se está trabajando en `WORKER_PIPELINE_REQUESTS` solicitudes, o no hay ningún worker en ejecución | Es normal durante un pico. Si no, revise los workers y `GET /v1/operations/queue` |
+| Se queda en `awaiting_media` | El solicitante no ha respondido a `media_requested` con `provide_media` | Revise el servicio que ordena. Tras `MEDIA_REQUEST_ATTEMPTS` preguntas la solicitud se rechaza con `media_unreachable` |
+| Se queda en `preparing` con `waiting_for: engine_lane` | Los carriles de descarga y análisis del motor están ocupados con otros medios | Nada; continúa cuando se libera un carril |
+| Se queda mucho tiempo en `preparing` con `stage: reading` | El motor está leyendo un medio largo, o el host del medio es lento. La descarga se corta en `MEDIA_TIMEOUT_PER_SECOND` × duración + `MEDIA_TIMEOUT_MARGIN_SECONDS`, y nunca más tarde que `MEDIA_TIMEOUT_SECONDS` (una hora) | Espere y lea el registro del motor |
+| Se queda en `prepared` o `transcribing` con `waiting_for: window_slot` o `engine_busy`, y `windows.done` crece despacio | El motor tiene menos ranuras de las que necesita el trabajo | Véase [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) |
+| `waiting_for: engine_outage` | El motor no responde | Revise el motor. Los trabajos esperan sin gastar intentos; `notification_generated` (`engine_unavailable`) avisa pasado `ENGINE_UNAVAILABLE_GRACE_MS`, y tras seis horas de espera la solicitud falla con `engine_unavailable` |
+| `waiting_for: operator` | El motor rechaza el token del servicio (`401` o `403`) | Haga que `ENGINE_TOKEN` o `ENGINE_TOKEN_FILE` coincidan en el plano de control y en el motor. Los trabajos vuelven a preguntar cada minuto y continúan solos |
+| Se queda en `transcribing`, `windows.done` no crece y `waiting_for` es `null` | Un worker murió con las ventanas reservadas | Los trabajos de un worker muerto se toman de nuevo a los cinco minutos |
 | Todo se detuvo unos cinco minutos tras un reinicio y después continuó | Los trabajos reservados por el proceso que murió esperaron a que caducara su reserva | Nada; es la recuperación prevista |
 | El contador `speech_engine_refused_full_total` del motor crece deprisa | Varios workers comparten el motor, o el motor tiene menos ranuras que cuando el worker las leyó | No se rompe nada: los trabajos esperan sin gastar intentos. Dé al motor más núcleos y memoria para avanzar más |
 
 ### Por qué un motor ocupado no es un fallo
 
-Cuando todas las ranuras están ocupadas, el motor responde `429` y el worker devuelve el trabajo a la cola durante unos dos segundos. Esto no cuenta como intento, así que una solicitud nunca falla porque el motor estuviera ocupado. Solo tarda más.
+Cuando todas las ranuras están ocupadas, el motor responde `429` y el worker devuelve el trabajo a la cola durante unos dos segundos. Esto no cuenta como intento, así que una solicitud no falla porque el motor estuviera ocupado, salvo que siga esperando más de las seis horas que el worker permite a cualquier espera. Solo tarda más.
 
 ## Una transcripción ha fallado
 
-`failure.reason_code` de la solicitud, o del evento `transcription_failed`, indica la causa.
+`failure.reason_code` de la solicitud, o del evento `transcription_failed`, indica la causa, y `failure.side` indica quién tiene que actuar: `requester` cuando el estado es `rejected` (los seis primeros códigos de la tabla), `service` cuando es `failed` (los cuatro últimos).
 
 | `reason_code` | Causa | Qué hacer |
 |---|---|---|
@@ -63,20 +68,22 @@ Cuando todas las ranuras están ocupadas, el motor responde `429` y el worker de
 | `media_unsupported` | El archivo no tiene pista de audio, o ffmpeg no puede decodificarlo | Use otro archivo |
 | `media_too_long` | El medio dura más que `MAX_MEDIA_SECONDS` (12 horas) | Divida el medio, o aumente el límite en el motor |
 | `language_unsupported` | El medio tiene habla, pero ninguno de los idiomas encontrados tiene modelo. Normalmente la solicitud indicó idiomas para los que el motor no tiene modelo | Indique idiomas que el motor transcribe (`GET /v1/languages`), o añada un modelo o una ruta: [Elegir un modelo](page:guides/choose-a-model) |
-| `engine_unavailable` | No se pudo llegar al motor o este falló, y el trabajo agotó sus intentos | Revise el motor y después solicite de nuevo con un `request.uuid` nuevo |
-| `retries_exhausted` | Un trabajo falló `WORKER_MAX_ATTEMPTS` veces por otro motivo | Lea el evento `notification_generated` y el registro del worker |
+| `engine_unavailable` | El motor no respondió durante más de las seis horas que puede esperar un trabajo, o falló y el trabajo agotó sus intentos | Revise el motor y después solicite de nuevo con un `request.uuid` nuevo |
+| `engine_rejected` | El motor rechazó por no válida la llamada del servicio (`400`, o `422` que no puede reintentarse con un código propio) | Lea el registro del worker y del motor; el plano de control y el motor pueden ser de versiones distintas |
+| `event_too_large` | El resultado no puede dividirse en eventos de `EVENT_MAX_BYTES`; no se reintenta | Aumente `EVENT_MAX_BYTES` y solicite de nuevo con un `request.uuid` nuevo |
+| `retries_exhausted` | Un trabajo falló `WORKER_MAX_ATTEMPTS` veces por otro motivo, o no pudo aplicarse la orden de la solicitud | Lea el evento `notification_generated` y el registro del worker |
 
-Una solicitud fallida nunca se reinicia. Solicite de nuevo con un `request.uuid` nuevo.
+Una solicitud rechazada o fallida nunca se reinicia. Solicite de nuevo con un `request.uuid` nuevo.
 
 ### Una dirección aceptada y después rechazada
 
-La dirección se comprueba dos veces: el plano de control lo hace cuando llega la solicitud y el motor cuando lee el audio. `MEDIA_ALLOWED_HOSTS` debe ser igual en ambos. Si el plano de control acepta un host que el motor no tiene en su lista, la solicitud se acepta con `201` y después falla con `media_host_not_allowed`.
+La dirección se comprueba dos veces: el plano de control lo hace cuando llega la solicitud y el motor cuando lee el audio. `MEDIA_ALLOWED_HOSTS` debe ser igual en ambos. Si el plano de control acepta un host que el motor no tiene en su lista, la solicitud se acepta con `201` y después se rechaza con `media_host_not_allowed`.
 
 ## El resultado no es el esperado
 
 | Síntoma | Causa | Qué hacer |
 |---|---|---|
-| `409 result_not_ready` | La transcripción no está en `completed`, o se canceló o falló | Lea el estado de la transcripción |
+| `409 result_not_ready` | La transcripción no está en `completed`: todavía se está trabajando en ella, o se rechazó, falló o se canceló | Lea el estado de la transcripción |
 | `410 result_expired` | Pasó más de `RESULT_RETENTION_HOURS` desde que se completó | Solicite la transcripción de nuevo |
 | El resultado no tiene segmentos y `language` es `null` | El motor no encontró habla en el medio | Compruebe que el medio tiene una voz audible |
 | Falta parte del habla y un idioma aparece con `transcribed: false` | Ese idioma no tiene modelo, así que sus regiones quedaron fuera | Añada un modelo o una ruta para él |
@@ -93,6 +100,7 @@ La dirección se comprueba dos veces: el plano de control lo hace cuando llega l
 | No llega ningún evento | `EVENTS_ENABLED` es `false`, el `publisher` no está en ejecución o su cola no está vinculada a la clave de enrutamiento correcta | Revise las tres cosas. Las claves de enrutamiento son `<EVENT_NAMESPACE>.<name>` |
 | Los eventos llegan tarde y todos juntos | El `publisher` estuvo caído; los eventos esperaron en la bandeja de salida | No se perdió nada. Averigüe por qué se detuvo el `publisher` |
 | Una orden no tiene efecto | El `subscriber` no está en ejecución, la propiedad AMQP `type` no es la clave de enrutamiento, o el cuerpo no es válido y solo se registró | Revise el registro del `subscriber` |
+| `cancel_transcription` no tiene efecto | La solicitud ya había terminado: se queda como terminó, con su resultado, y ningún evento responde | Nada; para descartar un resultado, basta con no usarlo |
 | Las órdenes se acumulan en `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` por defecto) | Fallaron `ORDER_MAX_ATTEMPTS` veces | Busque la causa en el registro del `subscriber`, corríjala y vuelva a publicar las órdenes |
 | `transcription_completed` llega varias veces para una misma solicitud | El resultado no cabía en un evento y llegó en partes; o el bus entregó un mensaje dos veces | Una las partes por `part.index`; ignore un mensaje cuyo `uuid` ya haya procesado |
 | La huella no coincide | Los segmentos no se unieron en el orden de `part.index`, falta una parte o el JSON no se escribió en la forma canónica | Véase [Leer el resultado](page:guides/read-the-result#comprobar-la-huella) |

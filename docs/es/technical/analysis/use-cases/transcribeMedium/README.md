@@ -33,4 +33,4 @@ Requisitos: [README](../../../requirements/use-cases/transcribeMedium/README.md)
 
 ## Notas
 
-Cada ejecutor cambia el estado de la solicitud en la misma sentencia que lo comprueba, así que un trabajo que llega después de una cancelación no hace nada. El motor admite trabajo por huecos y por un presupuesto de memoria y responde `429` en lugar de quedarse sin memoria.
+Cada ejecutor cambia el estado de la solicitud en la misma sentencia que lo comprueba, así que un trabajo que llega después de que su solicitud terminara no hace nada y se omite con su motivo (`details.skippedReason`). El motor admite trabajo por huecos y por un presupuesto de memoria y responde `429` en lugar de quedarse sin memoria.

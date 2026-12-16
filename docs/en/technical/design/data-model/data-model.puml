@@ -16,14 +16,20 @@ package "transcription" {
     media_content_type : varchar(255)
     options : jsonb
     status : RequestStatus
+    stage : RequestStage
+    waiting_for : RequestWait
     history : jsonb
     language : varchar(16)
     languages : jsonb
     media_id : varchar(64)
+    media_requested_at : timestamptz
+    media_requests : int
+    media_attempt : int
     duration_ms : int
     speech_ms : int
     windows_total : int
     windows_done : int
+    windows_running : int
     failure : jsonb
     started_at : timestamptz
     finished_at : timestamptz
@@ -37,7 +43,7 @@ package "transcription" {
     start_ms : int
     end_ms : int
     regions : jsonb
-    status : PENDING | DONE
+    status : PENDING | RUNNING | DONE
     words : jsonb
     models : jsonb
     compute_ms : int
@@ -58,6 +64,14 @@ package "transcription" {
     compute_ms : int
     created_at : timestamptz
     expires_at : timestamptz
+  }
+  entity request_tombstone {
+    * uuid : uuid
+    --
+    owner : varchar(255)
+    status : RequestStatus
+    finished_at : timestamptz
+    created_at : timestamptz
   }
 }
 package "operations" {

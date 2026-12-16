@@ -27,6 +27,8 @@ El motor no acepta todas las llamadas que recibe. Tiene un número fijo de *ranu
 
 Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (2) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria de una ranura. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben.
 
+Una descarga está acotada por la duración del medio (véanse los límites más abajo), y el motor deja de trabajar en un medio en cuanto el worker que llamó cuelga, por ejemplo cuando su llamada superó `ENGINE_CALL_DEADLINE_MS`: se detienen ffprobe y ffmpeg, se elimina el audio a medio escribir y se liberan ambos carriles. Ese trabajo se cuenta en `speech_engine_abandoned_total`, no como fallo.
+
 El número de ranuras es el principal límite del servicio, porque cada tarea necesita núcleos de procesador y memoria:
 
 - cada ranura usa un número de *hilos*, los núcleos de procesador con los que trabaja una transcripción al mismo tiempo;
@@ -108,7 +110,7 @@ Un valor fijado a mano se usa tal cual: el motor no comprueba que quepa en la me
 
 Una llamada que no encuentra ninguna ranura libre no se pone en cola dentro del motor. El motor responde de inmediato con `429` y la cabecera `Retry-After`, que indica en cuántos segundos reintentar (2 segundos).
 
-El worker devuelve entonces el trabajo a la cola durante ese tiempo más un añadido aleatorio de hasta la mitad de él, para que los trabajos en espera no vuelvan todos en el mismo instante. Esta espera no cuenta como intento: un trabajo puede esperar una ranura libre tantas veces como haga falta y nunca falla por ello.
+El worker devuelve entonces el trabajo a la cola durante ese tiempo más un añadido aleatorio de hasta la mitad de él, para que los trabajos en espera no vuelvan todos en el mismo instante. Esta espera no cuenta como intento: un trabajo puede esperar una ranura libre tantas veces como haga falta, y solo un trabajo que sigue esperando tras las seis horas que el worker permite a cualquier espera hace fallar su solicitud con `engine_unavailable`. Mientras tanto la solicitud indica `waiting_for: engine_busy`.
 
 Como el motor rechaza en lugar de poner en cola, su uso de memoria tiene un techo. Esto es lo que impide que se quede sin memoria cuando llegan muchas solicitudes juntas.
 
@@ -119,18 +121,20 @@ Como el motor rechaza en lugar de poner en cola, su uso de memoria tiene un tech
 
 El worker lee las ranuras del motor en `/engine/v1/capacity` al arrancar y cada `ENGINE_CAPACITY_REFRESH_MS` (un minuto), y nunca envía al motor más llamadas a la vez que ranuras tiene. Toma tantas ventanas a la vez como ranuras tiene el motor, o `WORKER_CONCURRENCY` si está definida y es menor, y hasta `WORKER_PLAN_CONCURRENCY` planes, nunca más que las descargas del motor. Un plan o una ventana que encuentra su carril ocupado espera dentro del worker a que se libere, sin llamar al motor.
 
-El worker además mantiene el motor alimentado sin adelantarse demasiado. Una solicitud ordenada sin su medio entra en la tubería solo mientras haya menos solicitudes en ella que `WORKER_PIPELINE_REQUESTS` (tres por ranura por defecto): esperando su medio, con él antes de su plan, en preparación o en transcripción. Así los siguientes medios se piden y se preparan mientras las ranuras transcriben, y no se piden más direcciones de las que se pueden leer antes de que caduquen sus permisos.
+El worker además mantiene el motor alimentado sin adelantarse demasiado. Una solicitud en cola entra en la tubería solo mientras haya menos solicitudes en ella que `WORKER_PIPELINE_REQUESTS` (tres por ranura por defecto): las que están en `awaiting_media`, `preparing`, `prepared` y `transcribing`, más los planes ya tomados que todavía no han empezado. El límite se aplica a toda solicitud en cola, pedida por la API o por una orden, con su medio o sin él; las solicitudes pedidas por la API siguen yendo primero, y entra una solicitud cada vez que se toma un plan. Una solicitud cuyo medio ya se dio está dentro y nunca queda retenida. Mientras espera su turno, una solicitud indica `waiting_for: pipeline`. Así los siguientes medios se piden y se preparan mientras las ranuras transcriben, y no se piden más direcciones, ni se prepara más audio, de lo que puede usarse antes de que caduquen sus permisos.
 
 Así que no hay que ajustar nada a mano: dé al motor más núcleos y memoria y el worker lo sigue en su siguiente lectura. El motor calcula sus ranuras a partir de los núcleos y la memoria de su contenedor (véase [Despliegue y dimensionado](../guides/deployment-and-sizing.md)).
 
-Cuando varios workers comparten un motor, cada uno envía hasta todas las ranuras y el motor rechaza lo que no cabe. Esa respuesta no es un fallo: el trabajo espera sin gastar un intento, no se escribe en `engine_call` y el worker registra en el log cuántas hubo, una vez por minuto.
+Cuando varios workers comparten un motor, cada uno envía hasta todas las ranuras y el motor rechaza lo que no cabe. Esa respuesta no es un fallo: el trabajo espera sin gastar un intento, la fila de la llamada en `engine_call` vuelve a quedar como estaba antes de la llamada y el worker registra en el log cuántas hubo, una vez por minuto.
 
 ## Límites de un medio
 
 | Variable del motor | Valor predeterminado | Límite |
 |---|---|---|
-| `MAX_MEDIA_SECONDS` | `43200` (12 horas) | Medio más largo; uno más largo falla con `media_too_long` |
+| `MAX_MEDIA_SECONDS` | `43200` (12 horas) | Medio más largo; uno más largo se rechaza con `media_too_long` |
 | `MEDIA_TIMEOUT_SECONDS` | `3600` (1 hora) | Tiempo máximo para leer el audio de un medio |
+| `MEDIA_TIMEOUT_PER_SECOND` | `0.25` | Segundos que puede durar la descarga por cada segundo de medio, una vez que ffprobe conoce su duración; la descarga se corta en `MEDIA_TIMEOUT_PER_SECOND` × duración + `MEDIA_TIMEOUT_MARGIN_SECONDS`, nunca más tarde que `MEDIA_TIMEOUT_SECONDS` |
+| `MEDIA_TIMEOUT_MARGIN_SECONDS` | `120` | Segundos que se suman al tiempo proporcional de descarga; si no se conoce la duración del medio, solo se aplica `MEDIA_TIMEOUT_SECONDS` |
 | `ENGINE_CACHE_TTL_SECONDS` | `21600` (6 horas) | El audio que no se usa durante este tiempo se elimina de la caché |
 
 El audio guardado en la caché ocupa unos 115 MB por hora de medio. La caché debe ser lo bastante grande para los medios con los que se trabaja al mismo tiempo.

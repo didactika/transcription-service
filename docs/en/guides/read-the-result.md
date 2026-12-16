@@ -210,7 +210,7 @@ A medium in which nobody speaks completes normally:
 
 ## How long a result is kept
 
-A result is kept for `RESULT_RETENTION_HOURS` after the transcription was completed, 168 hours (seven days) by default. `expires_at` gives the exact moment. To erase a result earlier, cancel the transcription.
+A result is kept for `RESULT_RETENTION_HOURS` after the transcription was completed, 168 hours (seven days) by default. `expires_at` gives the exact moment. Canceling a completed transcription does not erase its result.
 
 ## Answers
 
@@ -221,6 +221,6 @@ A result is kept for `RESULT_RETENTION_HOURS` after the transcription was comple
 | `401` | `unauthorized` | No valid credential |
 | `403` | `insufficient_scope` | The credential lacks `transcriptions:read` |
 | `404` | `not_found` | The transcription does not exist, or belongs to another requester |
-| `409` | `result_not_ready` | The transcription is not completed |
+| `409` | `result_not_ready` | The transcription is not completed: still being worked on, or rejected, failed or canceled |
 | `410` | `result_expired` | The result has passed its retention and was deleted |
 | `429` | `rate_limited` | Too many requests from this identity |

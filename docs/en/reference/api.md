@@ -30,7 +30,7 @@ Every endpoint that needs a credential can also answer `401 unauthorized`, `403 
 | `POST` | `/v1/transcriptions` | `transcriptions:write` | Ask for a transcription |
 | `GET` | `/v1/transcriptions` | `transcriptions:read` | List transcriptions, newest first |
 | `GET` | `/v1/transcriptions/{uuid}` | `transcriptions:read` | Read a transcription: status, history, languages and failure |
-| `DELETE` | `/v1/transcriptions/{uuid}` | `transcriptions:write` | Cancel a transcription and erase what is left of it |
+| `DELETE` | `/v1/transcriptions/{uuid}` | `transcriptions:write` | Cancel a transcription still being worked on |
 | `GET` | `/v1/transcriptions/{uuid}/result` | `transcriptions:read` | Read the result in JSON, WebVTT, SubRip or plain text |
 | `GET` | `/v1/languages` | `transcriptions:read` | The languages the service transcribes, each with its model |
 | `GET` | `/v1/operations/engine` | `operations:read` | The capacity of the speech engine |
@@ -78,6 +78,7 @@ Stores the request and queues its plan in one transaction. The body is the same 
 | `200` | The `request.uuid` already existed: the transcription as it is, with no new work |
 | `400 invalid_request` | The body does not match the contract |
 | `409 request_uuid_taken` | Another requester already used this `request.uuid` |
+| `409 request_uuid_expired` | This `request.uuid` belonged to a transcription past its retention; ask with a new one |
 | `422 media_host_not_allowed` | The address of the medium may not be read |
 
 Guide: [Transcribe a medium](page:guides/transcribe-a-medium).
@@ -101,6 +102,8 @@ GET /v1/transcriptions?page=1&limit=50&status=completed&reference=batch-2026-12/
 | `200` | HAL: `data`, the transcriptions newest first; `pagination`, with `page`, `limit`, `total`, `totalPages`, `hasNext`, `hasPrev` and, by cursor, `nextCursor`; `_links`, with `self`, `first`, `last`, `prev` and `next` by page, or `self` and `next` by cursor |
 | `400 invalid_request` | A parameter is not valid, or `page` comes with `cursor` |
 
+By cursor the list is counted once, on its first page (`cursor=` empty), and `total` travels in the cursor. Prefer it to walk long lists: a page by number skips every item before it.
+
 ### Read a transcription
 
 ```http
@@ -121,20 +124,24 @@ The transcription object:
 | `reference` | Text or `null` | The text of the requester |
 | `priority` | `high`, `normal`, `low` | Order in the queue |
 | `source` | `api`, `order` | How the request arrived |
-| `status` | `queued`, `planning`, `transcribing`, `assembling`, `completed`, `failed`, `canceled` | Where the request is |
+| `status` | `queued`, `awaiting_media`, `preparing`, `prepared`, `transcribing`, `assembling`, `completed`, `rejected`, `failed`, `canceled` | Where the request is |
+| `stage` | `waiting_lane`, `reading`, `reading_again`, `retrying` or `null` | The step within the status |
+| `waiting_for` | `pipeline`, `requester`, `engine_lane`, `engine_busy`, `engine_outage`, `operator`, `window_slot` or `null` | What it waits for; `null` while something is being done for it |
 | `media.host` | Text | The host of the address. The address is never shown |
 | `media.content_type` | Text or `null` | The media type given |
+| `media.requests` | Whole number | Times the address was asked for with `media_requested` |
+| `media.attempt` | Whole number | Times the engine started reading the medium, again after losing it included |
 | `options` | Object | The options of the request |
 | `language` | Text or `null` | The main language, once the plan has found it |
 | `languages` | List | Each with `language`, `speech_seconds`, `share`, `confidence`, `transcribed` |
 | `duration_seconds` | Number or `null` | Length of the medium |
 | `speech_seconds` | Number or `null` | Seconds of speech |
-| `windows.total`, `windows.done` | Whole numbers | Progress |
-| `failure` | Object or `null` | `reason_code`, `message`, `retryable`, `attempts` |
-| `history` | List | Each status with `at` and, when there is one, `reason` |
+| `windows.total`, `windows.done`, `windows.running` | Whole numbers | Progress; `running` counts the windows whose call to the engine is under way |
+| `failure` | Object or `null` | `reason_code`, `message`, `retryable`, `attempts`, `side` (`requester` for `rejected`, `service` for `failed`) |
+| `history` | List | Each status with `at` and, when there is one, `reason`: `media_requested`, `media_provided`, `media_expired`, `canceled`, `canceled_before_arrival` or a failure code |
 | `created_at` | Time | When the request was stored |
 | `started_at` | Time or `null` | When the first window started |
-| `finished_at` | Time or `null` | When it was completed, failed or canceled |
+| `finished_at` | Time or `null` | When it was completed, rejected, failed or canceled |
 
 Guide: [Follow and cancel](page:guides/follow-and-cancel).
 
@@ -144,11 +151,11 @@ Guide: [Follow and cancel](page:guides/follow-and-cancel).
 DELETE /v1/transcriptions/{uuid}
 ```
 
-The same as the order `cancel_transcription`. Windows that have not started are skipped; the cached audio and any stored result are deleted. Canceling a transcription already canceled changes nothing.
+The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it.
 
 | Answer | Meaning |
 |---|---|
-| `202` | The transcription, `canceled` |
+| `202` | The transcription, `canceled`, or as it ended when it had ended already |
 | `400 invalid_request` | `uuid` is not a uuid |
 | `404 not_found` | It does not exist, or belongs to another requester |
 
@@ -263,7 +270,7 @@ The four routes ask for the scope `transcriptions:read`: whoever may read from t
 GET /v1/operations/queue
 ```
 
-`200` with `types`, one entry per job type: `type`, `pending`, `processing`, `retrying`, `failed`, `oldest_pending_seconds`.
+`200` with `types`, one entry per job type: `type`, `pending`, `processing`, `retrying`, `failed`, `oldest_pending_seconds`. Finished jobs are not counted, and the counts are reused for five seconds.
 
 ### Read the metrics
 

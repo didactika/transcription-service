@@ -16,8 +16,8 @@ The control plane is one image that runs as separate processes. Each one loads o
 | Process | Entry point | What it does |
 | --- | --- | --- |
 | `api` | `src/main.api.ts` | Serves the HTTP API: asks for, follows, reads and cancels transcriptions; operations routes. |
-| `subscriber` | `src/main.subscriber.ts` | Consumes the orders of the bus and turns them into requests. |
-| `worker` | `src/main.worker.ts` | Runs the jobs of the queue: plans, windows, assemblies, releases and retention. |
+| `subscriber` | `src/main.subscriber.ts` | Consumes the orders of the bus and records them for the worker as `ORDER_INTAKE` jobs; on a signal it stops taking messages before it writes the orders in hand. |
+| `worker` | `src/main.worker.ts` | Runs the jobs of the queue: orders, plans, windows, assemblies, releases and retention. |
 | `publisher` | `src/main.publisher.ts` | Sends the events saved in the outbox to the bus. |
 | `keys` | `src/main.keys.ts` | Creates keys, prints them and exits. |
 
@@ -28,11 +28,11 @@ The code is organised by feature under `src/modules`, and every `interface` and 
 | Module | Responsibility |
 | --- | --- |
 | `auth`, `audit` | Service keys and tokens with scopes; who did what, and every refusal. |
-| `requests` | Asking for, canceling and reading transcriptions; `RequestLedger` moves a request between statuses. |
+| `requests` | Asking for, canceling and reading transcriptions; `RequestLedger` moves a request between statuses; `FailureSides` tells a rejected request from a failed one. |
 | `orders` | The subscriber of the orders. |
 | `planning`, `assembly` | Windows, segments, subtitle formats and parts of a result. |
 | `engine` | `EngineClient`, the client of `engine/v1`; every call logged. |
-| `transcription` | The runners of the jobs of a request; `EngineOutcomes` decides whether a failed call means wait, retry or fail. |
+| `transcription` | The runners of the jobs of a request; `EngineOutcomes` decides whether a failed call means wait, retry or fail, and `EngineAlerts` raises the alerts of the engine. |
 | `events` | Outbox, publisher, signatures and sealed fields. |
 | `queue`, `worker` | The job queue in PostgreSQL and the worker that routes each type to its runner. |
 | `operations` | Health, queue and metrics. |
@@ -70,11 +70,12 @@ The same images run with Docker Compose (`etc/compose/docker-compose.yaml`) and 
 
 | Schema | Table | Keeps | Until |
 | --- | --- | --- | --- |
-| `transcription` | `request` | Each request: who asked, its `reference`, the address, the options, the status and history, the languages, the progress and the failure. | `RETENTION_REQUEST_DAYS` after it finished |
+| `transcription` | `request` | Each request: who asked, its `reference`, the address, the options, the status, its stage and what it waits for, the history, the languages, the progress and the failure. | `RETENTION_REQUEST_DAYS` after it finished |
 | `transcription` | `media_window` | Each window of a request being transcribed: its regions and, once done, its words. | The assembly, a failure or a cancellation |
-| `transcription` | `transcript` | The result: segments, words when asked for, fingerprint, models and compute time. | `RESULT_RETENTION_HOURS` after completion, or a cancellation |
+| `transcription` | `transcript` | The result: segments, words when asked for, fingerprint, models and compute time. | `RESULT_RETENTION_HOURS` after completion |
+| `transcription` | `request_tombstone` | What is left of a request past its retention: `uuid`, owner, status and end time, to refuse its `request.uuid` again. | `RETENTION_TOMBSTONE_DAYS` |
 | `operations` | `process_queue` | The jobs with their status, attempts, availability and lease. | `RETENTION_FINISHED_JOB_DAYS` or `RETENTION_FAILED_JOB_DAYS` |
-| `operations` | `engine_call` | Every call to the engine: route, result and `durationMs`. | `RETENTION_ENGINE_CALL_DAYS` |
+| `operations` | `engine_call` | Every call to the engine, one row however many times it is tried: status (`started`, `retrying`, `completed`, `failed`), attempts, route, result and `durationMs`. | `RETENTION_ENGINE_CALL_DAYS` |
 | `operations` | `audit_log` | Who asked for or canceled what, and every refusal. Never content, never a credential. | `RETENTION_AUDIT_DAYS` |
 | `resilientmq` | `inbox_events`, `outbox_events`, `metric_events` | Orders received, events to publish and metrics of the messaging library. | `RETENTION_MESSAGE_DAYS`, `RETENTION_METRIC_DAYS` |
 

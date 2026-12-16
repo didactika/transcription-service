@@ -210,7 +210,7 @@ Un medio en el que nadie habla se completa con normalidad:
 
 ## Cuánto tiempo se conserva un resultado
 
-Un resultado se conserva durante `RESULT_RETENTION_HOURS` desde que se completó la transcripción, 168 horas (siete días) por defecto. `expires_at` da el momento exacto. Para borrar un resultado antes, cancele la transcripción.
+Un resultado se conserva durante `RESULT_RETENTION_HOURS` desde que se completó la transcripción, 168 horas (siete días) por defecto. `expires_at` da el momento exacto. Cancelar una transcripción completada no borra su resultado.
 
 ## Respuestas
 
@@ -221,6 +221,6 @@ Un resultado se conserva durante `RESULT_RETENTION_HOURS` desde que se completó
 | `401` | `unauthorized` | Sin credencial válida |
 | `403` | `insufficient_scope` | A la credencial le falta `transcriptions:read` |
 | `404` | `not_found` | La transcripción no existe, o pertenece a otro solicitante |
-| `409` | `result_not_ready` | La transcripción no está completada |
+| `409` | `result_not_ready` | La transcripción no está completada: todavía se está trabajando en ella, o se rechazó, falló o se canceló |
 | `410` | `result_expired` | El resultado superó su retención y se eliminó |
 | `429` | `rate_limited` | Demasiadas peticiones desde esta identidad |

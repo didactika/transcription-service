@@ -33,7 +33,7 @@ Analysis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` new or `200` repeated, with the request | `400` schema, `401`, `403` scope, `409 request_uuid_taken`, `422 media_host_not_allowed` |
+| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` new or `200` repeated, with the request | `400` schema, `401`, `403` scope, `409 request_uuid_taken` or `request_uuid_expired`, `422 media_host_not_allowed` |
 
 ## Data touched
 

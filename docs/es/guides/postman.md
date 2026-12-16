@@ -30,7 +30,7 @@ Postman crea una colección llamada «Transcription service API» con una petici
 | Ask for a transcription | `POST /v1/transcriptions` |
 | List transcriptions, newest first | `GET /v1/transcriptions` |
 | Read a transcription: status, history, languages and failure | `GET /v1/transcriptions/:uuid` |
-| Cancel a transcription and erase what is left of it | `DELETE /v1/transcriptions/:uuid` |
+| Cancel a transcription still being worked on | `DELETE /v1/transcriptions/:uuid` |
 | Read the result in JSON, WebVTT, SubRip or plain text | `GET /v1/transcriptions/:uuid/result` |
 | The languages the service transcribes, each with its model | `GET /v1/languages` |
 | The capacity of the speech engine: slots, threads, batch size, memory and models | `GET /v1/operations/engine` |
@@ -90,13 +90,15 @@ La respuesta es `201 Created`:
   "priority": "normal",
   "source": "api",
   "status": "queued",
-  "media": { "host": "media.example.org", "content_type": "audio/mp4" },
+  "stage": null,
+  "waiting_for": "pipeline",
+  "media": { "host": "media.example.org", "content_type": "audio/mp4", "requests": 0, "attempt": 0 },
   "options": { "languages": [], "word_timestamps": false, "segmentation": { "max_chars": 84, "max_seconds": 6 } },
   "language": null,
   "languages": [],
   "duration_seconds": null,
   "speech_seconds": null,
-  "windows": { "total": 0, "done": 0 },
+  "windows": { "total": 0, "done": 0, "running": 0 },
   "failure": null,
   "history": [{ "status": "queued", "at": "2026-12-11T09:00:01.000Z" }],
   "created_at": "2026-12-11T09:00:01.000Z",
@@ -115,9 +117,9 @@ Abra **Read a transcription…** (`GET {{baseUrl}}/v1/transcriptions/:uuid`). En
 
 | `status` | Significado |
 |---|---|
-| `queued`, `planning`, `transcribing`, `assembling` | En curso. Durante `transcribing`, `windows.done` de `windows.total` muestra el avance |
+| `queued`, `awaiting_media`, `preparing`, `prepared`, `transcribing`, `assembling` | En curso. Durante `transcribing`, `windows.done` de `windows.total` muestra el avance; `waiting_for` indica qué espera |
 | `completed` | El resultado puede leerse |
-| `failed` | `failure.reason_code` indica el motivo |
+| `rejected`, `failed` | `failure.reason_code` indica el motivo; `failure.side` indica si tiene que cambiar el medio (`requester`) o el servicio (`service`) |
 
 ## 6. Leer el resultado
 
@@ -149,7 +151,7 @@ Un `409` con `result_not_ready` significa que la transcripción todavía no se h
 
 **List transcriptions, newest first** (`GET {{baseUrl}}/v1/transcriptions`) acepta los parámetros de consulta `page`, `limit`, `cursor`, `status` y `reference`. Desmarque los que no use y no envíe nunca `page` junto con `cursor`; el contrato los rellena con valores de ejemplo. La respuesta es HAL: `data`, `pagination` y `_links`.
 
-**Cancel a transcription…** (`DELETE {{baseUrl}}/v1/transcriptions/:uuid`) responde `202` con la transcripción en el estado `canceled`. Borra el resultado si lo había.
+**Cancel a transcription…** (`DELETE {{baseUrl}}/v1/transcriptions/:uuid`) responde `202` con la transcripción en el estado `canceled`. Una transcripción que ya había terminado se queda como está, con su resultado, y la respuesta la muestra.
 
 ## 8. Consultar el servicio
 

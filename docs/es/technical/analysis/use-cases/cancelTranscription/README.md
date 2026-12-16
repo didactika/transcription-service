@@ -21,7 +21,7 @@ Requisitos: [README](../../../requirements/use-cases/cancelTranscription/README.
 | --- | --- | --- |
 | Transcriptions API, Order consumer | boundary | Reciben la cancelación. |
 | Request ledger | control | El único sitio que cambia el estado de una solicitud. |
-| Request, Window, Transcript, Job | entity | Lo que la cancelación cambia o borra. |
+| Request, Window, Job | entity | Lo que la cancelación cambia u olvida. Nunca borra un resultado. |
 
 ## Colaboración
 
@@ -29,4 +29,4 @@ Requisitos: [README](../../../requirements/use-cases/cancelTranscription/README.
 
 ## Notas
 
-El estado solo cambia si el estado leído sigue siendo el actual, en una sola sentencia, así que una cancelación y el final de una ventana nunca ganan las dos.
+El estado solo cambia si el estado leído sigue siendo el actual, en una sola sentencia, así que una cancelación y el final de una ventana nunca ganan las dos. Solo se cancela una solicitud en la que todavía se está trabajando; una que ya terminó (completada, rechazada, fallida, cancelada) se deja como está, con su resultado, y no se publica nada.

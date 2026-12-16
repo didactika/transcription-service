@@ -40,7 +40,8 @@ Un error nunca lleva una traza de pila ni datos internos.
 | 404 | `not_found` | La transcripción no existe o pertenece a otro solicitante; o la ruta no existe | No | Revise el `uuid` y la credencial |
 | 405 | `method_not_allowed` | La ruta no acepta ese método HTTP | No | Use el método del contrato |
 | 409 | `request_uuid_taken` | Otro solicitante ya usó este `request.uuid` | No | Elija otro uuid |
-| 409 | `result_not_ready` | La transcripción no se ha completado, así que no tiene resultado | Más tarde | Espere a que el estado sea `completed`. Una transcripción fallida o cancelada nunca tiene resultado |
+| 409 | `request_uuid_expired` | Este `request.uuid` perteneció a una transcripción que ya superó su retención | No | Solicite con un uuid nuevo |
+| 409 | `result_not_ready` | La transcripción no se ha completado, así que no tiene resultado | Más tarde | Espere a que el estado sea `completed`. Una transcripción rechazada, fallida o cancelada nunca tiene resultado |
 | 410 | `result_expired` | El resultado superó su retención y se eliminó | No | Solicite la transcripción de nuevo con un `request.uuid` nuevo |
 | 413 | `payload_too_large` | El cuerpo es mayor que `BODY_LIMIT_BYTES` | No | Envíe un cuerpo más pequeño |
 | 415 | `unsupported_media_type` | El cuerpo no se envía como `application/json` | No | Defina la cabecera `content-type` |
@@ -55,14 +56,15 @@ Un error HTTP para el que el servicio no tiene código propio lleva el código `
 
 ## Motivos de fallo
 
-Una transcripción fallida lleva un objeto `failure`, en `GET /v1/transcriptions/{uuid}` y en el evento `transcription_failed`:
+Una transcripción rechazada o fallida lleva un objeto `failure`, en `GET /v1/transcriptions/{uuid}` y en el evento `transcription_failed`:
 
 ```json
 {
   "reason_code": "media_access_denied",
   "message": "The address no longer gives access",
   "retryable": true,
-  "attempts": 1
+  "attempts": 1,
+  "side": "requester"
 }
 ```
 
@@ -72,8 +74,9 @@ Una transcripción fallida lleva un objeto `failure`, en `GET /v1/transcriptions
 | `message` | Una frase para una persona |
 | `retryable` | Si solicitar de nuevo, con un `request.uuid` nuevo y, si hace falta, una dirección nueva, puede funcionar |
 | `attempts` | Cuántas veces se intentó el trabajo que falló |
+| `side` | Quién tiene que actuar: `requester` cuando el estado es `rejected`, `service` cuando es `failed` |
 
-El servicio nunca reinicia una transcripción fallida. «Solicitar de nuevo» significa siempre una solicitud nueva con un `request.uuid` nuevo.
+Los seis primeros códigos de la tabla son del lado del solicitante (la dirección, el medio, sus idiomas) y dejan la transcripción `rejected`; los cuatro últimos son del lado del servicio y la dejan `failed`. El servicio nunca reinicia una transcripción rechazada o fallida. «Solicitar de nuevo» significa siempre una solicitud nueva con un `request.uuid` nuevo.
 
 | `reason_code` | Significado | Repetir la solicitud | Qué hacer |
 |---|---|---|---|
@@ -83,8 +86,10 @@ El servicio nunca reinicia una transcripción fallida. «Solicitar de nuevo» si
 | `media_unsupported` | El archivo no tiene pista de audio, o ffmpeg no puede decodificarlo | No | Use otro archivo |
 | `media_too_long` | El medio dura más que `MAX_MEDIA_SECONDS` del motor, 12 horas por defecto | No | Divida el medio |
 | `language_unsupported` | El medio tiene habla y ninguno de los idiomas encontrados tiene modelo. Un idioma secundario sin modelo no hace fallar la solicitud: su habla queda fuera y figura con `transcribed: false` | No | Indique idiomas que el servicio transcribe, o añada un modelo para ese idioma |
-| `engine_unavailable` | No se pudo llegar al motor, o este falló, hasta que un trabajo agotó sus intentos | Sí | Solicite de nuevo más tarde. Los operadores recibieron `notification_generated` |
-| `retries_exhausted` | Un trabajo falló `WORKER_MAX_ATTEMPTS` veces por otro motivo | Sí | Solicite de nuevo más tarde. Los operadores recibieron `notification_generated` |
+| `engine_unavailable` | El motor no respondió durante más de las seis horas que puede esperar un trabajo, o falló hasta que un trabajo agotó sus intentos | Sí | Solicite de nuevo más tarde. Los operadores recibieron `notification_generated` |
+| `engine_rejected` | El motor rechazó por no válida la llamada del servicio: `400`, o `422` que no puede reintentarse con un código que no es ninguno de estos | No | Avise a los operadores: puede que el plano de control y el motor no coincidan |
+| `event_too_large` | El resultado no puede dividirse en eventos de `EVENT_MAX_BYTES`. Falla una vez y no se reintenta | No | Pida a los operadores que aumenten `EVENT_MAX_BYTES` |
+| `retries_exhausted` | Un trabajo falló `WORKER_MAX_ATTEMPTS` veces por otro motivo, o no pudo aplicarse la orden de la solicitud | Sí | Solicite de nuevo más tarde. Los operadores recibieron `notification_generated` |
 
 ## Lo que el propio servicio reintenta
 
@@ -92,11 +97,15 @@ Antes de que una solicitud falle, el propio servicio vuelve a intentar lo que pu
 
 | Situación | Qué hace el servicio |
 |---|---|
-| El motor está lleno (`429`) | Espera el tiempo que indica el motor, unos dos segundos, y vuelve a intentarlo. No se gasta ningún intento, así que esto nunca hace fallar una solicitud |
-| No se puede llegar al motor o este responde con un error de servidor | Vuelve a intentar el trabajo más tarde, cada vez tras una espera más larga, de 2 segundos hasta 15 minutos |
+| El motor está lleno (`429`) | Espera el tiempo que indica el motor, unos dos segundos, y vuelve a intentarlo. No se gasta ningún intento; solo un trabajo que sigue esperando tras seis horas hace fallar su solicitud |
+| El motor no responde (sin conexión, `502`, `503`, `504`) | Espera sin gastar intentos mientras dure. Pasado `ENGINE_UNAVAILABLE_GRACE_MS` los operadores reciben `notification_generated` (`engine_unavailable`); tras seis horas de espera la solicitud falla con `engine_unavailable` |
+| El motor rechaza el token del servicio (`401`, `403`) | Espera a un operador y vuelve a preguntar cada minuto, sin gastar intentos y sin hacer fallar la solicitud. Los operadores reciben `notification_generated` (`engine_unauthorized`) |
+| El motor responde con otro error de servidor, o pasa más de `ENGINE_TIMEOUT_MS` sin enviar un byte o más de `ENGINE_CALL_DEADLINE_MS` en total | Vuelve a intentar el trabajo más tarde, cada vez tras una espera más larga, de 2 segundos hasta 15 minutos, gastando un intento |
 | El host del medio no responde a tiempo | Vuelve a intentar el trabajo más tarde |
-| El motor perdió el audio de un medio, por ejemplo tras un reinicio | Prepara el medio de nuevo y después transcribe |
-| La dirección se rechaza, el acceso se deniega, el archivo no tiene audio, el medio es demasiado largo o ningún idioma tiene modelo | Hace fallar la solicitud de inmediato: volver a intentarlo daría la misma respuesta |
+| El motor perdió el audio de un medio, por ejemplo tras un reinicio | Lee el medio de nuevo y después transcribe. No se gasta ningún intento |
+| La dirección se rechaza, el acceso se deniega, el archivo no tiene audio, el medio es demasiado largo o ningún idioma tiene modelo | Rechaza la solicitud de inmediato: volver a intentarlo daría la misma respuesta |
+| El motor rechaza la llamada por no válida (`400`, o `422` que no puede reintentarse) | Termina la solicitud de inmediato, con el código del motor o con `engine_rejected` |
+| El resultado no cabe en eventos de `EVENT_MAX_BYTES` | Hace fallar la solicitud una sola vez con `event_too_large` |
 
 ## Códigos entre el plano de control y el motor
 
@@ -108,6 +117,9 @@ Estos códigos solo aparecen en los registros y en la tabla `operations.engine_c
 | `media_not_found` | El motor no tiene el audio de ese medio, o ya se liberó |
 | `engine_error` | El motor falló de una forma que no tenía prevista |
 | `loading` | El motor no ha terminado de cargar sus modelos |
+| `unauthorized` | Falta el token de la llamada o no es correcto; se responde con `401` |
+| `invalid_request` | La llamada no es válida; se responde con `400` |
+| `client_gone` | Quien llamó colgó, así que el motor detuvo el trabajo: se detienen ffprobe y ffmpeg, se elimina el audio a medio escribir y se liberan los carriles. Se cuenta en `speech_engine_abandoned_total`, no como fallo |
 
 ## Órdenes que no pueden procesarse
 

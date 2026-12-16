@@ -30,4 +30,4 @@ Requirements: [README](../../../requirements/use-cases/followTranscription/READM
 
 ## Notes
 
-The status in the API is lower case; in the database it is the enum `RequestStatus`. The history is written in the same statement as each change of status.
+The status in the API is lower case; in the database it is the enum `RequestStatus`, and each value means one thing. `stage` and `waiting_for` say more within a status, and `failure.side` tells a rejected request from a failed one. The history is written in the same statement as each change of status, with its reason from a closed set.

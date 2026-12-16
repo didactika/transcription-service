@@ -21,7 +21,9 @@ Analysis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 | --- | --- | --- |
 | `OrderSubscriberService` | consumer | `src/modules/orders/order-subscriber.service.ts` |
 | `MessageGuard` | security | `src/modules/events/security/message-guard.ts` |
-| `RequestsService.submitOrder` | service | `src/modules/requests/requests.service.ts` |
+| `OrderIntake` | recorder | `src/modules/orders/order-intake.ts` |
+| `OrderIntakeRunner`, `OrderIntakeFailures` | job runner | `src/modules/requests/order-intake.runner.ts`, `order-intake-failures.ts` |
+| `RequestsService.submitOrders` | service | `src/modules/requests/requests.service.ts` |
 | `EventOutbox` | outbox | `src/modules/events/event-outbox.ts` |
 | `EventPublisherService` | relay | `src/modules/events/event-publisher.service.ts` |
 | `TranscriptParts` | events | `src/modules/assembly/transcript-parts.ts` |
@@ -38,7 +40,8 @@ Analysis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 | `<namespace>.transcription_started` | `request`, `transcription` (`duration_seconds`, `speech_seconds`, `windows_total`) |  |  |
 | `<namespace>.language_detected` | `request`, `language`, `languages` |  |  |
 | `<namespace>.transcription_completed` | `request`, `transcript` (part, parts, segments, sha256), `metrics` |  |  |
-| `<namespace>.transcription_failed` | `request`, `failure` (`reason_code`, `message`, `retryable`, `attempts`) |  |  |
+| `<namespace>.transcription_failed` | `request`, `failure` (`reason_code`, `message`, `retryable`, `attempts`, `side`) |  |  |
+| `<namespace>.notification_generated` | `notification` (`kind`, `severity`, `details_version`, `details`; `details.order` for an order out of attempts) |  |  |
 
 ## Data touched
 
@@ -46,5 +49,6 @@ Analysis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 | --- | --- |
 | `resilientmq.inbox_events` | insert |
 | `transcription.request` | insert |
+| `transcription.request_tombstone` | read, to create nothing for a `request.uuid` past its retention |
 | `resilientmq.outbox_events` | insert, then sent |
-| `operations.process_queue` | insert `TRANSCRIPTION_PLAN` |
+| `operations.process_queue` | insert `ORDER_INTAKE` and `TRANSCRIPTION_PLAN` |

@@ -8,15 +8,16 @@ state "orderTranscription" as orderTranscription {
   state " " as Checked
   state " " as Stored
   state " " as Ignored
-  state " " as Failed
+  state " " as Rejected
   state " " as Told
 
   [*] --> Received
   Received --> Ignored : System acknowledges an order off its schema, a bad signature or an order already seen
   Received --> Checked : Ordering service sends transcribe_media
-  Checked --> Failed : System finds an address it may not read
+  Checked --> Rejected : System finds an address it may not read
+  Checked --> Ignored : System creates nothing for a request.uuid known or past its retention
   Checked --> Stored : System stores the request and queues its plan
-  Failed --> Told : System publishes transcription_failed
+  Rejected --> Told : System publishes transcription_failed (side requester)
   Stored --> Told : System publishes started, language, completed or failed events
   Ignored --> [*]
   Told --> [*]

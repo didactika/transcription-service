@@ -71,11 +71,11 @@ Asigne a `MEDIA_ALLOWED_HOSTS`, en el plano de control y en el motor, los hosts 
 
 | Dato | Se conserva |
 |---|---|
-| La dirección del medio | Hasta que la solicitud está completada, fallida o cancelada. Entonces se borra y solo queda su host. La API nunca muestra la dirección |
+| La dirección del medio | Hasta que la solicitud está completada, rechazada, fallida o cancelada. Entonces se borra y solo queda su host. La API nunca muestra la dirección |
 | El audio | En la caché del motor mientras se trabaja en la solicitud. Se elimina cuando la solicitud termina y, en cualquier caso, tras `ENGINE_CACHE_TTL_SECONDS` sin uso |
 | El vídeo | Nunca se descarga; el motor lee solo el audio |
-| Las palabras de cada ventana | Hasta que se ensambla el resultado o se cancela la solicitud |
-| El resultado | `RESULT_RETENTION_HOURS` desde que se completó, o hasta que se cancela la solicitud. Las palabras con sus tiempos forman parte de él solo cuando la solicitud pidió `word_timestamps` |
+| Las palabras de cada ventana | Hasta que se ensambla el resultado, o la solicitud se rechaza, falla o se cancela |
+| El resultado | `RESULT_RETENTION_HOURS` desde que se completó; una cancelación no lo acorta. Las palabras con sus tiempos forman parte de él solo cuando la solicitud pidió `word_timestamps` |
 | La solicitud y su historial | `RETENTION_REQUEST_DAYS` desde que terminó |
 | El registro de auditoría | `RETENTION_AUDIT_DAYS` |
 

@@ -10,8 +10,9 @@ state "cancelTranscription" as cancelTranscription {
   state " " as Waiting
 
   [*] --> Start
-  Start --> Canceled : Requester or ordering service cancels a request that is not canceled yet
-  Start --> Unchanged : System leaves a request already canceled as it is
+  Start --> Canceled : Requester or ordering service cancels a request still being worked on
+  Start --> Unchanged : System leaves a request that already ended as it is, with its result
+  Start --> Unchanged : System does nothing for a request past its retention
   Start --> Waiting : System records a cancel_transcription that arrives before its order
   Waiting --> Canceled : System stores the late order as canceled, with no work
   Canceled --> [*]

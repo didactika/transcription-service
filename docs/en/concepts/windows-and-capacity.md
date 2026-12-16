@@ -27,6 +27,8 @@ The engine does not take every call it receives. It has a fixed number of *slots
 
 Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (2) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory of a slot. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe.
 
+A download is bounded by the length of the medium (see the limits below), and the engine stops working on a medium as soon as the worker that called hangs up, for instance when its call passed `ENGINE_CALL_DEADLINE_MS`: ffprobe and ffmpeg are stopped, the partial audio is deleted and both lanes are freed. Such work is counted in `speech_engine_abandoned_total`, not as a failure.
+
 The number of slots is the main limit of the service, because each piece of work needs processor cores and memory:
 
 - each slot uses a number of *threads*, the processor cores one transcription works with at the same time;
@@ -108,7 +110,7 @@ A value set by hand is used as it is: the engine does not check that it fits in 
 
 A call that finds no free slot is not queued inside the engine. The engine answers at once with `429` and the header `Retry-After`, which says in how many seconds to try again (2 seconds).
 
-The worker then puts the job back in the queue for that time plus a random extra of up to half of it, so that waiting jobs do not all come back at the same instant. This wait does not count as an attempt: a job can wait for a free slot as often as needed and never fails for it.
+The worker then puts the job back in the queue for that time plus a random extra of up to half of it, so that waiting jobs do not all come back at the same instant. This wait does not count as an attempt: a job can wait for a free slot as often as needed, and only a job still waiting after the six hours the worker allows any wait fails its request with `engine_unavailable`. Meanwhile the request says `waiting_for: engine_busy`.
 
 Because the engine refuses instead of queuing, its memory use has a ceiling. This is what keeps it from running out of memory when many requests arrive together.
 
@@ -119,18 +121,20 @@ Because the engine refuses instead of queuing, its memory use has a ceiling. Thi
 
 The worker reads the slots of the engine from `/engine/v1/capacity` when it starts and every `ENGINE_CAPACITY_REFRESH_MS` (one minute), and sends the engine at most that many calls at once. It takes as many windows at once as the engine has slots, or `WORKER_CONCURRENCY` when that is set and smaller, and up to `WORKER_PLAN_CONCURRENCY` plans, never more than the downloads of the engine. A plan or a window that finds its lane taken waits inside the worker for it to free up, without calling the engine.
 
-The worker also keeps the engine fed without running ahead of it. A request ordered without its medium starts down the pipeline only while fewer requests are in it than `WORKER_PIPELINE_REQUESTS` (three per slot by default): waiting for their medium, holding it before their plan, being prepared or being transcribed. So the next media are asked for and prepared while the slots transcribe, and no more addresses are asked for than can be read before their grants run out.
+The worker also keeps the engine fed without running ahead of it. A queued request starts down the pipeline only while fewer requests are in it than `WORKER_PIPELINE_REQUESTS` (three per slot by default): those in `awaiting_media`, `preparing`, `prepared` and `transcribing`, plus the plans already claimed and not started yet. The cap applies to every queued request, asked through the API or by an order, with its medium or without it; requests asked through the API still come first, and one request is let in each time a plan is claimed. A request whose medium was given is already in and is never held back. While it waits for its turn a request says `waiting_for: pipeline`. So the next media are asked for and prepared while the slots transcribe, and no more addresses are asked for, nor more audio prepared, than can be used before their grants run out.
 
 So nothing has to be matched by hand: give the engine more cores and memory, and the worker follows on its next reading. The engine works out its slots from the cores and the memory of its container (see [Deployment and sizing](../guides/deployment-and-sizing.md)).
 
-When several workers share one engine, each sends up to all the slots, and the engine refuses what does not fit. Such an answer is not a failure: the job waits without spending an attempt, it is not written to `engine_call`, and the worker logs how many there were once a minute.
+When several workers share one engine, each sends up to all the slots, and the engine refuses what does not fit. Such an answer is not a failure: the job waits without spending an attempt, the row of the call in `engine_call` is put back as it was before the call, and the worker logs how many there were once a minute.
 
 ## Limits of one medium
 
 | Variable of the engine | Default | Limit |
 |---|---|---|
-| `MAX_MEDIA_SECONDS` | `43200` (12 hours) | Longest medium; a longer one fails with `media_too_long` |
+| `MAX_MEDIA_SECONDS` | `43200` (12 hours) | Longest medium; a longer one is rejected with `media_too_long` |
 | `MEDIA_TIMEOUT_SECONDS` | `3600` (1 hour) | Longest time to read the audio of one medium |
+| `MEDIA_TIMEOUT_PER_SECOND` | `0.25` | Seconds a download may take per second of media, once ffprobe knows its length; the download is stopped at `MEDIA_TIMEOUT_PER_SECOND` × length + `MEDIA_TIMEOUT_MARGIN_SECONDS`, never later than `MEDIA_TIMEOUT_SECONDS` |
+| `MEDIA_TIMEOUT_MARGIN_SECONDS` | `120` | Seconds added to the proportional download time; when the length of the media is unknown, only `MEDIA_TIMEOUT_SECONDS` applies |
 | `ENGINE_CACHE_TTL_SECONDS` | `21600` (6 hours) | Audio not used for this long is deleted from the cache |
 
 The audio kept in the cache takes about 115 MB per hour of medium. The cache must be large enough for the media being worked on at the same time.

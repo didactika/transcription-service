@@ -30,7 +30,7 @@ Todos los endpoints que necesitan una credencial pueden responder también `401 
 | `POST` | `/v1/transcriptions` | `transcriptions:write` | Solicita una transcripción |
 | `GET` | `/v1/transcriptions` | `transcriptions:read` | Lista las transcripciones, de la más reciente a la más antigua |
 | `GET` | `/v1/transcriptions/{uuid}` | `transcriptions:read` | Lee una transcripción: estado, historial, idiomas y fallo |
-| `DELETE` | `/v1/transcriptions/{uuid}` | `transcriptions:write` | Cancela una transcripción y borra lo que quede de ella |
+| `DELETE` | `/v1/transcriptions/{uuid}` | `transcriptions:write` | Cancela una transcripción en la que todavía se está trabajando |
 | `GET` | `/v1/transcriptions/{uuid}/result` | `transcriptions:read` | Lee el resultado en JSON, WebVTT, SubRip o texto sin formato |
 | `GET` | `/v1/languages` | `transcriptions:read` | Los idiomas que transcribe el servicio, cada uno con su modelo |
 | `GET` | `/v1/operations/engine` | `operations:read` | La capacidad del motor de voz |
@@ -78,6 +78,7 @@ Guarda la solicitud y pone en cola su plan en una sola transacción. El cuerpo e
 | `200` | El `request.uuid` ya existía: la transcripción tal como está, sin trabajo nuevo |
 | `400 invalid_request` | El cuerpo no se ajusta al contrato |
 | `409 request_uuid_taken` | Otro solicitante ya usó este `request.uuid` |
+| `409 request_uuid_expired` | Este `request.uuid` perteneció a una transcripción que ya superó su retención; solicite con uno nuevo |
 | `422 media_host_not_allowed` | No está permitido leer la dirección del medio |
 
 Guía: [Transcribir un medio](page:guides/transcribe-a-medium).
@@ -101,6 +102,8 @@ GET /v1/transcriptions?page=1&limit=50&status=completed&reference=batch-2026-12/
 | `200` | HAL: `data`, las transcripciones de la más reciente a la más antigua; `pagination`, con `page`, `limit`, `total`, `totalPages`, `hasNext`, `hasPrev` y, por cursor, `nextCursor`; `_links`, con `self`, `first`, `last`, `prev` y `next` por página, o `self` y `next` por cursor |
 | `400 invalid_request` | Un parámetro no es válido, o llega `page` junto con `cursor` |
 
+Por cursor la lista se cuenta una sola vez, en su primera página (`cursor=` vacío), y `total` viaja en el cursor. Es preferible para recorrer listas largas: una página por número salta todos los elementos anteriores.
+
 ### Leer una transcripción
 
 ```http
@@ -121,20 +124,24 @@ El objeto transcripción:
 | `reference` | Texto o `null` | El texto del solicitante |
 | `priority` | `high`, `normal`, `low` | Orden en la cola |
 | `source` | `api`, `order` | Cómo llegó la solicitud |
-| `status` | `queued`, `planning`, `transcribing`, `assembling`, `completed`, `failed`, `canceled` | En qué punto está la solicitud |
+| `status` | `queued`, `awaiting_media`, `preparing`, `prepared`, `transcribing`, `assembling`, `completed`, `rejected`, `failed`, `canceled` | En qué punto está la solicitud |
+| `stage` | `waiting_lane`, `reading`, `reading_again`, `retrying` o `null` | El paso dentro del estado |
+| `waiting_for` | `pipeline`, `requester`, `engine_lane`, `engine_busy`, `engine_outage`, `operator`, `window_slot` o `null` | Qué espera; `null` mientras se está haciendo algo por ella |
 | `media.host` | Texto | El host de la dirección. La dirección nunca se muestra |
 | `media.content_type` | Texto o `null` | El tipo de medio indicado |
+| `media.requests` | Número entero | Veces que se pidió la dirección con `media_requested` |
+| `media.attempt` | Número entero | Veces que el motor empezó a leer el medio, incluidas las lecturas repetidas tras perderlo |
 | `options` | Objeto | Las opciones de la solicitud |
 | `language` | Texto o `null` | El idioma principal, una vez que el plan lo ha encontrado |
 | `languages` | Lista | Cada uno con `language`, `speech_seconds`, `share`, `confidence`, `transcribed` |
 | `duration_seconds` | Número o `null` | Duración del medio |
 | `speech_seconds` | Número o `null` | Segundos de habla |
-| `windows.total`, `windows.done` | Números enteros | Avance |
-| `failure` | Objeto o `null` | `reason_code`, `message`, `retryable`, `attempts` |
-| `history` | Lista | Cada estado con `at` y, cuando lo hay, `reason` |
+| `windows.total`, `windows.done`, `windows.running` | Números enteros | Avance; `running` cuenta las ventanas cuya llamada al motor está en curso |
+| `failure` | Objeto o `null` | `reason_code`, `message`, `retryable`, `attempts`, `side` (`requester` para `rejected`, `service` para `failed`) |
+| `history` | Lista | Cada estado con `at` y, cuando lo hay, `reason`: `media_requested`, `media_provided`, `media_expired`, `canceled`, `canceled_before_arrival` o un código de fallo |
 | `created_at` | Hora | Cuándo se guardó la solicitud |
 | `started_at` | Hora o `null` | Cuándo empezó la primera ventana |
-| `finished_at` | Hora o `null` | Cuándo se completó, falló o se canceló |
+| `finished_at` | Hora o `null` | Cuándo se completó, se rechazó, falló o se canceló |
 
 Guía: [Seguir y cancelar](page:guides/follow-and-cancel).
 
@@ -144,11 +151,11 @@ Guía: [Seguir y cancelar](page:guides/follow-and-cancel).
 DELETE /v1/transcriptions/{uuid}
 ```
 
-Equivale a la orden `cancel_transcription`. Las ventanas que no han empezado se omiten; se eliminan el audio en caché y cualquier resultado guardado. Cancelar una transcripción ya cancelada no cambia nada.
+Equivale a la orden `cancel_transcription`. Una transcripción en la que todavía se está trabajando se cancela: sus trabajos aún no iniciados se omiten, se olvidan sus ventanas y la dirección de su medio, y el audio en caché se libera de inmediato. Una transcripción que ya terminó (completada, rechazada, fallida o cancelada) se deja como está, con su resultado, y la respuesta la muestra.
 
 | Respuesta | Significado |
 |---|---|
-| `202` | La transcripción, en `canceled` |
+| `202` | La transcripción, en `canceled`, o tal como terminó si ya había terminado |
 | `400 invalid_request` | `uuid` no es un uuid |
 | `404 not_found` | No existe, o pertenece a otro solicitante |
 
@@ -263,7 +270,7 @@ Las cuatro rutas piden el permiso `transcriptions:read`: quien puede leer del se
 GET /v1/operations/queue
 ```
 
-`200` con `types`, una entrada por tipo de trabajo: `type`, `pending`, `processing`, `retrying`, `failed`, `oldest_pending_seconds`.
+`200` con `types`, una entrada por tipo de trabajo: `type`, `pending`, `processing`, `retrying`, `failed`, `oldest_pending_seconds`. Los trabajos terminados no se cuentan, y los recuentos se reutilizan durante cinco segundos.
 
 ### Leer las métricas
 

@@ -21,7 +21,9 @@ Análisis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 | --- | --- | --- |
 | `OrderSubscriberService` | consumidor | `src/modules/orders/order-subscriber.service.ts` |
 | `MessageGuard` | seguridad | `src/modules/events/security/message-guard.ts` |
-| `RequestsService.submitOrder` | servicio | `src/modules/requests/requests.service.ts` |
+| `OrderIntake` | registrador | `src/modules/orders/order-intake.ts` |
+| `OrderIntakeRunner`, `OrderIntakeFailures` | ejecutor | `src/modules/requests/order-intake.runner.ts`, `order-intake-failures.ts` |
+| `RequestsService.submitOrders` | servicio | `src/modules/requests/requests.service.ts` |
 | `EventOutbox` | bandeja de salida | `src/modules/events/event-outbox.ts` |
 | `EventPublisherService` | reenvío | `src/modules/events/event-publisher.service.ts` |
 | `TranscriptParts` | eventos | `src/modules/assembly/transcript-parts.ts` |
@@ -38,7 +40,8 @@ Análisis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 | `<namespace>.transcription_started` | `request`, `transcription` (`duration_seconds`, `speech_seconds`, `windows_total`) |  |  |
 | `<namespace>.language_detected` | `request`, `language`, `languages` |  |  |
 | `<namespace>.transcription_completed` | `request`, `transcript` (parte, partes, segmentos, sha256), `metrics` |  |  |
-| `<namespace>.transcription_failed` | `request`, `failure` (`reason_code`, `message`, `retryable`, `attempts`) |  |  |
+| `<namespace>.transcription_failed` | `request`, `failure` (`reason_code`, `message`, `retryable`, `attempts`, `side`) |  |  |
+| `<namespace>.notification_generated` | `notification` (`kind`, `severity`, `details_version`, `details`; `details.order` para una orden que agotó sus intentos) |  |  |
 
 ## Datos que toca
 
@@ -46,5 +49,6 @@ Análisis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 | --- | --- |
 | `resilientmq.inbox_events` | inserta |
 | `transcription.request` | inserta |
+| `transcription.request_tombstone` | lee, para no crear nada con un `request.uuid` pasada su retención |
 | `resilientmq.outbox_events` | inserta y después envía |
-| `operations.process_queue` | inserta `TRANSCRIPTION_PLAN` |
+| `operations.process_queue` | inserta `ORDER_INTAKE` y `TRANSCRIPTION_PLAN` |
