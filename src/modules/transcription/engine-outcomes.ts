@@ -11,6 +11,9 @@ import type { FailureCode } from "../../types/requests/failure.types";
  * Decides what a job does about an error of the engine:
  *
  * - The engine is full: wait without spending an attempt.
+ *
+ * A job that waits for the engine past the ceiling of waits of the worker
+ * fails its request with `engine_unavailable`.
  * - The engine is not there (nothing answers, 502, 503, 504): wait without
  *   spending an attempt, as long as it lasts. Each job keeps when it first
  *   found the engine away; past `ENGINE_UNAVAILABLE_GRACE_MS` an alert is
@@ -51,10 +54,10 @@ export class EngineOutcomes {
 
         if (!(error instanceof EngineError)) return retry("engine_unavailable");
 
-        const wait = (waitingFor: RequestWait, newDetails?: EngineJobDetails): EngineVerdict => ({
+        const wait = (waitingFor: RequestWait, extra: Partial<EngineJobDetails> = {}): EngineVerdict => ({
             action: "wait",
             waitingFor,
-            outcome: { id: process.id, result: "notYet", reason: error.code, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}), newDetails: newDetails ?? details },
+            outcome: { id: process.id, result: "notYet", reason: error.code, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}), newDetails: { ...details, failureCode: "engine_unavailable", ...extra } },
         });
 
         if (error.kind === "unauthorized") {
@@ -68,7 +71,7 @@ export class EngineOutcomes {
 
             if (Date.now() - Date.parse(since) >= this.graceMs) await this.alerts.raise("engine_unavailable", { since, message: error.message });
 
-            return wait(RequestWait.engine_outage, { ...details, engineDownSince: since });
+            return wait(RequestWait.engine_outage, { engineDownSince: since });
         }
 
         if (error.kind === "busy") return wait(RequestWait.engine_busy);

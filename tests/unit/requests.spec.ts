@@ -69,7 +69,7 @@ describe("the errors of the engine", () => {
     );
 
     it("waits without an attempt when the engine is full", async () => {
-        expect(await outcomes().judge(job, new EngineError("busy", "engine_full", "Every slot is busy", true, 2000))).toEqual({ action: "wait", waitingFor: "engine_busy", outcome: { id: 7, result: "notYet", reason: "engine_full", retryAfterMs: 2000, newDetails: job.details } });
+        expect(await outcomes().judge(job, new EngineError("busy", "engine_full", "Every slot is busy", true, 2000))).toEqual({ action: "wait", waitingFor: "engine_busy", outcome: { id: 7, result: "notYet", reason: "engine_full", retryAfterMs: 2000, newDetails: { ...(job.details as object), failureCode: "engine_unavailable" } } });
     });
 
     it("tries again when the engine failed or the medium cannot be reached for now", async () => {
