@@ -9,7 +9,7 @@ import { EngineError } from "../../src/modules/engine/engine.error";
 describe("the client of the engine", () => {
     let server: http.Server;
     let base = "";
-    const answers: Record<string, (response: http.ServerResponse) => void> = {
+    const answers = new Map<string, (response: http.ServerResponse) => void>(Object.entries({
         "/refused": (response) => response.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ code: "unauthorized", message: "A valid engine token is required" })),
         "/loading": (response) => response.writeHead(409, { "content-type": "application/json" }).end(JSON.stringify({ code: "model_not_resident", message: "Loading" })),
         "/slow": (response) => {
@@ -19,14 +19,14 @@ describe("the client of the engine", () => {
 
             response.on("close", () => clearInterval(drip));
         },
-    };
+    }));
 
     beforeAll(async () => {
         server = http.createServer((request, response) => {
             const route = (request.url ?? "").replace(/^\/engine\/v1\/media\/[0-9a-f-]{36}/, "");
 
             request.resume();
-            request.on("end", () => answers[route]?.(response));
+            request.on("end", () => answers.get(route)?.(response));
         });
         await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

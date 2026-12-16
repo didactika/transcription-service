@@ -19,15 +19,15 @@ describe("the address of a medium", () => {
     });
 
     it.each([
-        ["http://media.example.org/a.mp4", "Only HTTPS"],
-        ["https://user:secret@media.example.org/a.mp4", "credentials"],
-        ["https://media.example.net/a.mp4", "not in the list"],
-        ["https://10.0.0.8/a.mp4", "private network"],
-        ["https://[::1]/a.mp4", "private network"],
-        ["https://localhost/a.mp4", "private network"],
-        ["not an address", "not valid"],
-    ])("refuses %s", (address, message) => {
-        const check = MediaAddress.check(address, address.includes("example.net") ? ["media.example.org"] : [], false);
+        ["http://media.example.org/a.mp4", "Only HTTPS", []],
+        ["https://user:secret@media.example.org/a.mp4", "credentials", []],
+        ["https://media.example.net/a.mp4", "not in the list", ["media.example.org"]],
+        ["https://10.0.0.8/a.mp4", "private network", []],
+        ["https://[::1]/a.mp4", "private network", []],
+        ["https://localhost/a.mp4", "private network", []],
+        ["not an address", "not valid", []],
+    ])("refuses %s", (address: string, message: string, allowed: string[]) => {
+        const check = MediaAddress.check(address, allowed, false);
 
         expect(check.ok).toBe(false);
         expect(check.ok ? "" : check.failure.message).toContain(message);
