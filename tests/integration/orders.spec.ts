@@ -152,6 +152,17 @@ describe("the orders", () => {
         expect(await prisma.processQueue.count({ where: { type: "TRANSCRIPTION_PLAN" } })).toBe(0);
     });
 
+    it("takes an order with fields it does not know, at any level, and leaves them out", async () => {
+        const prisma = app.get(PrismaService);
+        const requestUuid = randomUUID();
+        const message = order(requestUuid);
+
+        send("transcribe_media", { ...message, trace: "t-100001", request: { ...message.request, tenant: "example" }, media: { ...message.media, size_bytes: 100_001 }, options: { ...message.options, diarization: true } });
+        await applied(async () => (await prisma.request.count({ where: { uuid: requestUuid } })) === 1);
+
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: requestUuid } })).toMatchObject({ status: "QUEUED", options: { languages: ["es"], word_timestamps: false, segmentation: {} } });
+    });
+
     it("acknowledges and ignores an order that does not follow its schema", async () => {
         const prisma = app.get(PrismaService);
 

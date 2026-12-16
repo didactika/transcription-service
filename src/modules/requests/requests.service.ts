@@ -9,6 +9,7 @@ import CursorUtils from "../../shared/utils/cursor.utils";
 import SubtitleFormats from "../assembly/subtitle-formats";
 import MediaAddress from "./media-address";
 import { RequestLedger } from "./request-ledger";
+import { TranscriptionCursorSchema } from "./request.schemas";
 import RequestViews from "./request.views";
 import type { RenderedResult, Requester, ResultQuery, Submission, ProvideMediaOrder, TranscribeMediaOrder, TranscriptionBody, TranscriptionListQuery, TranscriptionView } from "../../types/requests/requests.types";
 import type { FailureInput } from "../../types/requests/failure.types";
@@ -124,7 +125,9 @@ export class RequestsService {
      * `media_requested`. One read for the requests whose address is refused,
      * which are rejected, and two statements for the others (see
      * {@link RequestLedger.giveMedia}). An order for a request that is not
-     * waiting for its medium does nothing.
+     * waiting for its medium does nothing. When several orders of the batch
+     * give the medium of one request, only the newest by `fired_at` counts,
+     * whatever order they arrived in: an older address changes nothing.
      *
      * @param orders - The orders, validated.
      * @returns How many requests took their address.
@@ -133,7 +136,7 @@ export class RequestsService {
         const given: GivenMedium[] = [];
         const refused = new Map<string, FailureInput>();
 
-        for (const order of orders) {
+        for (const order of RequestsService.newestPerRequest(orders)) {
             const address = MediaAddress.check(order.media.url, this.allowedHosts, this.allowPrivate);
 
             if (address.ok) given.push({ uuid: order.request.uuid, url: order.media.url, host: address.host, contentType: order.media.content_type ?? null });
@@ -154,14 +157,16 @@ export class RequestsService {
 
     /**
      * Cancels a transcription through the API. A transcription that already
-     * ended is left as it is, with its result.
+     * ended is left as it is, with its result. Only the requester that asked
+     * for it may cancel it: `transcriptions:read_all` lets read the
+     * transcriptions of others, not cancel them.
      *
      * @param requester - Who asks.
      * @param uuid - The request.
      * @returns The request after the cancellation.
      */
     public async cancel(requester: Requester, uuid: string): Promise<TranscriptionView> {
-        await this.visible(requester, uuid);
+        await this.owned(requester, uuid);
         await this.ledger.cancel([uuid], requester);
 
         return RequestViews.transcription(await this.visible(requester, uuid));
@@ -198,7 +203,7 @@ export class RequestsService {
             ...(query.status ? { status: query.status.toUpperCase() as RequestStatus } : {}),
             ...(query.reference !== undefined ? { reference: query.reference } : {}),
         };
-        const after = query.cursor ? CursorUtils.decode(query.cursor, ["created_at", "uuid", "total"]) : null;
+        const after = query.cursor ? CursorUtils.decode(query.cursor, TranscriptionCursorSchema) : null;
         const page = query.page ?? 1;
         const [total, rows] = await Promise.all([
             after ? Promise.resolve(Number(after.total)) : this.prisma.request.count({ where }),
@@ -267,9 +272,10 @@ export class RequestsService {
                     throw ProblemError.conflict("request_uuid_expired", "This request.uuid belonged to a transcription past its retention; ask with a new one.");
                 }
 
-                await this.ledger.open([this.columnsOf(requester, uuid, body, host, body.media.url)]);
+                const opened = await this.ledger.open([this.columnsOf(requester, uuid, body, host, body.media.url)]);
+                const request = await activeClient().request.findUniqueOrThrow({ where: { uuid } });
 
-                return { request: await activeClient().request.findUniqueOrThrow({ where: { uuid } }), created: true };
+                return opened.length > 0 ? { request, created: true } : this.repeated(requester, request);
             });
         } catch (error) {
             if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
@@ -279,7 +285,7 @@ export class RequestsService {
     }
 
     private repeated(requester: Requester, existing: Request): Submission {
-        if (!requester.seesAll && existing.owner !== requester.subject) {
+        if (existing.owner !== requester.subject) {
             throw ProblemError.conflict("request_uuid_taken", "Another requester already used this request.uuid.");
         }
 
@@ -300,6 +306,33 @@ export class RequestsService {
             status: RequestStatus.QUEUED,
             history: [],
         };
+    }
+
+    /**
+     * The orders that count, one per request: the newest by `fired_at`, the
+     * later in the batch when two were fired at the same instant.
+     *
+     * @param orders - The orders of a batch.
+     * @returns The newest order of each request.
+     */
+    private static newestPerRequest(orders: readonly ProvideMediaOrder[]): ProvideMediaOrder[] {
+        const newest = new Map<string, ProvideMediaOrder>();
+
+        for (const order of orders) {
+            const kept = newest.get(order.request.uuid);
+
+            if (!kept || Date.parse(order.fired_at) >= Date.parse(kept.fired_at)) newest.set(order.request.uuid, order);
+        }
+
+        return [...newest.values()];
+    }
+
+    private async owned(requester: Requester, uuid: string): Promise<Request> {
+        const request = await this.prisma.request.findUnique({ where: { uuid } });
+
+        if (!request || request.owner !== requester.subject) throw ProblemError.notFound("Transcription");
+
+        return request;
     }
 
     private async visible(requester: Requester, uuid: string): Promise<Request> {
