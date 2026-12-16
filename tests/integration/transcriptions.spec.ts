@@ -15,6 +15,7 @@ import { ServiceWorker } from "../../src/modules/worker/service.worker";
 import { AssemblyRunner } from "../../src/modules/transcription/assembly.runner";
 import { WindowRunner } from "../../src/modules/transcription/window.runner";
 import { EngineClient } from "../../src/modules/engine/engine.client";
+import { EngineScheduling } from "../../src/modules/engine/engine-scheduling";
 import { FakeEngine } from "../support/fake-engine";
 import { drainQueue } from "../support/queue-drain";
 import { createTestApplication, outboxEvents, resetDatabase, writeKeys } from "../support/test-application";
@@ -252,7 +253,7 @@ describe("transcriptions", () => {
         expect((await prisma.request.findUniqueOrThrow({ where: { uuid } })).history).toMatchObject([{ status: "queued" }, { status: "awaiting_media", reason: "media_requested" }, { status: "preparing", reason: "media_provided" }, { status: "prepared" }, { status: "transcribing" }, { status: "assembling" }, { status: "completed" }]);
     });
 
-    it("lets queued requests into the pipeline, from the API and from orders, one per claim and only while fewer are in it than three per slot", async () => {
+    it("lets queued requests into the pipeline, from the API and from orders, one per claim, while the prepared reserve and the pipeline have room", async () => {
         const prisma = app.get(PrismaService);
         const requests = app.get(RequestsService);
         const deferred = async (): Promise<string> => {
@@ -271,21 +272,21 @@ describe("transcriptions", () => {
         const putBack = async (): Promise<void> => {
             await prisma.processQueue.updateMany({ where: { status: "PROCESSING" }, data: { status: "PENDING", lockedBy: null, lockedAt: null } });
         };
+        const set = async (uuid: string, status: "PREPARING" | "PREPARED" | "TRANSCRIBING"): Promise<void> => {
+            await prisma.request.update({ where: { uuid }, data: { status, mediaUrl: `${MEDIA}/a.mp4` } });
+        };
 
         await app.get(EngineClient).capacity();
 
-        expect([app.get(EngineClient).slots, app.get(EngineClient).prepareWidth]).toEqual([2, 3]);
+        expect(app.get(EngineScheduling).limits()).toEqual({ slots: 2, windowsPerRequest: null, preparedReserve: 2, pipelineRequests: 4 });
 
-        const stages = ["AWAITING_MEDIA", "AWAITING_MEDIA", "PREPARING", "PREPARED", "TRANSCRIBING"] as const;
-        const inPipeline: string[] = [];
+        const transcribing = await deferred();
+        const prepared = await deferred();
 
-        for (const status of stages) {
-            const uuid = await deferred();
-
-            await prisma.request.update({ where: { uuid }, data: { status, ...(status === "AWAITING_MEDIA" ? {} : { mediaUrl: `${MEDIA}/a.mp4` }) } });
-            await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: uuid } } });
-            inPipeline.push(uuid);
-        }
+        await set(transcribing, "TRANSCRIBING");
+        await set(prepared, "PREPARED");
+        await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: transcribing } } });
+        await prisma.processQueue.deleteMany({ where: { details: { path: ["requestUuid"], equals: prepared } } });
 
         const order = await deferred();
         const located = await ask("/located.mp4");
@@ -295,20 +296,21 @@ describe("transcriptions", () => {
         expect(await claim()).toEqual([]);
 
         await putBack();
-        await prisma.request.update({ where: { uuid: inPipeline[0] }, data: { status: "COMPLETED" } });
+        await set(located.json.uuid, "PREPARING");
 
         expect(await claim()).toEqual([located.json.uuid]);
 
         await putBack();
-        await prisma.request.update({ where: { uuid: located.json.uuid }, data: { status: "PREPARING" } });
+        await set(prepared, "TRANSCRIBING");
 
         expect(await claim()).toEqual([located.json.uuid, other.json.uuid].sort());
 
         await putBack();
-        await prisma.request.update({ where: { uuid: other.json.uuid }, data: { status: "PREPARING" } });
+        await set(other.json.uuid, "PREPARING");
+        await set(located.json.uuid, "TRANSCRIBING");
 
         expect(await claim()).toEqual([located.json.uuid, other.json.uuid].sort());
-        expect(order).not.toBe(located.json.uuid);
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: order } })).toMatchObject({ status: "QUEUED", waitingFor: "pipeline" });
     });
 
     it("asks again for a medium not given in time, and fails the request after the last question", async () => {

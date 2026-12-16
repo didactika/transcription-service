@@ -24,6 +24,9 @@ export class FakeEngine {
     /** Languages with a model. */
     public supported: ReadonlySet<string> = new Set(["es", "en", "fr", "pt", "it"]);
 
+    /** How many slots the engine says it has. */
+    public slots = 2;
+
     /** How many of the next calls answer 429. */
     public busy = 0;
 
@@ -99,6 +102,7 @@ export class FakeEngine {
         this.down = 0;
         this.refused = 0;
         this.hold = null;
+        this.slots = 2;
         this.supported = new Set(["es", "en", "fr", "pt", "it"]);
     }
 
@@ -155,7 +159,7 @@ export class FakeEngine {
 
         if (request.method === "GET" && route === "/engine/v1/capacity") {
             return send(200, {
-                device: "cpu", cores: 8, slots: 2, slots_free: 2, prepare_slots: 1, downloads: 3, threads_per_slot: 4, batch_size: 8, memory_budget_bytes: 8 * 1024 ** 3, media_prepared: this.media.size,
+                device: "cpu", cores: 8, slots: this.slots, slots_free: this.slots, prepare_slots: 1, downloads: 3, threads_per_slot: 4, batch_size: 8, memory_budget_bytes: 8 * 1024 ** 3, media_prepared: this.media.size,
                 model: "primary", language_model: "primary", language_routes: {},
                 models: [{ name: "primary", languages: [...this.supported].sort() }],
             });

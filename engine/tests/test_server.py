@@ -24,7 +24,7 @@ TOKEN = "t" * 40
 @pytest.fixture()
 def engine_url(tmp_path: Path):
     config = EngineConfig(port=0, token=TOKEN, cache_dir=tmp_path / "cache", allow_private_networks=True, model="fake", language_min_span_seconds=1.0)
-    plan = work_out(cores=2, memory=8 * 1024**3, share=0.8, slots=1, threads=1, batch=4)
+    plan = work_out(cores=2, memory=8 * 1024**3, share=0.8, slots=1, threads=1, batch=4, downloads=2)
     engine = SpeechEngine(config, plan, Catalogue.load("", tmp_path, 1, use_fake=True), EnergyDetector())
     ready = threading.Event()
     ready.set()

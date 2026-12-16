@@ -99,7 +99,9 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 |---|---|---|---|---|
 | `WORKER_CONCURRENCY` | `0` | `worker` | 0 to 256 | Windows one worker runs at once at most. `0`: as many as the engine has slots. A bigger value is lowered to the slots |
 | `WORKER_PLAN_CONCURRENCY` | `2` | `worker` | 1 to 64 | Plans one worker runs at once, never more than the downloads of the engine. Each plan reads the audio of one medium |
-| `WORKER_PIPELINE_REQUESTS` | `0` | `worker` | 0 to 1000 | Requests in the pipeline at most (in `awaiting_media`, `preparing`, `prepared` or `transcribing`, plus plans claimed and not started yet) before another queued request is let in, whether asked through the API or by an order. `0`: three per slot of the engine |
+| `WORKER_PIPELINE_REQUESTS` | `0` | `api`, `worker` | 0 to 1000 | Requests in the pipeline at most (in `awaiting_media`, `preparing`, `prepared` or `transcribing`, plus plans claimed and not started yet) before another queued request is let in, whether asked through the API or by an order. `0`: the slots of the engine plus the prepared reserve |
+| `WORKER_PREPARED_RESERVE` | `0` | `api`, `worker` | 0 to 1000 | Requests kept asked for their medium, being prepared or prepared and waiting for a slot, so that a slot never waits for a download. `0`: as many as the engine has slots, following them as they change |
+| `WORKER_WINDOWS_PER_REQUEST` | `0` | `api`, `worker` | 0 to 256 | Windows of one request at once at most. `0`: a fair share of the slots between the requests with windows running or due, the extra slots to the first by priority |
 | `WORKER_MAX_ATTEMPTS` | `10` | `worker` | 1 to 50 | Attempts of a job before it fails its request |
 | `WORKER_POLL_MIN_MS` | `500` | `worker` | Whole number, at least 50 | Shortest wait between two looks at the queue |
 | `MEDIA_REQUEST_TIMEOUT_MS` | `600000` | `worker` | Whole number, at least 10000 | How long a request ordered without the address of its medium waits for `provide_media` before `media_requested` is published again |
@@ -187,7 +189,7 @@ All the variables of this part are read by the engine only.
 | `ENGINE_MEMORY_SHARE` | `0.8` | Decimal number, at least 0.1 | Part of the memory of the container the engine plans for. Lower it if the container runs out of memory |
 | `ENGINE_SLOTS` | `0` | Whole number; `0` means planned | Windows the engine transcribes at once. Set it only after measuring |
 | `ENGINE_PREPARE_SLOTS` | `1` | Whole number, at least 1 | Media analysed at once for their speech and languages, apart from the slots; each takes the memory of a slot |
-| `ENGINE_DOWNLOADS` | `2` | Whole number, at least 1 | Media read into audio at once, apart from the slots; each takes about 128 MB |
+| `ENGINE_DOWNLOADS` | `0` | Whole number; `0` means as many as slots | Media read into audio at once, apart from the slots; each takes about 128 MB, counted before the slots are |
 | `ENGINE_THREADS_PER_SLOT` | `0` | Whole number; `0` means planned | Threads of each piece of work. Planned as 4, or the number of cores when there are fewer |
 | `ENGINE_BATCH_SIZE` | `0` | Whole number; `0` means planned | Regions given to a model together. Planned as twice the threads per slot, at most 16 |
 

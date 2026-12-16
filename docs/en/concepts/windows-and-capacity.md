@@ -25,7 +25,7 @@ The progress of a request is counted in windows: `windows.done` of `windows.tota
 
 The engine does not take every call it receives. It has a fixed number of *slots*; a slot is the right to transcribe one window. A call that finds a free slot takes it and gives it back when it ends.
 
-Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (2) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory of a slot. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe.
+Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (as many as slots) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory of a slot. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe.
 
 A download is bounded by the length of the medium (see the limits below), and the engine stops working on a medium as soon as the worker that called hangs up, for instance when its call passed `ENGINE_CALL_DEADLINE_MS`: ffprobe and ffmpeg are stopped, the partial audio is deleted and both lanes are freed. Such work is counted in `speech_engine_abandoned_total`, not as a failure.
 
@@ -121,11 +121,27 @@ Because the engine refuses instead of queuing, its memory use has a ceiling. Thi
 
 The worker reads the slots of the engine from `/engine/v1/capacity` when it starts and every `ENGINE_CAPACITY_REFRESH_MS` (one minute), and sends the engine at most that many calls at once. It takes as many windows at once as the engine has slots, or `WORKER_CONCURRENCY` when that is set and smaller, and up to `WORKER_PLAN_CONCURRENCY` plans, never more than the downloads of the engine. A plan or a window that finds its lane taken waits inside the worker for it to free up, without calling the engine.
 
-The worker also keeps the engine fed without running ahead of it. A queued request starts down the pipeline only while fewer requests are in it than `WORKER_PIPELINE_REQUESTS` (three per slot by default): those in `awaiting_media`, `preparing`, `prepared` and `transcribing`, plus the plans already claimed and not started yet. The cap applies to every queued request, asked through the API or by an order, with its medium or without it; requests asked through the API still come first, and one request is let in each time a plan is claimed. A request whose medium was given is already in and is never held back. While it waits for its turn a request says `waiting_for: pipeline`. So the next media are asked for and prepared while the slots transcribe, and no more addresses are asked for, nor more audio prepared, than can be used before their grants run out.
+The worker also keeps the engine fed without running ahead of it. It keeps a *prepared reserve*: as many requests as the engine has slots (`WORKER_PREPARED_RESERVE`, `0` by default, which follows the slots as they change) asked for their medium, being prepared, or prepared and waiting for a slot. A slot that frees then always finds a medium ready, and no more media are prepared, nor read grants opened, than that. A queued request starts down the pipeline only while the reserve has room (requests in `awaiting_media`, `preparing` and `prepared`, plus the plans already claimed and not started yet) and while fewer requests are in the pipeline than `WORKER_PIPELINE_REQUESTS` (by default the slots plus the reserve: those in the reserve and those in `transcribing`). The cap applies to every queued request, asked through the API or by an order, with its medium or without it; requests asked through the API still come first, and one request is let in each time a plan is claimed. A request whose medium was given is already in and is never held back. While it waits for its turn a request says `waiting_for: pipeline`. So the next media are asked for and prepared while the slots transcribe, and no more addresses are asked for, nor more audio prepared, than can be used before their grants run out.
 
 So nothing has to be matched by hand: give the engine more cores and memory, and the worker follows on its next reading. The engine works out its slots from the cores and the memory of its container (see [Deployment and sizing](../guides/deployment-and-sizing.md)).
 
 When several workers share one engine, each sends up to all the slots, and the engine refuses what does not fit. Such an answer is not a failure: the job waits without spending an attempt, the row of the call in `engine_call` is put back as it was before the call, and the worker logs how many there were once a minute.
+
+### How the slots are shared between requests
+
+The windows of one request do not take every slot while the others wait. With S slots and N requests that have windows running or due, each request runs at most S / N windows at once, rounded down, and the first S mod N requests in the order of the queue (the API before the bus, then by priority, then by age) one more. A request alone takes every slot; as many requests as slots, or more, run one window each, the first in that order, and the next one starts as soon as one of them has no window left. Since the order of the queue decides who gets the extra slots, an urgent request finishes sooner. The share is decided inside the claim, so it holds however many workers run. `WORKER_WINDOWS_PER_REQUEST` replaces the fair share by a fixed most windows per request.
+
+On 4 slots, by default:
+
+| Videos with windows | Windows of each at once | Prepared reserve | Requests in the pipeline at most |
+|---|---|---|---|
+| 1 | 4 | 4 | 8 |
+| 2 | 2 and 2 | 4 | 8 |
+| 3 | 2, 1 and 1 (the 2 to the first by priority) | 4 | 8 |
+| 4 | 1 each | 4 | 8 |
+| 10 | 1 each for the first 4 by priority; the other 6 wait for a slot, in that order | 4 | 8 |
+
+With 10 videos queued, 4 are transcribed and 4 more are asked for their medium, prepared or ready; the other 2 stay `queued` with `waiting_for: pipeline`. `GET /v1/operations/engine` shows the limits in use and the requests at each step, in `scheduling`.
 
 ## Limits of one medium
 

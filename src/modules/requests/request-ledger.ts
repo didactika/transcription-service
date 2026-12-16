@@ -31,6 +31,13 @@ export const PIPELINE_STATUSES: readonly RequestStatus[] = [
     RequestStatus.TRANSCRIBING,
 ];
 
+/** The statuses of a request let in and not transcribing yet: the prepared reserve ahead of the slots. */
+export const RESERVE_STATUSES: readonly RequestStatus[] = [
+    RequestStatus.AWAITING_MEDIA,
+    RequestStatus.PREPARING,
+    RequestStatus.PREPARED,
+];
+
 /** The statuses of a request whose windows are being transcribed. */
 const WINDOW_STATUSES: readonly RequestStatus[] = [RequestStatus.PREPARED, RequestStatus.TRANSCRIBING];
 

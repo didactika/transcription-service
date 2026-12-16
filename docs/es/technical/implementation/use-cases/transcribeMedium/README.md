@@ -51,7 +51,8 @@ Diseño: [README](../../../design/use-cases/transcribeMedium/README.md)
 | tells at every step what the request is doing and what it waits for | A3 | `tests/integration/request-lifecycle.spec.ts:58` |
 | waits for an operator, without failing the request nor spending attempts, while the engine refuses the token | RN-006, A3 | `tests/integration/request-lifecycle.spec.ts:123` |
 | fails once, as a fault of the service, a result that does not fit in the events | A6 | `tests/integration/request-lifecycle.spec.ts:136` |
-| lets queued requests into the pipeline, from the API and from orders, one per claim and only while fewer are in it than three per slot | RN-019 | `tests/integration/transcriptions.spec.ts:255` |
+| lets queued requests into the pipeline, from the API and from orders, one per claim, while the prepared reserve and the pipeline have room | RN-019 | `tests/integration/transcriptions.spec.ts:256` |
+| shares the slots between requests (window-scheduling) | RN-019 | `tests/integration/window-scheduling.spec.ts` |
 | ends the request at once, with engine_rejected, when the engine refuses the call as not valid | A5 | `tests/unit/requests.spec.ts:90` |
 | only waits for an engine that is not there, however long it lasts, and leaves no row of the call | RN-006, A3 | `tests/unit/engine-outage.spec.ts:63` |
 | gives up on a call that keeps answering past its deadline, and keeps its row retrying | A4 | `tests/unit/engine-outage.spec.ts:89` |

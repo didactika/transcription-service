@@ -25,7 +25,7 @@ El avance de una solicitud se cuenta en ventanas: `windows.done` de `windows.tot
 
 El motor no acepta todas las llamadas que recibe. Tiene un número fijo de *ranuras*; una ranura es el derecho a transcribir una ventana. Una llamada que encuentra una ranura libre la ocupa y la devuelve al terminar.
 
-Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (2) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria de una ranura. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben.
+Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (tantos como ranuras) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria de una ranura. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben.
 
 Una descarga está acotada por la duración del medio (véanse los límites más abajo), y el motor deja de trabajar en un medio en cuanto el worker que llamó cuelga, por ejemplo cuando su llamada superó `ENGINE_CALL_DEADLINE_MS`: se detienen ffprobe y ffmpeg, se elimina el audio a medio escribir y se liberan ambos carriles. Ese trabajo se cuenta en `speech_engine_abandoned_total`, no como fallo.
 
@@ -121,11 +121,27 @@ Como el motor rechaza en lugar de poner en cola, su uso de memoria tiene un tech
 
 El worker lee las ranuras del motor en `/engine/v1/capacity` al arrancar y cada `ENGINE_CAPACITY_REFRESH_MS` (un minuto), y nunca envía al motor más llamadas a la vez que ranuras tiene. Toma tantas ventanas a la vez como ranuras tiene el motor, o `WORKER_CONCURRENCY` si está definida y es menor, y hasta `WORKER_PLAN_CONCURRENCY` planes, nunca más que las descargas del motor. Un plan o una ventana que encuentra su carril ocupado espera dentro del worker a que se libere, sin llamar al motor.
 
-El worker además mantiene el motor alimentado sin adelantarse demasiado. Una solicitud en cola entra en la tubería solo mientras haya menos solicitudes en ella que `WORKER_PIPELINE_REQUESTS` (tres por ranura por defecto): las que están en `awaiting_media`, `preparing`, `prepared` y `transcribing`, más los planes ya tomados que todavía no han empezado. El límite se aplica a toda solicitud en cola, pedida por la API o por una orden, con su medio o sin él; las solicitudes pedidas por la API siguen yendo primero, y entra una solicitud cada vez que se toma un plan. Una solicitud cuyo medio ya se dio está dentro y nunca queda retenida. Mientras espera su turno, una solicitud indica `waiting_for: pipeline`. Así los siguientes medios se piden y se preparan mientras las ranuras transcriben, y no se piden más direcciones, ni se prepara más audio, de lo que puede usarse antes de que caduquen sus permisos.
+El worker además mantiene el motor alimentado sin adelantarse demasiado. Guarda una *reserva preparada*: tantas solicitudes como ranuras tiene el motor (`WORKER_PREPARED_RESERVE`, `0` por defecto, que sigue a las ranuras cuando cambian) a las que se ha pedido su medio, que se están preparando o que están preparadas y esperan una ranura. Así una ranura que se libera siempre encuentra un medio listo, y no se preparan más medios, ni se abren más permisos de lectura, que esos. Una solicitud en cola entra en la tubería solo mientras la reserva tenga sitio (solicitudes en `awaiting_media`, `preparing` y `prepared`, más los planes ya tomados que todavía no han empezado) y mientras haya en la tubería menos solicitudes que `WORKER_PIPELINE_REQUESTS` (por defecto, las ranuras más la reserva: las de la reserva y las que están en `transcribing`). El límite se aplica a toda solicitud en cola, pedida por la API o por una orden, con su medio o sin él; las solicitudes pedidas por la API siguen yendo primero, y entra una solicitud cada vez que se toma un plan. Una solicitud cuyo medio ya se dio está dentro y nunca queda retenida. Mientras espera su turno, una solicitud indica `waiting_for: pipeline`. Así los siguientes medios se piden y se preparan mientras las ranuras transcriben, y no se piden más direcciones, ni se prepara más audio, de lo que puede usarse antes de que caduquen sus permisos.
 
 Así que no hay que ajustar nada a mano: dé al motor más núcleos y memoria y el worker lo sigue en su siguiente lectura. El motor calcula sus ranuras a partir de los núcleos y la memoria de su contenedor (véase [Despliegue y dimensionado](../guides/deployment-and-sizing.md)).
 
 Cuando varios workers comparten un motor, cada uno envía hasta todas las ranuras y el motor rechaza lo que no cabe. Esa respuesta no es un fallo: el trabajo espera sin gastar un intento, la fila de la llamada en `engine_call` vuelve a quedar como estaba antes de la llamada y el worker registra en el log cuántas hubo, una vez por minuto.
+
+### Cómo se reparten las ranuras entre solicitudes
+
+Las ventanas de una solicitud no ocupan todas las ranuras mientras las demás esperan. Con S ranuras y N solicitudes con ventanas en marcha o pendientes, cada solicitud ejecuta como mucho S / N ventanas a la vez, redondeando hacia abajo, y las S mod N primeras solicitudes en el orden de la cola (la API antes que el bus, después por prioridad y después por antigüedad) una más. Una solicitud sola ocupa todas las ranuras; con tantas solicitudes como ranuras, o más, se ejecuta una ventana de cada una, las primeras en ese orden, y la siguiente empieza en cuanto una de ellas no tiene ventanas pendientes. Como el orden de la cola decide quién recibe las ranuras de más, una solicitud urgente termina antes. El reparto se decide dentro de la toma de trabajo, así que se cumple aunque haya varios workers. `WORKER_WINDOWS_PER_REQUEST` sustituye el reparto equitativo por un máximo fijo de ventanas por solicitud.
+
+Con 4 ranuras, por defecto:
+
+| Vídeos con ventanas | Ventanas de cada uno a la vez | Reserva preparada | Solicitudes en la tubería como máximo |
+|---|---|---|---|
+| 1 | 4 | 4 | 8 |
+| 2 | 2 y 2 | 4 | 8 |
+| 3 | 2, 1 y 1 (las 2 para el primero por prioridad) | 4 | 8 |
+| 4 | 1 cada uno | 4 | 8 |
+| 10 | 1 para cada uno de los 4 primeros por prioridad; los otros 6 esperan una ranura, en ese orden | 4 | 8 |
+
+Con 10 vídeos en cola, 4 se transcriben y a otros 4 se les pide el medio, se preparan o están listos; los 2 restantes siguen en `queued` con `waiting_for: pipeline`. `GET /v1/operations/engine` muestra los límites en uso y las solicitudes en cada paso, en `scheduling`.
 
 ## Límites de un medio
 
