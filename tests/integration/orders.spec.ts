@@ -75,13 +75,13 @@ describe("the orders", () => {
         });
 
         subscriber = new OrderSubscriberService(config, new EventStores(config, app.get(PrismaService)), new MessageGuard(config, new MessageKeys(config)), new OrderIntake(app.get(PrismaService)));
-        await subscriber.start();
+        await Promise.all([subscriber.start(), subscriber.start()]);
         connection = await connect(BROKER);
         channel = await connection.createChannel();
     });
 
     afterAll(async () => {
-        await subscriber.onApplicationShutdown();
+        await subscriber.stop();
         await channel.deleteQueue(queue);
         await channel.deleteQueue(`${queue}-retry-queue`);
         await channel.deleteQueue(`${queue}-dead-letter-queue`);
@@ -96,6 +96,10 @@ describe("the orders", () => {
     afterEach(async () => {
         await until(async () => (await channel.checkQueue(queue)).messageCount === 0 && (await channel.checkQueue(`${queue}-retry-queue`)).messageCount === 0);
         await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+
+    it("opens one consumer however often it is started", async () => {
+        expect((await channel.checkQueue(queue)).consumerCount).toBe(1);
     });
 
     it("stores a transcribe_media order as a request and queues its plan, once however often it arrives", async () => {

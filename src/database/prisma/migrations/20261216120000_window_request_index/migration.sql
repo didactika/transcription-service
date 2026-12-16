@@ -1,0 +1,2 @@
+-- The claim of a window counts the windows of its request running and due before it: an index on the request of each window keeps that count to the rows of the request. Prisma cannot write an expression index, so it lives only here.
+CREATE INDEX IF NOT EXISTS "process_queue_window_request_idx" ON "operations"."process_queue" (("details"->>'requestUuid'), "status") WHERE "type" = 'TRANSCRIPTION_WINDOW';

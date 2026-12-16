@@ -22,4 +22,10 @@ describe("the place of a request in the queue", () => {
             { source: "order", priority: "low" },
         ]);
     });
+
+    it("gives the plan of a request let into the pipeline one place ahead of those of its priority still waiting for their turn", () => {
+        expect(QueuePriority.plan({ source: "order", priority: "normal", status: "QUEUED" })).toBe(100);
+        expect(QueuePriority.plan({ source: "order", priority: "normal", status: "PREPARING" })).toBe(99);
+        expect(QueuePriority.plan({ source: "api", priority: "high", status: "QUEUED" })).toBe(5);
+    });
 });

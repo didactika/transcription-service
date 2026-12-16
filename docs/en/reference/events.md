@@ -27,13 +27,13 @@ The service takes two orders and publishes six events on a topic exchange of Rab
 | Message | Kind | Routing key | Sent when |
 |---|---|---|---|
 | `transcribe_media` | Order | `transcription.transcribe_media` | Someone wants a medium transcribed |
-| `cancel_transcription` | Order | `transcription.cancel_transcription` | Someone no longer wants it, or wants what is left of it erased |
+| `cancel_transcription` | Order | `transcription.cancel_transcription` | Someone no longer wants it |
 | `language_detected` | Event | `transcription.language_detected` | The plan found the languages of the speech |
-| `transcription_started` | Event | `transcription.transcription_started` | A worker started the first window |
+| `transcription_started` | Event | `transcription.transcription_started` | The first window started its call to the engine |
 | `transcription_completed` | Event | `transcription.transcription_completed` | The assembly stored the result |
-| `transcription_failed` | Event | `transcription.transcription_failed` | The request cannot be completed |
+| `transcription_failed` | Event | `transcription.transcription_failed` | The request was rejected or failed |
 | `transcription_canceled` | Event | `transcription.transcription_canceled` | A cancellation was applied |
-| `notification_generated` | Event | `transcription.notification_generated` | A background job ended as failed |
+| `notification_generated` | Event | `transcription.notification_generated` | A background job ended as failed, or the engine needs an operator |
 
 ## The envelope
 
@@ -64,7 +64,7 @@ The service checks the headers of the orders it takes as `EVENT_SIGNATURE_CHECK`
 
 ### `transcribe_media`
 
-Stores the request and queues its plan.
+Stores the request and queues its plan. A `request.uuid` already used, also by a request past its retention, creates nothing.
 
 Leave `media.url` out to give it later: the request is queued and, when its turn comes, `media_requested` asks for it.
 
@@ -111,7 +111,7 @@ With two languages expected:
 
 ### `provide_media`
 
-The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request goes back to the queue ahead of the others of its priority, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). It is also taken by a request being transcribed that asked for a new address after the previous one expired: its windows go on with it. An order for a request that is not waiting for its medium does nothing; an address that may not be read fails the request.
+The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request moves straight to `preparing`, ahead of the plans of its priority still waiting for their turn, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). It is also taken by a request being transcribed that asked for a new address after the previous one expired: its windows go on with it. An order for a request that is not waiting for its medium does nothing; an address that may not be read rejects the request.
 
 ```json
 { "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
@@ -119,7 +119,7 @@ The address of the medium of a request that was ordered without `media.url` and 
 
 ### `cancel_transcription`
 
-Cancels the request and erases what is left of it. Windows that have not started are skipped; the cached audio and any stored result are deleted. A cancellation that arrives before its request leaves the request canceled.
+Cancels the request while it is still being worked on: its jobs not started yet are skipped, its windows and the address of its medium are forgotten, the cached audio is released at once and `transcription_canceled` is published. A request that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and nothing is published. A cancellation that arrives before its request leaves the request canceled (history reason `canceled_before_arrival`); one for a request past its retention does nothing.
 
 | Field | Required | Type | Meaning |
 |---|---|---|---|
@@ -161,7 +161,7 @@ Published once for a request, when the plan has gone through the regions of spee
 
 ### `transcription_started`
 
-Published when a worker starts the first window.
+Published when the first window starts its call to the engine, which moves the request to `transcribing`.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -248,7 +248,7 @@ The guide shows [a result in several parts](page:guides/events-and-orders#a-resu
 
 ### `transcription_failed`
 
-Published on a failure that cannot be fixed or when the attempts run out.
+Published when a request is rejected or fails: on a failure that cannot be fixed, or when the attempts run out.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -257,24 +257,25 @@ Published on a failure that cannot be fixed or when the attempts run out.
 | `failure.message` | Text | A sentence for a person |
 | `failure.retryable` | Boolean | Whether asking again, with a new address and a new `request.uuid`, can work |
 | `failure.attempts` | Whole number, from 0 | Attempts of the failing job |
+| `failure.side` | `requester`, `service` | Who has to act: `requester` for a rejected request (its address, its medium, its languages), `service` for a failed one (the engine, attempts run out, a result that does not fit in the events) |
 
 ```json
 {
   "uuid": "f9ed19a0-bdc1-4eb9-8ce7-6583539182ca",
   "fired_at": "2026-12-11T09:00:07.300Z",
   "request": { "uuid": "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "reference": "order-100001" },
-  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1 }
+  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1, "side": "requester" }
 }
 ```
 
-An order whose address may not be read fails before any work:
+An order whose address may not be read is rejected before any work:
 
 ```json
 {
   "uuid": "6264e35b-e764-4dbc-bd1b-386de3e8705a",
   "fired_at": "2026-12-11T09:20:00.150Z",
   "request": { "uuid": "1c6f4776-ed01-478a-a626-1cf7ecc1cb8c", "reference": "order-100003" },
-  "failure": { "reason_code": "media_host_not_allowed", "message": "The host media.example.net is not in the list of allowed hosts.", "retryable": false, "attempts": 0 }
+  "failure": { "reason_code": "media_host_not_allowed", "message": "The host media.example.net is not in the list of allowed hosts.", "retryable": false, "attempts": 0, "side": "requester" }
 }
 ```
 
@@ -296,7 +297,7 @@ Published once a cancellation has been applied.
 
 ### `media_requested`
 
-A request ordered without `media.url` has reached its turn: its status is `awaiting_media`. Answer with `provide_media`. Only as many requests wait for their medium at once as the engine has slots, so a short-lived read grant given now is still valid when the medium is read. Without an answer it is asked again every `MEDIA_REQUEST_TIMEOUT_MS` (10 minutes); after `MEDIA_REQUEST_ATTEMPTS` (3) questions the request fails with `media_unreachable`. When the address given stops opening the medium before the engine read it (the grant expired while the request waited for a window, or the engine restarted and has to read it again), a new one is asked for with another `media_requested`, counted among the same `MEDIA_REQUEST_ATTEMPTS`; the last one that does not open fails the request with `media_access_denied`.
+A request ordered without `media.url` has reached its turn: its status is `awaiting_media`. Answer with `provide_media`. Only `WORKER_PIPELINE_REQUESTS` requests (by default the slots of the engine plus a prepared reserve of as many again) are in the pipeline at once, so a short-lived read grant given now is still valid when the medium is read. Without an answer it is asked again every `MEDIA_REQUEST_TIMEOUT_MS` (10 minutes); after `MEDIA_REQUEST_ATTEMPTS` (3) questions the request is rejected with `media_unreachable`. When the address given stops opening the medium before the engine read it (the grant expired while the request waited for a window, or the engine restarted and has to read it again), a new one is asked for with another `media_requested`, counted among the same `MEDIA_REQUEST_ATTEMPTS`; the last one that does not open rejects the request with `media_access_denied`.
 
 ```json
 { "uuid": "5a2e9b3c-8d4f-4e1a-ab3c-4d5e6f7a8b92", "fired_at": "2026-12-11T12:00:00.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c", "reference": "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" }, "attempt": 1 }
@@ -304,18 +305,21 @@ A request ordered without `media.url` has reached its turn: its status is `await
 
 ### `notification_generated`
 
-An alert for operators, published when a queued job of the service ends as failed.
+An alert for operators, published when a queued job of the service ends as failed, or when the engine needs an operator. Each process raises the same engine alert at most once every ten minutes.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `notification.kind` | Text | `transcription_job_failed` |
+| `notification.kind` | Text | `transcription_job_failed`: a job ran out of attempts. `engine_unauthorized`: the engine refuses the token of the service; the jobs wait without failing their requests. `engine_unavailable`: a job has found the engine not answering for longer than `ENGINE_UNAVAILABLE_GRACE_MS`; the jobs keep waiting |
 | `notification.severity` | `warning`, `error` | `error` for a failed job |
 | `notification.details_version` | Whole number | Version of the shape of `details` |
 | `notification.details.job_type` | Text | The kind of job that failed |
+| `notification.details.order` | Text | The kind of order, for a job `ORDER_INTAKE` |
 | `notification.details.request_uuid` | uuid | The request of the job |
 | `notification.details.window` | Whole number | The window, for a window job |
 | `notification.details.reason_code` | Text | Why |
 | `notification.details.attempts` | Whole number | Attempts made |
+| `notification.details.message` | Text | What the engine answered, for an alert of the engine |
+| `notification.details.since` | Date and time | When the job first found the engine away, for `engine_unavailable` |
 
 ```json
 {

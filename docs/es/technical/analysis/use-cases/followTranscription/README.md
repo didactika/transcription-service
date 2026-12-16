@@ -30,4 +30,4 @@ Requisitos: [README](../../../requirements/use-cases/followTranscription/README.
 
 ## Notas
 
-En la API el estado va en minúsculas; en la base de datos es el enumerado `RequestStatus`. El historial se escribe en la misma sentencia que cada cambio de estado.
+En la API el estado va en minúsculas; en la base de datos es el enumerado `RequestStatus`, y cada valor significa una sola cosa. `stage` y `waiting_for` dan más detalle dentro de un estado, y `failure.side` distingue una solicitud rechazada de una fallida. El historial se escribe en la misma sentencia que cada cambio de estado, con su motivo de un conjunto cerrado.

@@ -1,11 +1,22 @@
 """The contracts of the engine: what a speech model and a speech detector must offer."""
 
-from typing import Protocol
+from typing import Callable, Protocol
 
 import numpy as np
 
 Word = tuple[float, float, str]
 """A timed word: start and end in seconds, and its text."""
+
+Cancelled = Callable[[], bool]
+"""Tells whether whoever asked for a piece of work has gone away, so that the work stops."""
+
+
+def never_cancelled() -> bool:
+    """The :data:`Cancelled` of a caller that never goes away.
+
+    :returns: Always false.
+    """
+    return False
 
 
 class SpeechModel(Protocol):

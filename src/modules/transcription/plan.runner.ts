@@ -1,18 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { ProcessType, RequestStatus, type Prisma, type ProcessQueue, type Request } from "@prisma/client";
+import { RequestStage, RequestStatus, type ProcessQueue, type Request } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
-import { activeClient, runTransaction } from "../../database/transaction-context";
 import { EngineClient } from "../engine/engine.client";
-import { EventOutbox } from "../events/event-outbox";
 import WindowPlanner from "../planning/window-planner";
-import { ProcessQueueService } from "../queue/process-queue.service";
 import { RequestLedger } from "../requests/request-ledger";
-import QueuePriority from "../requests/queue-priority";
 import { MediaRequests } from "./media-requests";
-import EngineOutcomes from "./engine-outcomes";
+import { EngineOutcomes } from "./engine-outcomes";
+import { RequestEndedError } from "./request-ended.error";
+import SkipReasons from "./skip-reasons";
 import type { RequestOptions } from "../../types/requests/requests.types";
-import type { DetectedLanguageBody, TranscriptLanguageBody } from "../../types/events/event.types";
+import type { TranscriptLanguageBody } from "../../types/events/event.types";
 import type { RequestJobDetails } from "../../types/queue/process-details.types";
 import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-queue.types";
 import type { PreparedMedium } from "../../types/transcription/transcription.types";
@@ -22,7 +20,8 @@ import type { PreparedMedium } from "../../types/transcription/transcription.typ
  * language of each region; then fixes the languages, cuts the speech into
  * windows between regions and queues one job per window. A medium without
  * speech goes straight to the assembly, which completes it with no segments.
- * Publishes `language_detected` once.
+ * Publishes `language_detected` once. Every write goes through the
+ * {@link RequestLedger}, which tells at each step what the request is doing.
  */
 @Injectable()
 export class PlanRunner implements ProcessRunner {
@@ -33,9 +32,8 @@ export class PlanRunner implements ProcessRunner {
         private readonly prisma: PrismaService,
         private readonly engine: EngineClient,
         private readonly ledger: RequestLedger,
-        private readonly outbox: EventOutbox,
-        private readonly queue: ProcessQueueService,
         private readonly media: MediaRequests,
+        private readonly outcomes: EngineOutcomes,
     ) {
         this.windowSeconds = config.getOrThrow<number>("WINDOW_SECONDS");
     }
@@ -53,40 +51,72 @@ export class PlanRunner implements ProcessRunner {
         if (request?.status === RequestStatus.QUEUED && !request.mediaUrl) {
             return await this.media.ask(request)
                 ? { id: process.id, result: "notYet", reason: "the medium was asked for: media_requested", retryAfterMs: MediaRequests.WAIT_MS }
-                : { id: process.id, result: "skipped", reason: "the request is no longer queued" };
+                : { id: process.id, result: "skipped", reason: "request_ended" };
         }
 
         if (request?.status === RequestStatus.AWAITING_MEDIA) {
             return { id: process.id, result: "notYet", reason: "waiting for the medium", retryAfterMs: MediaRequests.WAIT_MS };
         }
 
-        if (!request || !request.mediaUrl) return { id: process.id, result: "skipped", reason: "the request no longer exists or is closed" };
-        if (request.status !== RequestStatus.QUEUED && request.status !== RequestStatus.PLANNING) {
-            return { id: process.id, result: "skipped", reason: `the request is ${request.status.toLowerCase()}` };
+        if (!request?.mediaUrl || (request.status !== RequestStatus.QUEUED && request.status !== RequestStatus.PREPARING)) {
+            return { id: process.id, result: "skipped", reason: SkipReasons.of(request?.status) };
         }
 
-        if (request.status === RequestStatus.QUEUED) await this.ledger.move(request.uuid, [RequestStatus.QUEUED], RequestStatus.PLANNING);
+        if (!await this.ledger.startPreparing(request)) return { id: process.id, result: "skipped", reason: "request_ended" };
 
         const options = request.options as unknown as RequestOptions;
         let prepared: PreparedMedium;
 
         try {
-            prepared = await this.engine.prepare(request.mediaUrl, options.languages, request.uuid);
+            prepared = await this.engine.prepare(request.mediaUrl, options.languages, request.uuid, {
+                onStart: async () => {
+                    if (!await this.ledger.readingStarted(request.uuid, false)) throw new RequestEndedError("request_ended");
+                },
+            });
         } catch (error) {
-            if (MediaRequests.expired(error) && await this.media.renew({ ...request, status: RequestStatus.PLANNING })) {
-                return { id: process.id, result: "notYet", reason: "the address expired: media_requested", retryAfterMs: MediaRequests.WAIT_MS };
-            }
-
-            const verdict = EngineOutcomes.judge(process, error);
-
-            if (verdict.action !== "fail") return verdict.outcome;
-
-            await this.ledger.fail(request.uuid, { reason_code: verdict.code, message: verdict.message, retryable: verdict.retryable, attempts: process.attempts + 1 });
-
-            return { id: process.id, result: "skipped", reason: `the request failed: ${verdict.code}` };
+            return await this.failed(process, { ...request, status: RequestStatus.PREPARING }, error);
         }
 
         return await this.commit(process, request, prepared);
+    }
+
+    /**
+     * What the plan does when the engine could not prepare the medium.
+     *
+     * @param process - The job.
+     * @param request - The request, being prepared.
+     * @param error - What went wrong.
+     * @returns How the job ends.
+     */
+    private async failed(process: ProcessQueue, request: Request, error: unknown): Promise<ProcessOutcome> {
+        if (error instanceof RequestEndedError) {
+            const current = await this.prisma.request.findUnique({ where: { uuid: request.uuid }, select: { status: true } });
+
+            return { id: process.id, result: "skipped", reason: SkipReasons.of(current?.status) };
+        }
+
+        if (MediaRequests.expired(error) && await this.media.renew(request)) {
+            return { id: process.id, result: "notYet", reason: "the address expired: media_requested", retryAfterMs: MediaRequests.WAIT_MS };
+        }
+
+        const verdict = await this.outcomes.judge(process, error);
+        const preparing = [RequestStatus.PREPARING];
+
+        if (verdict.action === "wait") {
+            await this.ledger.note(request.uuid, preparing, { stage: RequestStage.waiting_lane, waitingFor: verdict.waitingFor });
+
+            return verdict.outcome;
+        }
+
+        if (verdict.action === "retry") {
+            await this.ledger.note(request.uuid, preparing, { stage: RequestStage.retrying, waitingFor: null });
+
+            return verdict.outcome;
+        }
+
+        await this.ledger.fail(request.uuid, verdict.failure);
+
+        return { id: process.id, result: "skipped", reason: "request_failed" };
     }
 
     private async commit(process: ProcessQueue, request: Request, prepared: PreparedMedium): Promise<ProcessOutcome> {
@@ -94,17 +124,14 @@ export class PlanRunner implements ProcessRunner {
         const hasSpeech = prepared.regions.some((region) => region.language !== null);
 
         if (hasSpeech && supported.size === 0) {
-            await runTransaction(async () => {
-                await activeClient().request.update({ where: { uuid: request.uuid }, data: { mediaId: prepared.media_id } });
-                await this.ledger.fail(request.uuid, {
-                    reason_code: "language_unsupported",
-                    message: `No model transcribes ${prepared.languages.map((one) => one.language).join(", ")}.`,
-                    retryable: false,
-                    attempts: process.attempts + 1,
-                });
-            });
+            await this.ledger.fail(request.uuid, {
+                reason_code: "language_unsupported",
+                message: `No model transcribes ${prepared.languages.map((one) => one.language).join(", ")}.`,
+                retryable: false,
+                attempts: process.attempts + 1,
+            }, prepared.media_id);
 
-            return { id: process.id, result: "skipped", reason: "the request failed: language_unsupported" };
+            return { id: process.id, result: "skipped", reason: "request_failed" };
         }
 
         const windows = WindowPlanner.plan(prepared.regions, this.windowSeconds, supported);
@@ -115,51 +142,11 @@ export class PlanRunner implements ProcessRunner {
             confidence: one.confidence,
             transcribed: one.supported,
         }));
-        const main = languages[0]?.language ?? null;
-        const priority = QueuePriority.of(request);
 
-        const planned = await runTransaction(async () => {
-            const moved = await this.ledger.move(request.uuid, [RequestStatus.PLANNING], RequestStatus.TRANSCRIBING, {
-                mediaId: prepared.media_id,
-                durationMs: prepared.duration_ms,
-                speechMs: prepared.speech_ms,
-                language: main,
-                languages: languages as unknown as Prisma.InputJsonValue,
-                windowsTotal: windows.length,
-                windowsDone: 0,
-            });
+        if (!await this.ledger.prepared(request, { medium: prepared, windows, languages, main: languages[0]?.language ?? null })) {
+            const current = await this.prisma.request.findUnique({ where: { uuid: request.uuid }, select: { status: true } });
 
-            if (!moved) return false;
-
-            await activeClient().mediaWindow.createMany({
-                data: windows.map((window) => ({
-                    requestUuid: request.uuid,
-                    index: window.index,
-                    startMs: window.start_ms,
-                    endMs: window.end_ms,
-                    regions: window.regions as unknown as Prisma.InputJsonValue,
-                })),
-            });
-
-            if (windows.length > 0) {
-                await this.queue.enqueueMany(ProcessType.TRANSCRIPTION_WINDOW, windows.map((window) => ({ requestUuid: request.uuid, index: window.index })), { priority });
-            } else {
-                await this.queue.enqueue(ProcessType.TRANSCRIPTION_ASSEMBLY, { requestUuid: request.uuid }, { priority });
-            }
-
-            if (main) {
-                const detected: DetectedLanguageBody[] = languages.map(({ transcribed: _transcribed, ...rest }) => rest);
-
-                await this.outbox.record([{ name: "language_detected", body: { request: RequestLedger.referenceOf(request), language: main, languages: detected } }]);
-            }
-
-            return true;
-        });
-
-        if (!planned) {
-            await this.queue.enqueue(ProcessType.MEDIA_RELEASE, { mediaId: prepared.media_id });
-
-            return { id: process.id, result: "skipped", reason: "the request was canceled while it was planned" };
+            return { id: process.id, result: "skipped", reason: SkipReasons.of(current?.status) };
         }
 
         return { id: process.id, result: "succeeded", reason: `${windows.length} windows` };

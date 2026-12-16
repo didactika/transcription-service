@@ -24,6 +24,9 @@ export class FakeEngine {
     /** Languages with a model. */
     public supported: ReadonlySet<string> = new Set(["es", "en", "fr", "pt", "it"]);
 
+    /** How many slots the engine says it has. */
+    public slots = 2;
+
     /** How many of the next calls answer 429. */
     public busy = 0;
 
@@ -32,6 +35,12 @@ export class FakeEngine {
 
     /** How many answers to give as an engine that is not there: 503 to every call. */
     public down = 0;
+
+    /** How many answers to give as an engine that refuses the token: 401 to every call. */
+    public refused = 0;
+
+    /** Runs before a POST is answered, while its caller waits: to change the world in the middle of a call. */
+    public hold: ((call: FakeCall) => Promise<void>) | null = null;
 
     private readonly media = new Map<string, FakeRegion[]>();
 
@@ -60,8 +69,13 @@ export class FakeEngine {
                 const text = Buffer.concat(chunks).toString("utf8");
                 const body = text ? JSON.parse(text) as Record<string, unknown> : null;
 
-                this.calls.push({ method: request.method ?? "", path: request.url ?? "", body });
-                this.answer(request, body, response);
+                const call = { method: request.method ?? "", path: request.url ?? "", body };
+
+                this.calls.push(call);
+
+                const hold = request.method === "POST" ? this.hold : null;
+
+                void (hold ? hold(call) : Promise.resolve()).then(() => this.answer(request, body, response));
             });
         });
 
@@ -86,6 +100,9 @@ export class FakeEngine {
         this.busy = 0;
         this.broken = 0;
         this.down = 0;
+        this.refused = 0;
+        this.hold = null;
+        this.slots = 2;
         this.supported = new Set(["es", "en", "fr", "pt", "it"]);
     }
 
@@ -119,6 +136,12 @@ export class FakeEngine {
             return send(503, { code: "engine_starting", message: "The engine is starting", retryable: true });
         }
 
+        if (this.refused > 0) {
+            this.refused -= 1;
+
+            return send(401, { code: "unauthorized", message: "A valid engine token is required" });
+        }
+
         if (request.headers.authorization !== `Bearer ${FAKE_ENGINE_TOKEN}`) return send(401, { code: "unauthorized", message: "A valid engine token is required" });
         if (this.busy > 0 && request.method === "POST") {
             this.busy -= 1;
@@ -136,7 +159,7 @@ export class FakeEngine {
 
         if (request.method === "GET" && route === "/engine/v1/capacity") {
             return send(200, {
-                device: "cpu", cores: 8, slots: 2, slots_free: 2, prepare_slots: 1, downloads: 3, threads_per_slot: 4, batch_size: 8, memory_budget_bytes: 8 * 1024 ** 3, media_prepared: this.media.size,
+                device: "cpu", cores: 8, slots: this.slots, slots_free: this.slots, prepare_slots: 1, downloads: 3, threads_per_slot: 4, batch_size: 8, memory_budget_bytes: 8 * 1024 ** 3, media_prepared: this.media.size,
                 model: "primary", language_model: "primary", language_routes: {},
                 models: [{ name: "primary", languages: [...this.supported].sort() }],
             });

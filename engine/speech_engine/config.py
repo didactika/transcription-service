@@ -58,6 +58,8 @@ class EngineConfig:
     max_media_bytes: int = 20 * 1024**3
     max_media_seconds: int = 12 * 3600
     media_timeout_seconds: int = 3600
+    media_timeout_per_second: float = 0.25
+    media_timeout_margin_seconds: int = 120
     cache_ttl_seconds: int = 6 * 3600
     catalogue_file: str = ""
     model_dir: Path = Path("./models")
@@ -66,7 +68,7 @@ class EngineConfig:
     language_routes: str = ""
     slots: int = 0
     prepare_slots: int = 1
-    downloads: int = 2
+    downloads: int = 0
     threads_per_slot: int = 0
     batch_size: int = 0
     memory_share: float = 0.8
@@ -97,6 +99,8 @@ class EngineConfig:
             max_media_bytes=_integer("MEDIA_MAX_BYTES", 20 * 1024**3, 1),
             max_media_seconds=_integer("MAX_MEDIA_SECONDS", 12 * 3600, 1),
             media_timeout_seconds=_integer("MEDIA_TIMEOUT_SECONDS", 3600, 1),
+            media_timeout_per_second=_decimal("MEDIA_TIMEOUT_PER_SECOND", 0.25, 0.0),
+            media_timeout_margin_seconds=_integer("MEDIA_TIMEOUT_MARGIN_SECONDS", 120, 1),
             cache_ttl_seconds=_integer("ENGINE_CACHE_TTL_SECONDS", 6 * 3600, 60),
             catalogue_file=os.environ.get("MODELS_FILE", ""),
             model_dir=Path(os.environ.get("MODEL_DIR", "./models")),
@@ -105,7 +109,7 @@ class EngineConfig:
             language_routes=os.environ.get("ENGINE_LANGUAGE_ROUTES", "").strip(),
             slots=_integer("ENGINE_SLOTS", 0),
             prepare_slots=_integer("ENGINE_PREPARE_SLOTS", 1, 1),
-            downloads=_integer("ENGINE_DOWNLOADS", 2, 1),
+            downloads=_integer("ENGINE_DOWNLOADS", 0),
             threads_per_slot=_integer("ENGINE_THREADS_PER_SLOT", 0),
             batch_size=_integer("ENGINE_BATCH_SIZE", 0),
             memory_share=_decimal("ENGINE_MEMORY_SHARE", 0.8, 0.1),

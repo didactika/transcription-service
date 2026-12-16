@@ -48,7 +48,7 @@ Un solicitante que no escucha el bus lee el estado de una solicitud, su historia
 | Paso | Actor | Sistema |
 | --- | --- | --- |
 | 1 | Envía `GET /v1/transcriptions/{uuid}`. | Busca la solicitud entre las que el solicitante puede ver. |
-| 2 |  | Responde con el estado, el historial, los idiomas, el avance de las ventanas y el fallo, si lo hay. |
+| 2 |  | Responde con el estado, su paso y lo que espera, el historial, los idiomas, el avance de las ventanas y el fallo, si lo hay, con su lado. |
 | 3 | Envía `GET /v1/transcriptions` con `status`, `reference`, `page` o `cursor`. | Responde con las solicitudes más nuevas primero, una página en HAL con sus enlaces, y el cursor de la siguiente cuando se lee por cursor. |
 
 ## Flujos alternativos

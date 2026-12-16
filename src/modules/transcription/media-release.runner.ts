@@ -8,7 +8,8 @@ import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-qu
 /**
  * `MEDIA_RELEASE`: tells the engine it may delete the audio of a medium. The
  * engine deletes it anyway once its cache time passes, so a release that keeps
- * failing costs disk for a while, never data.
+ * failing costs disk for a while, never data. While the engine is full, not
+ * there or refuses the token, the job waits without spending attempts.
  */
 @Injectable()
 export class MediaReleaseRunner implements ProcessRunner {
@@ -28,7 +29,7 @@ export class MediaReleaseRunner implements ProcessRunner {
 
             return { id: process.id, result: "succeeded", reason: "released" };
         } catch (error) {
-            if (error instanceof EngineError && (error.kind === "busy" || error.transient)) return { id: process.id, result: "notYet", reason: error.code, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) };
+            if (error instanceof EngineError && (error.kind === "busy" || error.kind === "unauthorized" || error.transient)) return { id: process.id, result: "notYet", reason: error.code, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) };
 
             return { id: process.id, result: "retry", error: error instanceof Error ? error : new Error(String(error)) };
         }

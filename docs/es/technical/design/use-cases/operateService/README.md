@@ -36,7 +36,7 @@ Análisis: [README](../../../analysis/use-cases/operateService/README.md)
 | `GET /v1/operations/queue` |  | `200` trabajos por tipo y estado | `401`, `403` |
 | `GET /v1/operations/metrics` | `Accept` | `200` JSON o texto de Prometheus | `401`, `403` |
 | `GET /v1/operations/engine` |  | `200` capacidad del motor | `401`, `403`, `503` |
-| `<namespace>.notification_generated` |  | `notification` (`kind`, `severity`, `details`) |  |
+| `<namespace>.notification_generated` |  | `notification` (`kind`: `transcription_job_failed`, `engine_unauthorized`, `engine_unavailable`; `severity`, `details`) |  |
 
 ## Datos que toca
 
@@ -45,4 +45,5 @@ Análisis: [README](../../../analysis/use-cases/operateService/README.md)
 | `operations.process_queue` | lee, inserta `RETENTION_CLEANUP`, borra |
 | `operations.engine_call`, `audit_log` | lee, borra |
 | `transcription.request`, `transcript` | borra lo que superó su retención |
+| `transcription.request_tombstone` | inserta una por cada solicitud borrada, borra tras `RETENTION_TOMBSTONE_DAYS` |
 | `resilientmq.*` | borra lo que superó su retención |

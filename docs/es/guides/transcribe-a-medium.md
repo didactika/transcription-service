@@ -65,16 +65,16 @@ El propio motor lee el medio, con ffmpeg, desde la dirección que usted indica. 
 | No llevar usuario ni contraseña (`https://user:pass@…`) | `422 media_host_not_allowed` |
 | No ser una dirección privada ni la máquina local | `422 media_host_not_allowed` |
 | Tener un host incluido en `MEDIA_ALLOWED_HOSTS`, cuando la lista no está vacía | `422 media_host_not_allowed` |
-| Seguir siendo legible hasta que el plan haya leído el audio | La solicitud falla con `media_access_denied` o `media_unreachable` |
-| Apuntar a algo con una pista de audio que ffmpeg pueda leer | La solicitud falla con `media_unsupported` |
-| Durar como máximo `MAX_MEDIA_SECONDS` (12 horas por defecto) | La solicitud falla con `media_too_long` |
+| Seguir siendo legible hasta que el plan haya leído el audio | La solicitud se rechaza con `media_access_denied` o `media_unreachable` |
+| Apuntar a algo con una pista de audio que ffmpeg pueda leer | La solicitud se rechaza con `media_unsupported` |
+| Durar como máximo `MAX_MEDIA_SECONDS` (12 horas por defecto) | La solicitud se rechaza con `media_too_long` |
 
 Se acepta una dirección con una firma que caduca. El audio se lee durante el plan, y las ventanas trabajan con la copia que hay en la caché del motor. Si el motor pierde esa copia, por ejemplo porque se reinició, lee la dirección de nuevo. Por eso la opción segura es una dirección que siga siendo legible hasta que termine la solicitud.
 
 Se acepta cualquier formato contenedor que ffmpeg lea, sea de audio o de vídeo.
 
 > [!NOTE]
-> El servicio olvida la dirección cuando la solicitud se completa, falla o se cancela. Solo se conserva y se muestra su host.
+> El servicio olvida la dirección cuando la solicitud se completa, se rechaza, falla o se cancela. Solo se conserva y se muestra su host.
 
 ## Indicar los idiomas
 
@@ -112,8 +112,9 @@ Elija usted mismo `request.uuid` y consérvelo. Así, si la llamada falla en la 
 | La solicitud no existía | `201` con la solicitud nueva, `queued` |
 | La solicitud ya existía y es suya | `200` con la solicitud tal como está ahora. No se crea trabajo nuevo |
 | Otra identidad usó ese `uuid` | `409 request_uuid_taken` |
+| El `uuid` perteneció a una solicitud que ya superó su retención | `409 request_uuid_expired` |
 
-Una solicitud nunca se reinicia por solicitarla de nuevo con el mismo `uuid`. Para transcribir otra vez un medio cuya solicitud falló, envíe una solicitud nueva con un `uuid` nuevo.
+Una solicitud nunca se reinicia por solicitarla de nuevo con el mismo `uuid`. Para transcribir otra vez un medio cuya solicitud se rechazó o falló, envíe una solicitud nueva con un `uuid` nuevo.
 
 ## Respuestas
 
@@ -125,6 +126,7 @@ Una solicitud nunca se reinicia por solicitarla de nuevo con el mismo `uuid`. Pa
 | `401` | `unauthorized` | Sin credencial válida |
 | `403` | `insufficient_scope` | A la credencial le falta `transcriptions:write` |
 | `409` | `request_uuid_taken` | Otra identidad usó este `request.uuid` |
+| `409` | `request_uuid_expired` | Este `request.uuid` perteneció a una transcripción que ya superó su retención; solicite con uno nuevo |
 | `422` | `media_host_not_allowed` | No está permitido leer la dirección |
 | `429` | `rate_limited` | Demasiadas peticiones desde esta identidad |
 

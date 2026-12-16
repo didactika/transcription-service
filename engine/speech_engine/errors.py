@@ -16,3 +16,11 @@ class EngineError(Exception):
         self.code = code
         self.message = message
         self.retryable = retryable
+
+
+def client_gone() -> EngineError:
+    """The error of work abandoned because its caller went away; nobody reads the answer.
+
+    :returns: 499 `client_gone`.
+    """
+    return EngineError(499, "client_gone", "The caller went away", retryable=True)

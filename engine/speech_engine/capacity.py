@@ -81,7 +81,7 @@ def memory_limit(cgroup: Path = CGROUP, meminfo: Path = MEMINFO) -> Optional[int
 
 def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, threads: int = 0, batch: int = 0,
              model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES, prepare_slots: int = 1,
-             downloads: int = 2) -> Plan:
+             downloads: int = 0) -> Plan:
     """The plan for a machine. Fixed values win; the rest is worked out.
 
     About four threads per slot keep a CPU model busy without the slots fighting for
@@ -89,6 +89,8 @@ def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, th
     slots only transcribe: preparing a medium runs apart, so a download never holds a slot.
     Each preparing lane takes the memory of a slot (the whole audio and the models that find
     the speech and its language), each download a little for ffmpeg, and the slots get the rest.
+    Unless fixed, there are as many downloads as slots, so that a medium can be read for each
+    slot while the slots transcribe; each slot then takes its download's memory with it.
 
     :param cores: Cores available.
     :param memory: Memory available, in bytes, if known.
@@ -99,21 +101,23 @@ def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, th
     :param model_bytes: Memory the weights of the models take, loaded once.
     :param slot_bytes: Memory one transcription takes while it runs.
     :param prepare_slots: Media analysed at once, apart from the slots.
-    :param downloads: Media downloaded at once, apart from the slots.
+    :param downloads: Media downloaded at once, apart from the slots; 0 for as many as slots.
     :returns: The plan.
     """
     budget = int(memory * share) if memory else None
     threads = threads or max(1, min(4, cores))
     by_cores = max(1, cores // threads)
     apart = prepare_slots * slot_bytes + downloads * DOWNLOAD_MEMORY_BYTES
-    by_memory = max(1, (budget - model_bytes - apart) // max(1, slot_bytes)) if budget else by_cores
+    per_slot = slot_bytes + (0 if downloads else DOWNLOAD_MEMORY_BYTES)
+    by_memory = max(1, (budget - model_bytes - apart) // max(1, per_slot)) if budget else by_cores
     slots = slots or max(1, min(by_cores, by_memory))
+    downloads = downloads or slots
     batch = batch or max(1, min(16, threads * 2))
     return Plan(cores, memory, slots, threads, batch, budget, prepare_slots, downloads)
 
 
 def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_bytes: int = MODEL_MEMORY_BYTES, slot_bytes: int = SLOT_MEMORY_BYTES,
-         prepare_slots: int = 1, downloads: int = 2) -> Plan:
+         prepare_slots: int = 1, downloads: int = 0) -> Plan:
     """The plan for this machine.
 
     :param share: Part of the memory the engine may plan for.
@@ -123,7 +127,7 @@ def plan(share: float, slots: int = 0, threads: int = 0, batch: int = 0, model_b
     :param model_bytes: Memory the weights of the models take, loaded once.
     :param slot_bytes: Memory one transcription takes while it runs.
     :param prepare_slots: Media analysed at once, apart from the slots.
-    :param downloads: Media downloaded at once, apart from the slots.
+    :param downloads: Media downloaded at once, apart from the slots; 0 for as many as slots.
     :returns: The plan.
     """
     return work_out(available_cores(), memory_limit(), share, slots, threads, batch, model_bytes, slot_bytes, prepare_slots, downloads)

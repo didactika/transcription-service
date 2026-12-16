@@ -69,7 +69,7 @@ The engine transcribes the languages of its main model plus the languages routed
 | Case | What happens |
 |---|---|
 | A secondary language has no model | Its regions are left out of the windows and of the segments. The language is still listed, with `transcribed: false` |
-| No language of the speech has a model | The request fails with `language_unsupported`, which is not worth retrying |
+| No language of the speech has a model | The request is rejected with `language_unsupported`, which is not worth retrying |
 
 Note that the language model only chooses among languages the engine transcribes. Speech in a language outside that set is therefore usually given the closest language the engine knows, not reported as unsupported. `transcribed: false` appears mainly when the request states a language that the engine has no model for.
 

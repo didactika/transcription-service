@@ -14,14 +14,14 @@ sourceOfTruth: code
 | RF-001 | Un solicitante puede pedir la transcripción de un medio situado en una dirección HTTPS, con su propio `request.uuid`, una `reference`, una prioridad, los idiomas esperados y la forma de los segmentos. | Imprescindible | `TranscriptionsController.create` | UC-001 |
 | RF-002 | El servicio encuentra el habla de un medio y su idioma región a región, la transcribe en ventanas que se ejecutan en paralelo y monta segmentos que nunca mezclan dos idiomas. | Imprescindible | `PlanRunner`, `WindowRunner`, `AssemblyRunner` | UC-003 |
 | RF-003 | El operador elige el modelo de voz, el modelo que identifica los idiomas y un modelo por idioma, de un catálogo con Cohere Transcribe, Whisper, Parakeet, Canary y otros modelos. | Imprescindible | `engine/speech_engine/catalogue.py`, `library.py` | UC-003 |
-| RF-004 | Un solicitante puede leer el estado, el historial, los idiomas y el avance de una solicitud y listar sus solicitudes por estado o por `reference`, página a página. | Imprescindible | `RequestsService.get`, `list` | UC-004 |
+| RF-004 | Un solicitante puede leer el estado, lo que la solicitud está haciendo o esperando, el historial, los idiomas y el avance de una solicitud y listar sus solicitudes por estado o por `reference`, página a página. | Imprescindible | `RequestsService.get`, `list` | UC-004 |
 | RF-005 | Un solicitante puede leer el resultado como JSON, con palabras si se piden, como WebVTT, como SubRip o como texto. | Imprescindible | `RequestsService.result`, `SubtitleFormats` | UC-005 |
 | RF-006 | Otro servicio puede pedir una transcripción y cancelarla con las órdenes `transcribe_media` y `cancel_transcription` en el bus de mensajes. | Imprescindible | `OrderSubscriberService` | UC-002, UC-006 |
 | RF-007 | El servicio publica `transcription_started`, `language_detected`, `transcription_completed`, `transcription_failed`, `transcription_canceled` y `notification_generated`. | Imprescindible | `EventOutbox`, `EventPublisherService` | UC-002, UC-008 |
-| RF-008 | Una solicitud se puede cancelar por HTTP o por orden; su trabajo se detiene y lo que produjo se borra. | Imprescindible | `RequestLedger.cancel` | UC-006 |
+| RF-008 | Una solicitud en la que todavía se está trabajando se puede cancelar por HTTP o por orden; su trabajo se detiene y lo que dejó se olvida. Una solicitud que ya terminó conserva su estado y su resultado. | Imprescindible | `RequestLedger.cancel` | UC-006 |
 | RF-009 | Un solicitante puede consultar los idiomas que transcribe el servicio y el modelo de cada uno. | Recomendable | `EngineInfoController.languages` | UC-007 |
 | RF-010 | El operador puede leer la salud, la cola, las métricas como JSON o texto de Prometheus, y la capacidad del motor. | Imprescindible | `OperationsController`, `EngineInfoController.capacity` | UC-008 |
-| RF-011 | El servicio borra resultados, solicitudes, trabajos, registros de llamadas, entradas de auditoría, mensajes y métricas cuando superan su retención. | Imprescindible | `RetentionRunner` | UC-008 |
+| RF-011 | El servicio borra resultados, solicitudes, trabajos, registros de llamadas, entradas de auditoría, mensajes y métricas cuando superan su retención; una solicitud borrada deja una lápida que rechaza su `request.uuid` hasta `RETENTION_TOMBSTONE_DAYS`. | Imprescindible | `RetentionRunner` | UC-008 |
 | RF-012 | El operador puede crear claves de servicio y las claves que firman y sellan los mensajes con el comando `keys`. | Imprescindible | `main.keys` | UC-009 |
 
 ## No funcionales

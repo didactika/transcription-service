@@ -33,4 +33,4 @@ Requirements: [README](../../../requirements/use-cases/transcribeMedium/README.m
 
 ## Notes
 
-Every runner changes the status of the request in the same statement that checks it, so a job that arrives after a cancellation does nothing. The engine admits work by slots and by a memory budget and answers `429` instead of running out of memory.
+Every runner changes the status of the request in the same statement that checks it, so a job that arrives after its request ended does nothing and is skipped with its reason (`details.skippedReason`). The engine admits work by slots and by a memory budget and answers `429` instead of running out of memory.

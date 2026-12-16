@@ -21,7 +21,7 @@ Requisitos: [README](../../../requirements/use-cases/orderTranscription/README.m
 | --- | --- | --- |
 | Order consumer | boundary | Toma las órdenes de la cola del servicio. |
 | Message guard | control | Comprueba la firma y abre los campos sellados. |
-| Request intake | control | Guarda la solicitud una sola vez. |
+| Request intake | control | Aplica las órdenes inscritas por lotes, tipo a tipo, y guarda la solicitud una sola vez. |
 | Event outbox | control | Guarda cada evento en la transacción de su cambio. |
 | Event relay | boundary | Envía los eventos guardados al bus. |
 | Request, Message | entity | La solicitud y las órdenes y eventos que guarda la librería de mensajería. |
@@ -32,4 +32,4 @@ Requisitos: [README](../../../requirements/use-cases/orderTranscription/README.m
 
 ## Notas
 
-La orden se confirma en cuanto su efecto queda guardado. Los eventos los envía después otro proceso, así que un bus caído los retrasa pero nunca los pierde, y un evento nunca anuncia un cambio que se deshizo.
+La orden se confirma en cuanto queda inscrita para el worker. El worker aplica cada tipo de orden dentro de un punto de guardado; una orden que falla se reintenta por separado mientras se aplican las demás. Los eventos los envía después otro proceso, así que un bus caído los retrasa pero nunca los pierde, y un evento nunca anuncia un cambio que se deshizo.

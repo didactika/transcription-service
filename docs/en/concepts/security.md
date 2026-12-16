@@ -71,11 +71,11 @@ Set `MEDIA_ALLOWED_HOSTS` in the control plane and in the engine to the hosts th
 
 | Data | Kept |
 |---|---|
-| The address of the medium | Until the request is completed, failed or canceled. Then it is erased and only its host stays. The API never shows the address |
+| The address of the medium | Until the request is completed, rejected, failed or canceled. Then it is erased and only its host stays. The API never shows the address |
 | The audio | In the cache of the engine while the request is worked on. Deleted when the request ends, and in any case after `ENGINE_CACHE_TTL_SECONDS` without use |
 | The video | Never downloaded; the engine reads only the audio |
-| The words of each window | Until the result is assembled or the request is canceled |
-| The result | `RESULT_RETENTION_HOURS` after it was completed, or until the request is canceled. The timed words are part of it only when the request asked for `word_timestamps` |
+| The words of each window | Until the result is assembled, or the request is rejected, fails or is canceled |
+| The result | `RESULT_RETENTION_HOURS` after it was completed; a cancellation does not shorten it. The timed words are part of it only when the request asked for `word_timestamps` |
 | The request and its history | `RETENTION_REQUEST_DAYS` after it finished |
 | The audit log | `RETENTION_AUDIT_DAYS` |
 

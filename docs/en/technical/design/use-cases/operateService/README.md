@@ -36,7 +36,7 @@ Analysis: [README](../../../analysis/use-cases/operateService/README.md)
 | `GET /v1/operations/queue` |  | `200` jobs by type and status | `401`, `403` |
 | `GET /v1/operations/metrics` | `Accept` | `200` JSON or Prometheus text | `401`, `403` |
 | `GET /v1/operations/engine` |  | `200` capacity of the engine | `401`, `403`, `503` |
-| `<namespace>.notification_generated` |  | `notification` (`kind`, `severity`, `details`) |  |
+| `<namespace>.notification_generated` |  | `notification` (`kind`: `transcription_job_failed`, `engine_unauthorized`, `engine_unavailable`; `severity`, `details`) |  |
 
 ## Data touched
 
@@ -45,4 +45,5 @@ Analysis: [README](../../../analysis/use-cases/operateService/README.md)
 | `operations.process_queue` | read, insert `RETENTION_CLEANUP`, delete |
 | `operations.engine_call`, `audit_log` | read, delete |
 | `transcription.request`, `transcript` | delete past retention |
+| `transcription.request_tombstone` | insert for each request deleted, delete after `RETENTION_TOMBSTONE_DAYS` |
 | `resilientmq.*` | delete past retention |

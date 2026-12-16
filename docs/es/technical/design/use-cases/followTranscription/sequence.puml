@@ -16,11 +16,11 @@ alt not found or of another requester
   S --> C : 404
 else visible
   S -> V : transcription(request)
-  C --> R : 200 status, history, languages, progress
+  C --> R : 200 status, stage, waiting_for,\nhistory, languages, progress, failure
 end
 R -> C : GET /v1/transcriptions?status=&reference=&page= or &cursor=
 C -> S : list(requester, query)
-S -> D : count, and newest first one page (by offset or past the cursor)
+S -> D : newest first one page (by offset or past the cursor);\ncount by page, or once on the first page by cursor
 C --> R : 200 HAL: data, pagination, _links
 
 @enduml

@@ -3,20 +3,37 @@
 skinparam linetype polyline
 hide empty description
 
-[*] --> queued : accepted
-queued --> planning : a worker takes the plan
-planning --> transcribing : windows queued
-planning --> failed : medium unreadable,\nno language with a model
-transcribing --> assembling : last window done,\nor no speech
-transcribing --> failed : attempts run out
+[*] --> active : accepted
+[*] --> rejected : ordered with an address\nthat may not be read
+[*] --> canceled : canceled_before_arrival
+
+state "being worked on" as active {
+  [*] --> queued
+  queued --> awaiting_media : media_requested\n(its turn came, no address)
+  queued --> preparing : its turn came
+  awaiting_media --> preparing : media_provided
+  preparing --> awaiting_media : media_expired\n(orders only)
+  preparing --> prepared : medium cut into windows
+  preparing --> assembling : no speech
+  prepared --> transcribing : the first window\nstarts its call
+  transcribing --> assembling : the last window is done,\nassembly queued
+}
+
+note right of active
+  Within a status:
+  stage: waiting_lane, reading,
+  reading_again, retrying
+  waiting_for: pipeline, requester,
+  engine_lane, engine_busy, engine_outage,
+  operator, window_slot
+end note
+
 assembling --> completed : transcription_completed
-queued --> canceled
-planning --> canceled
-transcribing --> canceled
-assembling --> canceled
-completed --> canceled : result erased
-failed --> canceled
+active --> rejected : the side of the requester:\naddress, medium, languages
+active --> failed : the side of the service:\nengine, attempts, event size
+active --> canceled : canceled
 completed --> [*]
+rejected --> [*]
 failed --> [*]
 canceled --> [*]
 @enduml

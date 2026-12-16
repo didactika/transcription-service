@@ -1,4 +1,4 @@
-import type { Request } from "@prisma/client";
+import { RequestStatus, type Request } from "@prisma/client";
 
 /** The place in the queue of each priority, for a request that arrived by the bus. */
 const BY_ORDER: Readonly<Record<string, number>> = { high: 50, normal: 100, low: 150 };
@@ -15,7 +15,7 @@ const BY_API: Readonly<Record<string, number>> = { high: 5, normal: 10, low: 15 
  */
 export default class QueuePriority {
     /**
-     * The priority of the jobs of a request.
+     * The priority of the windows and the assembly of a request.
      *
      * @param request - The request: where it came from and its priority.
      * @returns The priority, lower first.
@@ -24,5 +24,17 @@ export default class QueuePriority {
         const table = request.source === "api" ? BY_API : BY_ORDER;
 
         return table[request.priority] ?? table.normal!;
+    }
+
+    /**
+     * The priority of the plan of a request. A request already let into the
+     * pipeline (its medium was given, its turn had come) goes ahead of those of
+     * its priority still waiting for their turn.
+     *
+     * @param request - The request: where it came from, its priority and its status.
+     * @returns The priority, lower first.
+     */
+    public static plan(request: Pick<Request, "source" | "priority" | "status">): number {
+        return QueuePriority.of(request) - (request.status === RequestStatus.QUEUED ? 0 : 1);
     }
 }

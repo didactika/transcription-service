@@ -44,9 +44,13 @@ worker ──TRANSCRIPTION_ASSEMBLY──► segments, fingerprint, result      
 worker ──MEDIA_RELEASE──► engine: delete the cached audio
 ```
 
-A request goes through `queued`, `planning`, `transcribing`, `assembling` and ends
-`completed`, `failed` or `canceled`; `GET /v1/transcriptions/{uuid}` shows every step
-with its time. A medium without speech completes with no segments.
+A request goes through `queued`, `awaiting_media` (an order without its address),
+`preparing`, `prepared`, `transcribing` and `assembling`, and ends `completed`, `rejected`
+(only the requester can fix it), `failed` (the service could not finish it) or `canceled`;
+`GET /v1/transcriptions/{uuid}` shows every step with its time, and `stage` and `waiting_for`
+say what it is doing or waiting for now. A medium without speech completes with no segments.
+The slots of the engine are shared fairly between the requests with windows, and as many
+media as slots are kept prepared ahead of them.
 
 It runs as four processes of one image, plus the engine:
 
@@ -120,8 +124,9 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE`, `AUTH_JWT_JWKS_URL` or `AUTH_JWT_PUBLIC_KEY_FILE` | | Trusted issuer of tokens |
 | `ENGINE_URL` | `http://engine:8090` | Where the engine is |
 | `ENGINE_TOKEN_FILE` or `ENGINE_TOKEN` | | The token shared with the engine, at least 32 characters |
-| `ENGINE_TIMEOUT_MS` | 30 minutes | Longest wait for one call to the engine |
-| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | How long the engine may not answer before its calls count as failures; meanwhile jobs only wait |
+| `ENGINE_TIMEOUT_MS` | 30 minutes | Longest wait without a byte from the engine in one call |
+| `ENGINE_CALL_DEADLINE_MS` | 2 hours | Longest time of one call to the engine; past it the call is closed and the engine stops its work |
+| `ENGINE_UNAVAILABLE_GRACE_MS` | `300000` | How long a job waits for an engine that does not answer before an alert is raised; jobs keep waiting without spending attempts |
 | `ENGINE_CAPACITY_REFRESH_MS` | `60000` | How often the slots of the engine are read again |
 | `ENGINE_BUSY_RETRY_MS` | `2000` | Wait when the engine is full and does not say how long |
 | `MEDIA_ALLOWED_HOSTS` | any public host | Hosts that may hand a medium over, comma-separated: the host of the address in a request, not the storage it redirects to |
@@ -131,10 +136,12 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `RESULT_RETENTION_HOURS` | `168` | How long a result is kept |
 | `WORKER_CONCURRENCY` | `0` | Windows at once per worker at most; `0` follows the slots of the engine, read from it |
 | `WORKER_PLAN_CONCURRENCY` | `2` | Plans at once per worker, never more than the downloads of the engine |
-| `WORKER_PIPELINE_REQUESTS` | `0` | Requests in the pipeline before another order is asked for its medium; `0`: three per slot |
+| `WORKER_PIPELINE_REQUESTS` | `0` | Requests in the pipeline at most, from the API or orders; `0`: the slots plus the prepared reserve |
+| `WORKER_PREPARED_RESERVE` | `0` | Requests kept asked for their medium, being prepared or prepared ahead of the slots; `0`: the slots |
+| `WORKER_WINDOWS_PER_REQUEST` | `0` | Windows of one request at once at most; `0`: a fair share of the slots between requests |
 | `MEDIA_REQUEST_TIMEOUT_MS`, `MEDIA_REQUEST_ATTEMPTS` | `600000`, `3` | How long a medium asked for with `media_requested` is waited for, and how many times it is asked |
 | `WORKER_MAX_ATTEMPTS` | `10` | Attempts of a job before it fails its request |
-| `RETENTION_*` | | How long each kind of record is kept; `RETENTION_REQUEST_DAYS` for finished requests |
+| `RETENTION_*` | | How long each kind of record is kept; `RETENTION_REQUEST_DAYS` for finished requests, `RETENTION_TOMBSTONE_DAYS` (365) for the tombstone that refuses their `request.uuid` again |
 | `EVENTS_ENABLED` | `true` | Write events to the outbox |
 | `EVENT_NAMESPACE` | `transcription` | Prefix of the routing keys of orders and events |
 | `EVENT_MAX_BYTES` | 1 MiB | Largest event; a larger result goes in ordered parts |
@@ -228,8 +235,9 @@ while it works: the weights are fetched at start-up at an exact revision.
 | `MODELS_FILE`, `MODEL_DIR` | built-in, `/models` | A catalogue of your own models, and where the weights live |
 | `MEDIA_ALLOWED_HOSTS`, `ALLOW_PRIVATE_NETWORKS` | any public host, `false` | The same checks, again, when the audio is read |
 | `MEDIA_MAX_BYTES`, `MAX_MEDIA_SECONDS`, `MEDIA_TIMEOUT_SECONDS` | 20 GiB, 12 h, 1 h | Limits of one medium |
+| `MEDIA_TIMEOUT_PER_SECOND`, `MEDIA_TIMEOUT_MARGIN_SECONDS` | `0.25`, `120` | A download may take this per second of media plus the margin, never more than `MEDIA_TIMEOUT_SECONDS` |
 | `ENGINE_MEMORY_SHARE` | `0.8` | Part of the memory of the container used as budget |
-| `ENGINE_PREPARE_SLOTS`, `ENGINE_DOWNLOADS` | `1`, `2` | Media analysed and downloaded at once, apart from the slots that transcribe |
+| `ENGINE_PREPARE_SLOTS`, `ENGINE_DOWNLOADS` | `1`, as many as slots | Media analysed and downloaded at once, apart from the slots that transcribe |
 | `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE` | measured | Set by hand what the engine otherwise plans from its cores, its memory and the models it loads |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Seconds of each stretch of speech heard to tell its language |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | A shorter stretch takes the language around it |

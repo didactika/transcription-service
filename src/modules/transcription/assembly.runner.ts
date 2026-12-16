@@ -8,8 +8,9 @@ import TranscriptParts from "../assembly/transcript-parts";
 import { EventOutbox } from "../events/event-outbox";
 import { ProcessQueueService } from "../queue/process-queue.service";
 import { RequestLedger } from "../requests/request-ledger";
+import SkipReasons from "./skip-reasons";
 import type { RequestOptions } from "../../types/requests/requests.types";
-import type { ServiceEvent, TranscriptLanguageBody } from "../../types/events/event.types";
+import type { ServiceEvent, TranscriptLanguageBody, TranscriptPartBody } from "../../types/events/event.types";
 import type { RequestJobDetails } from "../../types/queue/process-details.types";
 import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-queue.types";
 import type { TimedWord } from "../../types/transcription/transcription.types";
@@ -19,7 +20,9 @@ import type { TimedWord } from "../../types/transcription/transcription.types";
  * the segments without mixing two languages in any of them, keeps the result
  * with its fingerprint, completes the request, asks the engine to release the
  * medium and publishes `transcription_completed`, in as many ordered parts as
- * `EVENT_MAX_BYTES` needs.
+ * `EVENT_MAX_BYTES` needs. A result that cannot be cut into events that fit
+ * fails its request once, with `event_too_large`: trying again would give the
+ * same result.
  */
 @Injectable()
 export class AssemblyRunner implements ProcessRunner {
@@ -55,7 +58,7 @@ export class AssemblyRunner implements ProcessRunner {
         const request = await this.prisma.request.findUnique({ where: { uuid: requestUuid } });
 
         if (!request || (request.status !== RequestStatus.TRANSCRIBING && request.status !== RequestStatus.ASSEMBLING)) {
-            return { id: process.id, result: "skipped", reason: `the request is ${request?.status.toLowerCase() ?? "gone"}` };
+            return { id: process.id, result: "skipped", reason: SkipReasons.of(request?.status) };
         }
 
         const windows = await this.prisma.mediaWindow.findMany({ where: { requestUuid }, orderBy: { index: "asc" } });
@@ -79,7 +82,20 @@ export class AssemblyRunner implements ProcessRunner {
         const durationMs = Date.now() - (request.startedAt ?? request.createdAt).getTime();
         const model = (request.language ? models[request.language] : undefined) ?? Object.values(models)[0] ?? null;
         const envelope = { request: RequestLedger.referenceOf(request), metrics: { duration_ms: durationMs, model } };
-        const parts = TranscriptParts.split({ language: request.language, languages, duration_seconds: (request.durationMs ?? 0) / 1000 }, segments, envelope, this.eventMaxBytes);
+        let parts: TranscriptPartBody[];
+
+        try {
+            parts = TranscriptParts.split({ language: request.language, languages, duration_seconds: (request.durationMs ?? 0) / 1000 }, segments, envelope, this.eventMaxBytes);
+        } catch (error) {
+            await this.ledger.fail(request.uuid, {
+                reason_code: "event_too_large",
+                message: `The result does not fit in events of EVENT_MAX_BYTES (${this.eventMaxBytes} bytes): ${error instanceof Error ? error.message : String(error)}`,
+                retryable: false,
+                attempts: process.attempts + 1,
+            });
+
+            return { id: process.id, result: "skipped", reason: "request_failed" };
+        }
 
         const completed = await runTransaction(async () => {
             const moved = await this.ledger.move(request.uuid, [RequestStatus.ASSEMBLING], RequestStatus.COMPLETED, {
@@ -116,7 +132,11 @@ export class AssemblyRunner implements ProcessRunner {
             return moved;
         });
 
-        if (!completed) return { id: process.id, result: "skipped", reason: "the request was canceled while it was assembled" };
+        if (!completed) {
+            const current = await this.prisma.request.findUnique({ where: { uuid: request.uuid }, select: { status: true } });
+
+            return { id: process.id, result: "skipped", reason: SkipReasons.of(current?.status) };
+        }
 
         return { id: process.id, result: "succeeded", reason: `${segments.length} segments in ${parts.length} parts` };
     }

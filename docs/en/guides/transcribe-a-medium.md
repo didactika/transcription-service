@@ -65,16 +65,16 @@ The engine reads the medium itself, with ffmpeg, from the address you give. It r
 | Carry no user or password (`https://user:pass@…`) | `422 media_host_not_allowed` |
 | Not be a private address or the local machine | `422 media_host_not_allowed` |
 | Have a host listed in `MEDIA_ALLOWED_HOSTS`, when the list is not empty | `422 media_host_not_allowed` |
-| Stay readable until the plan has read the audio | The request fails with `media_access_denied` or `media_unreachable` |
-| Point to something with an audio track ffmpeg can read | The request fails with `media_unsupported` |
-| Last at most `MAX_MEDIA_SECONDS` (12 hours by default) | The request fails with `media_too_long` |
+| Stay readable until the plan has read the audio | The request is rejected with `media_access_denied` or `media_unreachable` |
+| Point to something with an audio track ffmpeg can read | The request is rejected with `media_unsupported` |
+| Last at most `MAX_MEDIA_SECONDS` (12 hours by default) | The request is rejected with `media_too_long` |
 
 An address with a signature that expires is accepted. The audio is read during the plan, and the windows work from the copy in the cache of the engine. If the engine loses that copy, for example because it restarted, it reads the address again. An address that stays readable until the request ends is therefore the safe choice.
 
 Any container format ffmpeg reads is accepted, audio or video.
 
 > [!NOTE]
-> The service forgets the address when the request is completed, failed or canceled. Only its host is kept and shown.
+> The service forgets the address when the request is completed, rejected, failed or canceled. Only its host is kept and shown.
 
 ## Stating the languages
 
@@ -112,8 +112,9 @@ Choose `request.uuid` yourself and keep it. Then, if the call fails on the netwo
 | The request did not exist | `201` with the new request, `queued` |
 | The request already existed and is yours | `200` with the request as it is now. No new work is created |
 | The `uuid` was used by another identity | `409 request_uuid_taken` |
+| The `uuid` belonged to a request past its retention | `409 request_uuid_expired` |
 
-A request is never restarted by asking again with the same `uuid`. To transcribe again a medium whose request failed, send a new request with a new `uuid`.
+A request is never restarted by asking again with the same `uuid`. To transcribe again a medium whose request was rejected or failed, send a new request with a new `uuid`.
 
 ## Answers
 
@@ -125,6 +126,7 @@ A request is never restarted by asking again with the same `uuid`. To transcribe
 | `401` | `unauthorized` | No valid credential |
 | `403` | `insufficient_scope` | The credential lacks `transcriptions:write` |
 | `409` | `request_uuid_taken` | Another identity used this `request.uuid` |
+| `409` | `request_uuid_expired` | This `request.uuid` belonged to a transcription past its retention; ask with a new one |
 | `422` | `media_host_not_allowed` | The address may not be read |
 | `429` | `rate_limited` | Too many requests from this identity |
 

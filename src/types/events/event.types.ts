@@ -1,3 +1,5 @@
+import type { FailureCode, FailureSide } from "../requests/failure.types";
+
 /** What an event says of the request it belongs to; nothing else of the request travels. */
 export interface RequestReferenceBody {
     /** The `request.uuid` of whoever asked. */
@@ -41,7 +43,9 @@ export interface TranscriptPartBody {
 
 /** Why a request could not be completed. */
 export interface FailureBody {
-    reason_code: string;
+    reason_code: FailureCode;
+    /** Who has to act: `requester` for a rejected request, `service` for a failed one. */
+    side: FailureSide;
     message: string;
     retryable: boolean;
     attempts: number;

@@ -60,12 +60,14 @@ curl -H "$AUTH" $TR/v1/operations/queue
 
 | Campo | Significado |
 |---|---|
-| `type` | El tipo de trabajo: `TRANSCRIPTION_PLAN`, `TRANSCRIPTION_WINDOW`, `TRANSCRIPTION_ASSEMBLY`, `MEDIA_RELEASE` o `RETENTION_CLEANUP` |
+| `type` | El tipo de trabajo: `ORDER_INTAKE`, `TRANSCRIPTION_PLAN`, `TRANSCRIPTION_WINDOW`, `TRANSCRIPTION_ASSEMBLY`, `MEDIA_RELEASE` o `RETENTION_CLEANUP` |
 | `pending` | Trabajos que esperan a un worker |
 | `processing` | Trabajos que un worker tiene en este momento |
 | `retrying` | Trabajos que fallaron y esperan a intentarse de nuevo |
 | `failed` | Trabajos que terminaron como fallidos |
 | `oldest_pending_seconds` | Cuánto tiempo lleva esperando el trabajo en espera más antiguo |
+
+Solo se cuentan los trabajos que esperan, se ejecutan o fallaron; los terminados y los omitidos quedan fuera. Los recuentos se reutilizan durante cinco segundos, así que una lectura cada pocos segundos consulta la cola una sola vez.
 
 Cómo leerla:
 
@@ -73,6 +75,7 @@ Cómo leerla:
 |---|---|
 | `pending` de `TRANSCRIPTION_WINDOW` alto y estable, `oldest_pending_seconds` en aumento | Llega más trabajo del que hace el motor. Es normal durante un pico; si nunca baja, es una cuestión de dimensionamiento |
 | `processing` por encima de cero durante mucho tiempo sin que nada se complete | Un worker murió con trabajos reservados. Se toman de nuevo cuando caduca su reserva, a los cinco minutos |
+| `pending` de `TRANSCRIPTION_PLAN` estable mientras se ejecutan ventanas | Hay solicitudes esperando su turno en la tubería (`waiting_for: pipeline`). Es normal: como mucho se trabaja a la vez en `WORKER_PIPELINE_REQUESTS` |
 | `retrying` en aumento | Las llamadas al motor fallan. Revise el motor |
 | `failed` en aumento | Hay trabajos que agotan sus intentos. Cada uno produjo además un evento `notification_generated` |
 
@@ -146,6 +149,7 @@ El motor sirve en `GET /metrics` contadores acumulados desde su arranque, en su 
 | `speech_engine_slots`, `speech_engine_slots_free` | Ranuras y ranuras libres |
 | `speech_engine_prepare_slots_free`, `speech_engine_downloads_free` | Carriles libres para analizar y para descargar medios, aparte de las ranuras |
 | `speech_engine_media_cached` | Medios cuyo audio está en la caché |
+| `speech_engine_abandoned_total` | Trabajo detenido porque quien llamó colgó, por ejemplo al superar `ENGINE_CALL_DEADLINE_MS`; no es un fallo |
 
 ## El motor
 
@@ -169,9 +173,9 @@ Un `503` con `engine_unavailable` significa que la API no puede llegar al motor,
 curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 ```
 
-`history` enumera cada estado con su hora, y `failure` da el motivo y el número de intentos. Una credencial con `transcriptions:read_all` lee las solicitudes de todos los solicitantes, también las que llegaron como órdenes.
+`history` enumera cada estado con su hora y, cuando importa, su motivo; `stage` y `waiting_for` indican qué está haciendo o esperando la solicitud en ese momento; `failure` da el motivo, el lado (`requester` o `service`) y el número de intentos. Una credencial con `transcriptions:read_all` lee las solicitudes de todos los solicitantes, también las que llegaron como órdenes.
 
-En la base de datos, cada llamada al motor se guarda en la tabla `operations.engine_call` con su tipo (`prepare`, `transcribe`, `release`), su resultado o error y su duración, en una sola fila por llamada aunque se intente varias veces (`call_key`, `attempts`): `retrying` tras un intento fallido mientras aún puede salir bien, `completed` cuando salió bien y `failed` solo cuando ya nada la va a volver a llamar (su solicitud falló o se canceló, o su trabajo agotó sus intentos). Un motor lleno, un motor que no responde durante menos de `ENGINE_UNAVAILABLE_GRACE_MS` y un medio que el motor había perdido no se guardan: solo hacen esperar al trabajo, y el worker lo registra en su log. La tabla `operations.audit_log` guarda quién solicitó o canceló cada transcripción a través de la API y cada acceso rechazado, sin contenido y sin credenciales.
+En la base de datos, cada llamada al motor se guarda en la tabla `operations.engine_call` con su tipo (`prepare`, `transcribe`, `release`), su resultado o error y su duración, en una sola fila por llamada aunque se intente varias veces (`call_key`, `attempts`): `started` justo antes de enviar la llamada, lo que cuenta el intento; `retrying` tras un intento fallido mientras aún puede salir bien; `completed` cuando salió bien, y `failed` solo cuando ya nada la va a volver a llamar (su solicitud terminó, o su trabajo agotó sus intentos). Una respuesta que no es un intento (un motor lleno, un motor que no responde, un medio que el motor había perdido) deja la fila como estaba: solo hace esperar al trabajo, y el worker lo registra en su log. Un trabajo que no se hizo porque su solicitud terminó queda en `operations.process_queue` como `SKIPPED`, con `details.skippedReason`: `request_canceled`, `request_failed` (rechazada o fallida), `request_ended` o `window_gone`. La tabla `operations.audit_log` guarda quién solicitó o canceló cada transcripción a través de la API y cada acceso rechazado, sin contenido y sin credenciales.
 
 ## Registros
 
@@ -207,12 +211,15 @@ Un worker elimina por sí mismo los registros antiguos. Cada `RETENTION_INTERVAL
 | Mensajes ya enviados o procesados | 7 días | `RETENTION_MESSAGE_DAYS` |
 | Métricas de mensajería | 30 días | `RETENTION_METRIC_DAYS` |
 | Audio en la caché del motor | 6 horas sin uso | `ENGINE_CACHE_TTL_SECONDS` |
+| Lápidas de solicitudes eliminadas | 365 días | `RETENTION_TOMBSTONE_DAYS` |
+
+Una solicitud terminada que se elimina tras `RETENTION_REQUEST_DAYS` deja una lápida en `transcription.request_tombstone`: su `uuid`, propietario, estado y hora de fin. Mientras se conserva, una orden `transcribe_media` repetida con ese `request.uuid` no crea nada y la API responde `409 request_uuid_expired`.
 
 Para que se aplique la retención debe ejecutarse al menos un worker.
 
 ## Alertas
 
-El servicio emite una alerta por sí mismo: el evento `notification_generated`, que se publica cuando un trabajo en segundo plano termina como fallido.
+El servicio emite sus alertas por sí mismo, como el evento `notification_generated`: cuando un trabajo en segundo plano termina como fallido (`transcription_job_failed`), cuando el motor rechaza el token del servicio (`engine_unauthorized`) y cuando un trabajo lleva más de `ENGINE_UNAVAILABLE_GRACE_MS` encontrando el motor sin responder (`engine_unavailable`). Cada proceso emite el mismo aviso del motor como mucho una vez cada diez minutos.
 
 ```json
 {
@@ -238,6 +245,7 @@ Otras condiciones que merecen una alerta, a partir de las rutas anteriores:
 | `engine_calls.failed` en aumento | Métricas | El motor falla o los medios no pueden leerse |
 | `messaging.dead_lettered` por encima de cero | Métricas | Hay órdenes que no pudieron procesarse esperando en `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` por defecto) |
 | `messaging.reconnections` en aumento | Métricas | El broker de mensajes, o la red hasta él, es inestable |
+| Solicitudes con `waiting_for: operator` | API | El motor rechaza el token del servicio: revise `ENGINE_TOKEN` o `ENGINE_TOKEN_FILE` en ambos lados |
 | Los eventos se detienen mientras las solicitudes se completan | Bus | El `publisher` está caído; los eventos esperan en la bandeja de salida y se envían cuando vuelve |
 
 ## Copias de seguridad

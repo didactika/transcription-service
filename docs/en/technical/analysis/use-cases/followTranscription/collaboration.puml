@@ -13,6 +13,6 @@ class "Request" as request <<entity>>
 user --> api : 1: reads or lists
 api --> reader : 2: get(uuid) or list(filters, cursor)
 reader --> request : 3: only those of the requester, unless read_all
-reader --> views : 4: status, history, languages, failure
+reader --> views : 4: status, stage, waiting_for,\nhistory, languages, failure
 
 @enduml

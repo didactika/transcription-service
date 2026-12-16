@@ -2,6 +2,7 @@ import { Logger, type INestApplicationContext } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import qs from "qs";
+import EnvironmentValidator from "../config/environment.validator";
 import LoggingConfig from "../config/logging.config";
 import SecurityHeaders from "../shared/http/security-headers";
 import type { RuntimeName } from "../types/config/runtime.types";
@@ -43,16 +44,20 @@ export default class RuntimeContext {
      * Unlike the workers, an HTTP process has nothing of its own to finish on a
      * signal beyond the requests in flight, so the framework's shutdown hooks
      * are enabled: they stop accepting connections before the database closes.
+     * The server is built before the configuration module exists, so what it
+     * reads of the environment (`BODY_LIMIT_BYTES`, `TRUST_PROXY`) goes
+     * through the same validator, with its defaults and limits.
      *
      * @param runtime - The process being started.
      * @returns The HTTP application, not yet listening.
      */
     public static async createHttp(runtime: RuntimeName): Promise<NestFastifyApplication> {
         const { AppModule } = await RuntimeContext.prepare(runtime);
+        const environment = EnvironmentValidator.validate(runtime, process.env);
         const adapter = new FastifyAdapter({
             routerOptions: { querystringParser: (str: string) => qs.parse(str) },
-            bodyLimit: Number(process.env.BODY_LIMIT_BYTES ?? 16 * 1024 * 1024),
-            trustProxy: process.env.TRUST_PROXY === "true",
+            bodyLimit: environment.BODY_LIMIT_BYTES as number,
+            trustProxy: environment.TRUST_PROXY as boolean,
         });
         const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, { bufferLogs: false });
 

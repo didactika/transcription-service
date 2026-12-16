@@ -12,10 +12,15 @@ than being thrown away.
 """
 
 import threading
+import time
 from contextlib import contextmanager
 from typing import Iterator
 
-from .errors import EngineError
+from .errors import EngineError, client_gone
+from .protocols import Cancelled
+
+WAIT_STEP_SECONDS = 0.25
+"""How often a wait looks whether its caller went away."""
 
 
 class Slots:
@@ -48,17 +53,27 @@ class Slots:
             self._semaphore.release()
 
     @contextmanager
-    def wait(self, timeout_seconds: float) -> Iterator[None]:
+    def wait(self, timeout_seconds: float, cancelled: Cancelled | None = None) -> Iterator[None]:
         """Holds a slot while the block runs, waiting for one to be free.
 
         For work already under way that only needs its turn, such as a medium already
-        downloaded waiting to be analysed: refusing it would throw the download away.
+        downloaded waiting to be analysed: refusing it would throw the download away. With
+        a caller that may go away, the wait goes in short steps and stops as soon as it has.
 
         :param timeout_seconds: How long to wait at most.
-        :raises EngineError: 429 `engine_full` when no slot was free in time.
+        :param cancelled: Tells whether the caller went away; never when omitted.
+        :raises EngineError: 429 `engine_full` when no slot was free in time, 499
+            `client_gone` when the caller went away while waiting.
         """
-        if not self._semaphore.acquire(timeout=timeout_seconds):
-            raise EngineError(429, "engine_full", "Every slot is busy", retryable=True)
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            if cancelled is not None and cancelled():
+                raise client_gone()
+            remaining = max(0.0, deadline - time.monotonic())
+            if self._semaphore.acquire(timeout=remaining if cancelled is None else min(remaining, WAIT_STEP_SECONDS)):
+                break
+            if time.monotonic() >= deadline:
+                raise EngineError(429, "engine_full", "Every slot is busy", retryable=True)
         with self._lock:
             self._busy += 1
         try:

@@ -88,12 +88,13 @@ Deje fuera `media.url` para darla más tarde: la solicitud queda en cola y, cuan
 |---|---|
 | La orden es válida | Guarda la solicitud y pone en cola su plan |
 | Vuelve a llegar el mismo `request.uuid` | Nada: no se crea trabajo nuevo |
-| No está permitido leer la dirección del medio | Guarda la solicitud como fallida y publica `transcription_failed` con `media_host_not_allowed` y `attempts: 0` |
+| El `request.uuid` perteneció a una solicitud que ya superó su retención | Nada: no se crea ninguna solicitud |
+| No está permitido leer la dirección del medio | Guarda la solicitud como rechazada y publica `transcription_failed` con `media_host_not_allowed`, `attempts: 0` y `side: requester` |
 | El cuerpo no sigue el contrato | Confirma la recepción del mensaje, lo escribe en el registro y nunca lo reintenta |
 
 ### `provide_media`
 
-La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud vuelve a la cola por delante de las demás de su prioridad, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). También la acepta una solicitud en transcripción que pidió una dirección nueva porque la anterior caducó: sus ventanas siguen con ella. Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace fallar la solicitud.
+La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud pasa directamente a `preparing`, por delante de los planes de su prioridad que todavía esperan su turno, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). También la acepta una solicitud en transcripción que pidió una dirección nueva porque la anterior caducó: sus ventanas siguen con ella. Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace que la solicitud se rechace.
 
 ```json
 { "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
@@ -109,7 +110,7 @@ La dirección del medio de una solicitud que se ordenó sin `media.url` y la pid
 }
 ```
 
-Las ventanas que no han empezado se omiten; se eliminan el audio que guarda el motor y cualquier resultado guardado. El servicio publica `transcription_canceled`.
+Una solicitud en la que todavía se está trabajando se cancela: sus trabajos aún no iniciados se omiten, se olvidan sus ventanas y la dirección de su medio, se libera el audio que guarda el motor y el servicio publica `transcription_canceled`. Una solicitud que ya terminó (completada, rechazada, fallida o cancelada) se deja como está, con su resultado, y no se publica nada: para obtener otra transcripción, ordénela de nuevo con un `request.uuid` nuevo. Una cancelación de una solicitud que ya superó su retención no hace nada.
 
 ## Consumir los eventos
 
@@ -192,11 +193,11 @@ Las palabras con sus tiempos nunca viajan en un evento. Léalas a través de la 
   "uuid": "f9ed19a0-bdc1-4eb9-8ce7-6583539182ca",
   "fired_at": "2026-12-11T09:00:07.300Z",
   "request": { "uuid": "7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", "reference": "order-100001" },
-  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1 }
+  "failure": { "reason_code": "media_access_denied", "message": "The address no longer gives access", "retryable": true, "attempts": 1, "side": "requester" }
 }
 ```
 
-Los códigos se explican en [Errores](page:reference/errors). `retryable: true` significa que una orden nueva, con un `request.uuid` nuevo y, si hace falta, una dirección nueva, puede funcionar. El servicio no vuelve a intentar la misma solicitud.
+Los códigos se explican en [Errores](page:reference/errors). `retryable: true` significa que una orden nueva, con un `request.uuid` nuevo y, si hace falta, una dirección nueva, puede funcionar. `side` indica quién tiene que actuar: `requester` cuando la solicitud se rechazó (su dirección, su medio o sus idiomas), `service` cuando el servicio no pudo terminarla. El servicio no vuelve a intentar la misma solicitud.
 
 ### `transcription_canceled`
 
@@ -210,7 +211,7 @@ Los códigos se explican en [Errores](page:reference/errors). `retryable: true` 
 
 ### `media_requested`
 
-Una solicitud ordenada sin `media.url` ha llegado a su turno: su estado es `awaiting_media`. Responda con `provide_media`. Solo esperan su medio a la vez tantas solicitudes como ranuras tiene el motor, así que un permiso de lectura corto dado ahora sigue siendo válido cuando se lee el medio. Sin respuesta, se vuelve a pedir cada `MEDIA_REQUEST_TIMEOUT_MS` (10 minutos); tras `MEDIA_REQUEST_ATTEMPTS` (3) preguntas la solicitud falla con `media_unreachable`. Si la dirección dada deja de abrir el medio antes de que el motor lo lea (el permiso caducó mientras esperaba una ventana, o el motor se reinició y tiene que volver a leerlo), se pide otra con otro `media_requested`, contado dentro de los mismos `MEDIA_REQUEST_ATTEMPTS`; la última que no abre hace fallar la solicitud con `media_access_denied`.
+Una solicitud ordenada sin `media.url` ha llegado a su turno: su estado es `awaiting_media`. Responda con `provide_media`. Solo hay `WORKER_PIPELINE_REQUESTS` solicitudes a la vez en la tubería (por defecto, las ranuras del motor más una reserva preparada de otras tantas), así que un permiso de lectura corto dado ahora sigue siendo válido cuando se lee el medio. Sin respuesta, se vuelve a pedir cada `MEDIA_REQUEST_TIMEOUT_MS` (10 minutos); tras `MEDIA_REQUEST_ATTEMPTS` (3) preguntas la solicitud se rechaza con `media_unreachable`. Si la dirección dada deja de abrir el medio antes de que el motor lo lea (el permiso caducó mientras esperaba una ventana, o el motor se reinició y tiene que volver a leerlo), se pide otra con otro `media_requested`, contado dentro de los mismos `MEDIA_REQUEST_ATTEMPTS`; la última que no abre hace que la solicitud se rechace con `media_access_denied`.
 
 ```json
 { "uuid": "5a2e9b3c-8d4f-4e1a-ab3c-4d5e6f7a8b92", "fired_at": "2026-12-11T12:00:00.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c", "reference": "8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f" }, "attempt": 1 }
@@ -218,7 +219,7 @@ Una solicitud ordenada sin `media.url` ha llegado a su turno: su estado es `awai
 
 ### `notification_generated`
 
-Un aviso para los operadores: un trabajo en segundo plano del servicio terminó como fallido. No va dirigido al solicitante.
+Un aviso para los operadores. No va dirigido al solicitante. `kind` indica qué ocurrió: `transcription_job_failed`, un trabajo en segundo plano agotó sus intentos (`details.job_type` y, para una orden, `details.order` con su tipo); `engine_unauthorized`, el motor rechaza el token del servicio y los trabajos esperan a un operador; `engine_unavailable`, un trabajo lleva más de `ENGINE_UNAVAILABLE_GRACE_MS` encontrando el motor sin responder y sigue esperando. Cada proceso emite el mismo aviso del motor como mucho una vez cada diez minutos.
 
 ```json
 {
@@ -275,6 +276,8 @@ Un resultado que cabe en un solo evento tiene `part: { "index": 0, "count": 1 }`
 
 El suscriptor guarda cada mensaje en su inbox e inscribe la orden en la cola del worker (`ORDER_INTAKE`), las órdenes que llegan juntas con una sola sentencia, y solo entonces la confirma. El worker aplica las órdenes inscritas por lotes de hasta 200, en una transacción: primero las cancelaciones, después `provide_media` y después las solicitudes nuevas. Así la cola del broker se vacía tan deprisa como llegan las órdenes, y una orden que desbloquea trabajo (una cancelación, un medio) nunca espera detrás de miles de otras.
 
+Cada tipo de orden se aplica en conjunto, dentro de un punto de guardado (savepoint). Si eso falla, solo se deshacen sus propias escrituras y sus órdenes se aplican una a una: una orden que falla se reintenta más tarde por separado, contando el intento y esperando cada vez más, mientras se aplican las demás. Una orden que agota sus intentos (`WORKER_MAX_ATTEMPTS`) hace fallar su solicitud con `transcription_failed` (`retries_exhausted`, `side: service`) y emite `notification_generated` con `job_type: ORDER_INTAKE` y `details.order`. Cuando el suscriptor se detiene, deja de tomar mensajes antes de escribir las órdenes que tiene en mano; usa un solo consumidor.
+
 ## Orden y repetición
 
 El bus no garantiza que los mensajes lleguen en el orden en que se enviaron, ni que lleguen una sola vez. El servicio está preparado para ello, y un consumidor también debe estarlo.
@@ -284,7 +287,8 @@ El bus no garantiza que los mensajes lleguen en el orden en que se enviaron, ni 
 | No se acuerda ningún orden entre mensajes | `transcription_completed` puede llegar antes que `transcription_started`. Decida por `fired_at`, no por el orden de llegada |
 | Un mensaje puede llegar dos veces | Reconózcalo por su `uuid` e ignore la repetición |
 | Una orden puede enviarse dos veces | El servicio ignora la repetición, por el `uuid` del mensaje y por `request.uuid` |
-| Una cancelación puede llegar antes que su solicitud | El servicio guarda la solicitud como cancelada; cuando llega la orden de transcribir, no crea trabajo |
+| Una cancelación puede llegar antes que su solicitud | El servicio guarda la solicitud como cancelada (motivo `canceled_before_arrival` en el historial); cuando llega la orden de transcribir, no crea trabajo |
+| Una cancelación puede llegar cuando su solicitud ya terminó | No cambia nada y no se publica nada; el resultado se conserva hasta que termina su retención |
 | Un evento se publica si y solo si su cambio se guardó | Los eventos se escriben en la misma transacción de base de datos que el cambio y el `publisher` los envía después |
 
 Un consumidor que guarda, para cada solicitud, el `fired_at` del evento más reciente que aplicó llega al mismo estado final sea cual sea el orden de llegada.

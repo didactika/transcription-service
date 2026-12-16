@@ -9,20 +9,22 @@ from .cache import CachedMedia, MediaCache
 from .capacity import Plan
 from .catalogue import Catalogue
 from .config import EngineConfig
-from .errors import EngineError
+from .errors import EngineError, client_gone
 from .media import SAMPLE_RATE, AddressGuard, extract_pcm, origin_of
-from .protocols import SpeechDetector
+from .protocols import Cancelled, SpeechDetector, never_cancelled
 from .regions import Region, smooth, summary
 
 
 @dataclass
 class Counters:
-    """What the engine has done since it started, for `/metrics`."""
+    """What the engine has done since it started, for `/metrics`. Work abandoned because its
+    caller went away is counted apart, never as a failure."""
 
     prepared: int = 0
     windows: int = 0
     refused_full: int = 0
     failed: int = 0
+    abandoned: int = 0
     audio_seconds: float = 0.0
     speech_seconds: float = 0.0
     compute_seconds: float = 0.0
@@ -60,30 +62,39 @@ class SpeechEngine:
         self.downloads = Slots(plan.downloads)
         self.counters = Counters()
 
-    def prepare(self, url: str, languages: list[str]) -> dict:
+    def prepare(self, url: str, languages: list[str], cancelled: Cancelled = never_cancelled) -> dict:
         """Reads the audio of a medium, finds its speech and the language of each region.
+
+        The work stops as soon as the caller goes away: while reading the medium, while
+        waiting for its analysis and before each step of it; whatever was written is deleted.
 
         :param url: Where the medium is; HTTPS, readable for a while.
         :param languages: Languages expected: one fixes it, several narrow the choice, none leaves it open.
+        :param cancelled: Tells whether the caller went away.
         :returns: The medium identifier, its length, its regions and its languages.
-        :raises EngineError: When the medium cannot be read or the engine is full.
+        :raises EngineError: When the medium cannot be read or the engine is full, or 499
+            `client_gone` when the caller went away.
         """
         expected = tuple(dict.fromkeys(language.lower() for language in languages))
+        begun = time.monotonic()
         try:
             with self.downloads.take():
                 started = time.monotonic()
                 final = self.guard.resolve(url, timeout=30)
                 media_id, path = self.cache.new_path()
-                duration = extract_pcm(final, path, self.config.max_media_seconds, self.config.media_timeout_seconds, origin_of(url))
+                duration = extract_pcm(final, path, self.config.max_media_seconds, self.config.media_timeout_seconds, origin_of(url), cancelled,
+                                       self.config.media_timeout_per_second, self.config.media_timeout_margin_seconds)
             downloaded = time.monotonic()
             try:
-                with self.preparing.wait(self.config.media_timeout_seconds):
+                self._stop_if(cancelled)
+                with self.preparing.wait(self.config.media_timeout_seconds, cancelled):
                     admitted = time.monotonic()
+                    self._stop_if(cancelled)
                     media = CachedMedia(media_id, path, duration)
                     audio = media.samples(0, int(duration * 16000) + 1)
                     regions = [Region(start, end) for start, end in self.detector.regions(audio, self.config.region_max_seconds)]
                     found = time.monotonic()
-                    self._identify(media, regions, expected)
+                    self._identify(media, regions, expected, cancelled)
                     media.regions = regions
                     identified = time.monotonic()
             except BaseException:
@@ -95,7 +106,10 @@ class SpeechEngine:
             print(f"[engine] prepared {duration:.0f} s of audio, {len(regions)} regions: download {downloaded - started:.1f} s, "
                   f"waited {admitted - downloaded:.1f} s for analysis, speech {found - admitted:.1f} s, languages {identified - found:.1f} s", flush=True)
         except EngineError as error:
-            self.counters.add(refused_full=1 if error.code == "engine_full" else 0, failed=0 if error.code == "engine_full" else 1)
+            if error.code == "client_gone":
+                self._abandoned("a medium being prepared", begun)
+            else:
+                self.counters.add(refused_full=1 if error.code == "engine_full" else 0, failed=0 if error.code == "engine_full" else 1)
             raise
         return {
             "media_id": media_id,
@@ -105,17 +119,21 @@ class SpeechEngine:
             "languages": summary(regions, self.catalogue.supported()),
         }
 
-    def transcribe(self, media_id: str, regions: list[dict]) -> dict:
+    def transcribe(self, media_id: str, regions: list[dict], cancelled: Cancelled = never_cancelled) -> dict:
         """Transcribes regions of a prepared medium, each with the model of its language:
         in batches of regions of similar length, or all at once in the order of the medium
-        for a model that groups them itself.
+        for a model that groups them itself. The work stops between batches once the
+        caller went away.
 
         :param media_id: The medium.
         :param regions: Regions with `start_ms`, `end_ms` and `language`.
+        :param cancelled: Tells whether the caller went away.
         :returns: The timed words, with times in milliseconds from the start of the medium,
             and the model that transcribed each language.
-        :raises EngineError: When the medium is unknown, a language has no model or the engine is full.
+        :raises EngineError: When the medium is unknown, a language has no model or the engine
+            is full, or 499 `client_gone` when the caller went away.
         """
+        begun = time.monotonic()
         media = self.cache.get(media_id)
         if media is None:
             raise EngineError(404, "media_not_found", "The medium is not prepared, or was released")
@@ -134,6 +152,7 @@ class SpeechEngine:
                     ordered = sorted(group, key=lambda one: (one["start_ms"], one["end_ms"]) if model.packs else (one["end_ms"] - one["start_ms"], 0))
                     size = len(ordered) if model.packs else self.plan.batch_size
                     for index in range(0, len(ordered), size):
+                        self._stop_if(cancelled)
                         batch = ordered[index:index + size]
                         pieces = [media.samples(MediaCache.seconds_to_samples(one["start_ms"]), MediaCache.seconds_to_samples(one["end_ms"])) for one in batch]
                         for region, found in zip(batch, model.transcribe(pieces, language)):
@@ -144,6 +163,8 @@ class SpeechEngine:
         except EngineError as error:
             if error.code == "engine_full":
                 self.counters.add(refused_full=1)
+            elif error.code == "client_gone":
+                self._abandoned("regions being transcribed", begun)
             raise
         words.sort(key=lambda one: (one["start_ms"], one["end_ms"]))
         return {"words": words, "models": {language: self.catalogue.model_for(language).name for language in groups}}
@@ -156,7 +177,26 @@ class SpeechEngine:
         """
         return self.cache.remove(media_id)
 
-    def _identify(self, media: CachedMedia, regions: list[Region], expected: tuple[str, ...]) -> None:
+    @staticmethod
+    def _stop_if(cancelled: Cancelled) -> None:
+        """Stops the work when its caller went away.
+
+        :param cancelled: Tells whether the caller went away.
+        :raises EngineError: 499 `client_gone` when it has.
+        """
+        if cancelled():
+            raise client_gone()
+
+    def _abandoned(self, what: str, begun: float) -> None:
+        """Counts and tells work abandoned because its caller went away; it is no failure.
+
+        :param what: The work, in words.
+        :param begun: When it started, from :func:`time.monotonic`.
+        """
+        self.counters.add(abandoned=1)
+        print(f"[engine] abandoned {what} after {time.monotonic() - begun:.1f} s: the caller went away", flush=True)
+
+    def _identify(self, media: CachedMedia, regions: list[Region], expected: tuple[str, ...], cancelled: Cancelled = never_cancelled) -> None:
         """Gives every region its language: the expected one when there is only one,
         otherwise the one the identifying model finds among the candidates, smoothed. The
         model hears the first seconds of each region, which tell the language as well as
@@ -165,6 +205,8 @@ class SpeechEngine:
         :param media: The medium.
         :param regions: Its regions.
         :param expected: Languages expected.
+        :param cancelled: Tells whether the caller went away; looked at before each batch.
+        :raises EngineError: 499 `client_gone` when the caller went away.
         """
         if not regions:
             return
@@ -176,6 +218,7 @@ class SpeechEngine:
         candidates = expected or self.catalogue.identifiable()
         sample = int(self.config.language_sample_seconds * SAMPLE_RATE)
         for index in range(0, len(regions), self.plan.batch_size):
+            self._stop_if(cancelled)
             batch = regions[index:index + self.plan.batch_size]
             votes = model.identify([media.samples(region.start, min(region.end, region.start + sample)) for region in batch], candidates)
             for region, (language, confidence) in zip(batch, votes):

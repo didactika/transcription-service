@@ -18,11 +18,13 @@ alt address not allowed
   M --> S : failure
   S --> C : 422 media_host_not_allowed
 else allowed
-  S -> D : find request.uuid
+  S -> D : find request.uuid, and its tombstone
   alt same uuid, same requester
     S --> C : 200 the stored request
   else same uuid, another requester
     S --> C : 409 request_uuid_taken
+  else uuid of a request past its retention
+    S --> C : 409 request_uuid_expired
   else new
     S -> D : insert request QUEUED and TRANSCRIPTION_PLAN (one transaction)
     S --> C : 201 the new request

@@ -23,22 +23,40 @@ class OperationsController {
 }
 class OrderSubscriberService {
   start()
+  stop()
   handlers()
+}
+class OrderIntake
+class OrderIntakeRunner
+class OrderIntakeFailures {
+  settle()
 }
 class RequestsService {
   submit()
-  submitOrder()
+  submitOrders()
+  provideMedia()
   cancel()
-  cancelOrder()
+  cancelOrders()
   get()
   list()
   result()
 }
 class RequestLedger {
+  open()
+  openFailed()
   move()
+  note()
+  giveMedia()
+  prepared()
+  windowStarted()
+  windowDone()
   fail()
   cancel()
-  forgetWork()
+  closeWork()
+}
+class FailureSides {
+  of()
+  statusOf()
 }
 class MediaAddress {
   check()
@@ -54,6 +72,12 @@ class SegmentBuilder
 class SubtitleFormats
 class TranscriptParts
 class EngineClient
+class EngineOutcomes {
+  judge()
+}
+class EngineAlerts {
+  raise()
+}
 class EventOutbox {
   record()
 }
@@ -64,14 +88,20 @@ class FieldSealer
 class ProcessQueueService
 
 TranscriptionsController --> RequestsService
-OrderSubscriberService --> RequestsService
+OrderSubscriberService --> OrderIntake
 OrderSubscriberService --> MessageGuard
+OrderIntakeFailures --> EventOutbox
+OrderIntakeRunner --> RequestsService
+OrderIntakeRunner --> OrderIntakeFailures
+OrderIntakeFailures --> RequestLedger
 RequestsService --> MediaAddress
 RequestsService --> RequestLedger
 RequestsService --> SubtitleFormats
 RequestsService --> ProcessQueueService
 RequestLedger --> EventOutbox
+RequestLedger --> FailureSides
 EngineInfoController --> EngineClient
+ServiceWorker --> OrderIntakeRunner
 ServiceWorker --> PlanRunner
 ServiceWorker --> WindowRunner
 ServiceWorker --> AssemblyRunner
@@ -79,7 +109,11 @@ ServiceWorker --> MediaReleaseRunner
 ServiceWorker --> RetentionRunner
 PlanRunner --> EngineClient
 PlanRunner --> WindowPlanner
+PlanRunner --> EngineOutcomes
 WindowRunner --> EngineClient
+WindowRunner --> EngineOutcomes
+EngineOutcomes --> EngineAlerts
+EngineAlerts --> EventOutbox
 AssemblyRunner --> SegmentBuilder
 AssemblyRunner --> TranscriptParts
 AssemblyRunner --> EventOutbox

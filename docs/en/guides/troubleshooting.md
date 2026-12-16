@@ -31,6 +31,7 @@ Find the symptom in the tables, then read the short explanation below the table 
 | `403 insufficient_scope` | The credential is valid but lacks the scope named in `detail` | Add the scope |
 | `404 not_found` for a transcription that exists | It belongs to another identity | Use the credential that asked for it, or one with `transcriptions:read_all` |
 | `409 request_uuid_taken` | Another identity already used that `request.uuid` | Choose another uuid |
+| `409 request_uuid_expired` | That `request.uuid` belonged to a transcription past its retention | Ask with a new uuid |
 | `400 invalid_request` | The body or a parameter does not match the contract; `detail` names the field. Fields that are not in the contract are refused | Correct the request |
 | `422 media_host_not_allowed` | The address is not HTTPS, carries a user or password, is a private address, or its host is not in `MEDIA_ALLOWED_HOSTS` | Use an allowed address, or add the host to `MEDIA_ALLOWED_HOSTS` in the control plane and in the engine |
 | `429 rate_limited` | More than `RATE_LIMIT_PER_MINUTE` requests in a minute from this identity | Slow down, or raise the limit |
@@ -40,20 +41,24 @@ Find the symptom in the tables, then read the short explanation below the table 
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| It stays `queued` | No worker runs, or the workers are busy with other plans | Check the workers and `GET /v1/operations/queue` |
-| It stays `planning` for long | The engine reads a long medium, or the host of the medium is slow. The limit is `MEDIA_TIMEOUT_SECONDS` (one hour) | Wait, and read the log of the engine |
-| It stays `transcribing` and `windows.done` grows slowly | The engine has fewer slots than the work needs | See [Deployment and sizing](page:guides/deployment-and-sizing) |
-| It stays `transcribing` and `windows.done` does not grow at all | The engine is down, or a worker died holding the windows | Check the engine. Jobs of a dead worker are taken again after five minutes |
+| It stays `queued` with `waiting_for: pipeline` | `WORKER_PIPELINE_REQUESTS` requests are already being worked on, or no worker runs | Normal during a peak. Otherwise check the workers and `GET /v1/operations/queue` |
+| It stays `awaiting_media` | The requester has not answered `media_requested` with `provide_media` | Check the ordering service. After `MEDIA_REQUEST_ATTEMPTS` questions the request is rejected with `media_unreachable` |
+| It stays `preparing` with `waiting_for: engine_lane` | The download and analysis lanes of the engine are busy with other media | Nothing; it goes on when a lane frees up |
+| It stays `preparing` with `stage: reading` for long | The engine reads a long medium, or the host of the medium is slow. The download is stopped at `MEDIA_TIMEOUT_PER_SECOND` × length + `MEDIA_TIMEOUT_MARGIN_SECONDS`, and never later than `MEDIA_TIMEOUT_SECONDS` (one hour) | Wait, and read the log of the engine |
+| It stays `prepared` or `transcribing` with `waiting_for: window_slot` or `engine_busy`, and `windows.done` grows slowly | The engine has fewer slots than the work needs | See [Deployment and sizing](page:guides/deployment-and-sizing) |
+| `waiting_for: engine_outage` | The engine does not answer | Check the engine. The jobs wait without spending attempts; `notification_generated` (`engine_unavailable`) alerts after `ENGINE_UNAVAILABLE_GRACE_MS`, and after six hours of waiting the request fails with `engine_unavailable` |
+| `waiting_for: operator` | The engine refuses the token of the service (`401` or `403`) | Make `ENGINE_TOKEN` or `ENGINE_TOKEN_FILE` agree in the control plane and in the engine. The jobs ask again every minute and go on by themselves |
+| It stays `transcribing`, `windows.done` does not grow and `waiting_for` is `null` | A worker died holding the windows | Jobs of a dead worker are taken again after five minutes |
 | Everything stopped for about five minutes after a restart, then went on | Jobs reserved by the process that died waited for their reservation to expire | Nothing; this is the designed recovery |
 | The counter `speech_engine_refused_full_total` of the engine grows fast | Several workers share the engine, or the engine has fewer slots than it had when the worker last read them | Nothing breaks: the jobs wait without spending attempts. Give the engine more cores and memory to get more done |
 
 ### Why a busy engine is not a failure
 
-When every slot is busy the engine answers `429` and the worker puts the job back in the queue for about two seconds. This does not count as an attempt, so a request never fails because the engine was busy. It only takes longer.
+When every slot is busy the engine answers `429` and the worker puts the job back in the queue for about two seconds. This does not count as an attempt, so a request does not fail because the engine was busy, unless it keeps waiting for more than the six hours the worker allows any wait. It only takes longer.
 
 ## A transcription failed
 
-`failure.reason_code` of the request, or of the event `transcription_failed`, gives the cause.
+`failure.reason_code` of the request, or of the event `transcription_failed`, gives the cause, and `failure.side` says who has to act: `requester` when the status is `rejected` (the first six codes below), `service` when it is `failed` (the last four).
 
 | `reason_code` | Cause | What to do |
 |---|---|---|
@@ -63,20 +68,22 @@ When every slot is busy the engine answers `429` and the worker puts the job bac
 | `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | Use another file |
 | `media_too_long` | The medium is longer than `MAX_MEDIA_SECONDS` (12 hours) | Split the medium, or raise the limit in the engine |
 | `language_unsupported` | The medium has speech, and no language found in it has a model. Usually the request stated languages the engine has no model for | State languages the engine transcribes (`GET /v1/languages`), or add a model or a route: [Choose a model](page:guides/choose-a-model) |
-| `engine_unavailable` | The engine could not be reached or failed, and the job ran out of attempts | Check the engine, then ask again with a new `request.uuid` |
-| `retries_exhausted` | A job failed `WORKER_MAX_ATTEMPTS` times for another reason | Read the `notification_generated` event and the log of the worker |
+| `engine_unavailable` | The engine did not answer for longer than the six hours a job may wait, or it failed and the job ran out of attempts | Check the engine, then ask again with a new `request.uuid` |
+| `engine_rejected` | The engine refused the call of the service as not valid (`400`, or `422` that may not be retried with a code of its own) | Read the log of the worker and of the engine; the control plane and the engine may be of different versions |
+| `event_too_large` | The result cannot be cut into events of `EVENT_MAX_BYTES`; it is not tried again | Raise `EVENT_MAX_BYTES`, then ask again with a new `request.uuid` |
+| `retries_exhausted` | A job failed `WORKER_MAX_ATTEMPTS` times for another reason, or the order of the request could not be applied | Read the `notification_generated` event and the log of the worker |
 
-A failed request is never restarted. Ask again with a new `request.uuid`.
+A rejected or failed request is never restarted. Ask again with a new `request.uuid`.
 
 ### An address accepted and then refused
 
-The address is checked twice: by the control plane when the request arrives and by the engine when it reads the audio. `MEDIA_ALLOWED_HOSTS` must be the same in both. If the control plane accepts a host that the engine does not have in its list, the request is accepted with `201` and then fails with `media_host_not_allowed`.
+The address is checked twice: by the control plane when the request arrives and by the engine when it reads the audio. `MEDIA_ALLOWED_HOSTS` must be the same in both. If the control plane accepts a host that the engine does not have in its list, the request is accepted with `201` and then rejected with `media_host_not_allowed`.
 
 ## The result is not what was expected
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| `409 result_not_ready` | The transcription is not `completed`, or it was canceled or failed | Read the status of the transcription |
+| `409 result_not_ready` | The transcription is not `completed`: it is still being worked on, or it was rejected, failed or canceled | Read the status of the transcription |
 | `410 result_expired` | More than `RESULT_RETENTION_HOURS` passed since it was completed | Ask for the transcription again |
 | The result has no segments and `language` is `null` | The engine found no speech in the medium | Check that the medium has an audible voice |
 | Part of the speech is missing and a language shows `transcribed: false` | That language has no model, so its regions were left out | Add a model or a route for it |
@@ -93,6 +100,7 @@ The address is checked twice: by the control plane when the request arrives and 
 | No event arrives | `EVENTS_ENABLED` is `false`, the publisher does not run, or your queue is not bound to the right routing key | Check the three. Routing keys are `<EVENT_NAMESPACE>.<name>` |
 | Events arrive late, all together | The publisher was down; events waited in the outbox | Nothing was lost. Check why the publisher stopped |
 | An order has no effect | The subscriber does not run, the AMQP `type` property is not the routing key, or the body is not valid and was only logged | Check the log of the subscriber |
+| `cancel_transcription` has no effect | The request had already ended: it stays as it ended, with its result, and no event answers | Nothing; to drop a result, simply do not use it |
 | Orders pile up in `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` by default) | They failed `ORDER_MAX_ATTEMPTS` times | Read the log of the subscriber for the cause, fix it and publish the orders again |
 | `transcription_completed` arrives several times for one request | The result did not fit in one event and came in parts; or the bus delivered a message twice | Join the parts by `part.index`; ignore a message whose `uuid` you already processed |
 | The fingerprint does not match | The segments were not joined in the order of `part.index`, a part is missing, or the JSON was not written in the canonical form | See [Read the result](page:guides/read-the-result#check-the-fingerprint) |

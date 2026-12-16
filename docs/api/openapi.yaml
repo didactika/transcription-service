@@ -46,8 +46,8 @@ paths:
       description: >-
         The same body as the order `transcribe_media`, without its envelope. Stores the request
         and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the
-        request that already exists and creates no new work; one used by another requester
-        answers `409`.
+        request that already exists and creates no new work; one used by another requester, or
+        by a request past its retention, answers `409`.
       security: [{bearer: ['transcriptions:write']}]
       requestBody:
         required: true
@@ -85,7 +85,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: Another requester already used this `request.uuid`.
+          description: 'Another requester already used this `request.uuid` (`request_uuid_taken`), or it belonged to a transcription past its retention (`request_uuid_expired`): ask with a new one.'
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -97,6 +97,13 @@ paths:
                     status: 409
                     detail: Another requester already used this request.uuid.
                     code: request_uuid_taken
+                expired:
+                  value:
+                    type: 'https://transcription.example.org/problems/request-uuid-expired'
+                    title: Conflict
+                    status: 409
+                    detail: This request.uuid belonged to a transcription past its retention; ask with a new one.
+                    code: request_uuid_expired
         '422':
           description: The address of the medium may not be read.
           content:
@@ -118,7 +125,9 @@ paths:
       description: >-
         One page in HAL, as @didactika/prisma-autoread writes it: `data`, `pagination` and
         `_links`. Ask for a page by number with `page` and `limit`, or follow
-        `pagination.nextCursor` with `cursor`; not both.
+        `pagination.nextCursor` with `cursor`; not both. By cursor the list is counted once, on
+        its first page (`cursor=` empty), and `total` travels in the cursor: prefer it to walk
+        long lists, since a page by number skips every item before it.
       security: [{bearer: ['transcriptions:read']}]
       parameters:
         - { $ref: '#/components/parameters/Page' }
@@ -149,13 +158,15 @@ paths:
                         priority: normal
                         source: api
                         status: completed
-                        media: { host: media.example.org, content_type: audio/mp4 }
+                        stage: null
+                        waiting_for: null
+                        media: { host: media.example.org, content_type: audio/mp4, requests: 0, attempt: 1 }
                         options: { languages: [], word_timestamps: false, segmentation: {} }
                         language: es
                         languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97, transcribed: true}]
                         duration_seconds: 3605.2
                         speech_seconds: 3120.4
-                        windows: { total: 6, done: 6 }
+                        windows: { total: 6, done: 6, running: 0 }
                         failure: null
                         history: [{status: queued, at: '2026-12-11T09:00:01.000Z'}, {status: completed, at: '2026-12-11T09:02:17.520Z'}]
                         created_at: '2026-12-11T09:00:01.000Z'
@@ -186,6 +197,8 @@ paths:
               schema: { $ref: '#/components/schemas/Transcription' }
               examples:
                 completed: { $ref: '#/components/examples/CompletedTranscription' }
+                transcribing: { $ref: '#/components/examples/TranscribingTranscription' }
+                rejected: { $ref: '#/components/examples/RejectedTranscription' }
                 failed: { $ref: '#/components/examples/FailedTranscription' }
         '400': { $ref: '#/components/responses/Invalid' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -195,20 +208,23 @@ paths:
     delete:
       tags: [transcriptions]
       operationId: cancelTranscription
-      summary: Cancel a transcription and erase what is left of it
+      summary: Cancel a transcription still being worked on
       description: >-
-        The same as the order `cancel_transcription`. Windows that have not started are skipped;
-        the cached audio and whatever result was stored are deleted at once. Canceling a
-        transcription already canceled changes nothing.
+        The same as the order `cancel_transcription`. A transcription still being worked on is
+        canceled: its jobs not started yet are skipped, its windows and the address of its medium
+        are forgotten and the cached audio is released at once. A transcription that already
+        ended (completed, rejected, failed or canceled) is left as it is, with its result, and the
+        answer shows it: whoever wants another one asks again with a new `request.uuid`.
       security: [{bearer: ['transcriptions:write']}]
       responses:
         '202':
-          description: The transcription, canceled.
+          description: The transcription, canceled, or as it ended when it had ended already.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Transcription' }
               examples:
                 canceled: { $ref: '#/components/examples/CanceledTranscription' }
+                completed: { $ref: '#/components/examples/CompletedTranscription' }
         '400': { $ref: '#/components/responses/Invalid' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -349,7 +365,13 @@ paths:
     get:
       tags: [engine, operations]
       operationId: getEngineCapacity
-      summary: 'The capacity of the speech engine: slots, threads, batch size, memory and models'
+      summary: 'The capacity of the speech engine and how the service shares it'
+      description: >-
+        The slots, lanes, threads, batch size, memory and models of the engine, and in
+        `scheduling` how the service shares the slots: the windows of one request at once (null:
+        a fair share between the requests with windows running or due), the prepared reserve
+        kept ahead of the slots, the requests let into the pipeline at most, and how many requests
+        are at each step now.
       security: [{bearer: ['operations:read']}]
       responses:
         '200':
@@ -366,8 +388,8 @@ paths:
                     slots_free: 3
                     prepare_slots: 1
                     prepare_slots_free: 1
-                    downloads: 2
-                    downloads_free: 1
+                    downloads: 4
+                    downloads_free: 3
                     threads_per_slot: 4
                     batch_size: 8
                     memory_budget_bytes: 25769803776
@@ -378,6 +400,12 @@ paths:
                     models:
                       - {name: cohere-transcribe-2.0-nano, languages: [ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh]}
                       - {name: whisper-large-v3-turbo, languages: [ru]}
+                    scheduling:
+                      slots: 4
+                      windows_per_request: null
+                      prepared_reserve: 4
+                      pipeline_requests: 8
+                      now: { queued: 2, awaiting_media: 1, preparing: 1, prepared: 2, transcribing: 3, windows_running: 4 }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -499,6 +527,9 @@ paths:
       tags: [operations]
       operationId: getQueue
       summary: 'Work waiting and in progress, by job type'
+      description: >-
+        Counts the jobs pending, processing, retrying and failed, by type; finished jobs are not
+        counted. The counts are reused for five seconds.
       security: [{bearer: ['operations:read']}]
       responses:
         '200':
@@ -621,13 +652,15 @@ components:
         priority: normal
         source: api
         status: queued
-        media: { host: media.example.org, content_type: audio/mp4 }
+        stage: null
+        waiting_for: pipeline
+        media: { host: media.example.org, content_type: audio/mp4, requests: 0, attempt: 0 }
         options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
         language: null
         languages: []
         duration_seconds: null
         speech_seconds: null
-        windows: { total: 0, done: 0 }
+        windows: { total: 0, done: 0, running: 0 }
         failure: null
         history: [{status: queued, at: '2026-12-11T09:00:01.000Z'}]
         created_at: '2026-12-11T09:00:01.000Z'
@@ -640,23 +673,76 @@ components:
         priority: normal
         source: api
         status: completed
-        media: { host: media.example.org, content_type: audio/mp4 }
+        stage: null
+        waiting_for: null
+        media: { host: media.example.org, content_type: audio/mp4, requests: 0, attempt: 1 }
         options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
         language: es
         languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97, transcribed: true}]
         duration_seconds: 3605.2
         speech_seconds: 3120.4
-        windows: { total: 6, done: 6 }
+        windows: { total: 6, done: 6, running: 0 }
         failure: null
         history:
           - { status: queued, at: '2026-12-11T09:00:01.000Z' }
-          - { status: planning, at: '2026-12-11T09:00:01.200Z' }
-          - { status: transcribing, at: '2026-12-11T09:00:39.800Z' }
+          - { status: preparing, at: '2026-12-11T09:00:01.200Z' }
+          - { status: prepared, at: '2026-12-11T09:00:39.800Z' }
+          - { status: transcribing, at: '2026-12-11T09:00:41.120Z' }
           - { status: assembling, at: '2026-12-11T09:02:17.300Z' }
           - { status: completed, at: '2026-12-11T09:02:17.520Z' }
         created_at: '2026-12-11T09:00:01.000Z'
         started_at: '2026-12-11T09:00:41.120Z'
         finished_at: '2026-12-11T09:02:17.520Z'
+    TranscribingTranscription:
+      value:
+        uuid: 2c4e6a8b-0d1f-4a3c-9e5b-7d9f1b3d5f70
+        reference: order-100003
+        priority: normal
+        source: order
+        status: transcribing
+        stage: null
+        waiting_for: null
+        media: { host: media.example.org, content_type: video/mp4, requests: 1, attempt: 1 }
+        options: { languages: [], word_timestamps: false, segmentation: {} }
+        language: es
+        languages: [{language: es, speech_seconds: 2410.7, share: 1, confidence: 0.95, transcribed: true}]
+        duration_seconds: 2702.4
+        speech_seconds: 2410.7
+        windows: { total: 5, done: 2, running: 2 }
+        failure: null
+        history:
+          - { status: queued, at: '2026-12-11T09:10:00.000Z' }
+          - { status: awaiting_media, at: '2026-12-11T09:12:00.000Z', reason: media_requested }
+          - { status: preparing, at: '2026-12-11T09:12:04.000Z', reason: media_provided }
+          - { status: prepared, at: '2026-12-11T09:12:50.000Z' }
+          - { status: transcribing, at: '2026-12-11T09:13:02.000Z' }
+        created_at: '2026-12-11T09:10:00.000Z'
+        started_at: '2026-12-11T09:13:02.000Z'
+        finished_at: null
+    RejectedTranscription:
+      value:
+        uuid: 8b2e3d4c-5f60-4b7c-9d8e-0f1a2b3c4d5e
+        reference: order-100004
+        priority: normal
+        source: order
+        status: rejected
+        stage: null
+        waiting_for: null
+        media: { host: media.example.org, content_type: null, requests: 0, attempt: 1 }
+        options: { languages: [], word_timestamps: false, segmentation: {} }
+        language: null
+        languages: []
+        duration_seconds: null
+        speech_seconds: null
+        windows: { total: 0, done: 0, running: 0 }
+        failure: { reason_code: media_access_denied, message: The address no longer gives access, retryable: true, attempts: 1, side: requester }
+        history:
+          - { status: queued, at: '2026-12-11T09:00:05.000Z' }
+          - { status: preparing, at: '2026-12-11T09:00:05.100Z' }
+          - { status: rejected, at: '2026-12-11T09:00:07.300Z', reason: media_access_denied }
+        created_at: '2026-12-11T09:00:05.000Z'
+        started_at: null
+        finished_at: '2026-12-11T09:00:07.300Z'
     FailedTranscription:
       value:
         uuid: 7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d
@@ -664,21 +750,25 @@ components:
         priority: normal
         source: order
         status: failed
-        media: { host: media.example.org, content_type: null }
+        stage: null
+        waiting_for: null
+        media: { host: media.example.org, content_type: null, requests: 0, attempt: 1 }
         options: { languages: [], word_timestamps: false, segmentation: {} }
-        language: null
-        languages: []
-        duration_seconds: null
-        speech_seconds: null
-        windows: { total: 0, done: 0 }
-        failure: { reason_code: media_access_denied, message: The address no longer gives access, retryable: true, attempts: 1 }
+        language: es
+        languages: [{language: es, speech_seconds: 612.3, share: 1, confidence: 0.96, transcribed: true}]
+        duration_seconds: 700.1
+        speech_seconds: 612.3
+        windows: { total: 2, done: 1, running: 0 }
+        failure: { reason_code: engine_unavailable, message: The transcription could not be completed after several attempts., retryable: true, attempts: 10, side: service }
         history:
           - { status: queued, at: '2026-12-11T09:00:05.000Z' }
-          - { status: planning, at: '2026-12-11T09:00:05.100Z' }
-          - { status: failed, at: '2026-12-11T09:00:07.300Z', reason: media_access_denied }
+          - { status: preparing, at: '2026-12-11T09:00:05.100Z' }
+          - { status: prepared, at: '2026-12-11T09:00:20.000Z' }
+          - { status: transcribing, at: '2026-12-11T09:00:21.000Z' }
+          - { status: failed, at: '2026-12-11T09:40:07.300Z', reason: engine_unavailable }
         created_at: '2026-12-11T09:00:05.000Z'
-        started_at: null
-        finished_at: '2026-12-11T09:00:07.300Z'
+        started_at: '2026-12-11T09:00:21.000Z'
+        finished_at: '2026-12-11T09:40:07.300Z'
     CanceledTranscription:
       value:
         uuid: ec786b8e-9100-44af-aea7-63057c93d17b
@@ -686,17 +776,20 @@ components:
         priority: low
         source: api
         status: canceled
-        media: { host: media.example.org, content_type: video/mp4 }
+        stage: null
+        waiting_for: null
+        media: { host: media.example.org, content_type: video/mp4, requests: 0, attempt: 1 }
         options: { languages: [es], word_timestamps: false, segmentation: {} }
         language: es
         languages: [{language: es, speech_seconds: 1520.5, share: 1, confidence: 1, transcribed: true}]
         duration_seconds: 1804
         speech_seconds: 1520.5
-        windows: { total: 3, done: 1 }
+        windows: { total: 3, done: 1, running: 0 }
         failure: null
         history:
           - { status: queued, at: '2026-12-11T09:02:00.000Z' }
-          - { status: planning, at: '2026-12-11T09:02:00.100Z' }
+          - { status: preparing, at: '2026-12-11T09:02:00.100Z' }
+          - { status: prepared, at: '2026-12-11T09:02:19.000Z' }
           - { status: transcribing, at: '2026-12-11T09:02:20.000Z' }
           - { status: canceled, at: '2026-12-11T09:03:10.000Z', reason: canceled }
         created_at: '2026-12-11T09:02:00.000Z'
@@ -832,11 +925,39 @@ components:
       pattern: '^[a-z]{2,3}(-[a-z0-9]{2,8})?$'
     Status:
       type: string
-      enum: [queued, awaiting_media, planning, transcribing, assembling, completed, failed, canceled]
+      enum: [queued, awaiting_media, preparing, prepared, transcribing, assembling, completed, rejected, failed, canceled]
       description: >-
-        `queued` until a worker plans it; `planning` while the engine reads the medium and finds
-        its speech; `transcribing` while its windows are transcribed; `assembling` while the
-        segments are formed; then `completed`, `failed` or `canceled`.
+        Each status means one thing. `queued`: accepted, waiting for its turn in the pipeline.
+        `awaiting_media`: its turn came and the requester was asked for the address of its medium
+        (`media_requested`). `preparing`: the engine reads the medium and finds its speech and
+        languages. `prepared`: the medium is cut into windows and no window has started yet.
+        `transcribing`: at least one window has started. `assembling`: every window is done and
+        the result is being put together. Then `completed`; `rejected` when only the requester can
+        do something about it (an address that may not be read or no longer opens the medium, a
+        medium that is not acceptable, languages without a model); `failed` when the service could
+        not finish it (the engine, attempts run out); or `canceled`.
+    Stage:
+      type: [string, 'null']
+      enum: [waiting_lane, reading, reading_again, retrying, null]
+      description: >-
+        The step within the status, null when the status has one. `waiting_lane` (`preparing`):
+        its plan waits for a lane of the engine. `reading` (`preparing`): the engine downloads the
+        medium and finds its speech and languages. `reading_again` (`prepared`, `transcribing`):
+        the engine lost the medium and reads it again. `retrying`: the last attempt failed and is
+        tried again later.
+    WaitingFor:
+      type: [string, 'null']
+      enum: [pipeline, requester, engine_lane, engine_busy, engine_outage, operator, window_slot, null]
+      description: >-
+        What the request waits for, null while something is being done for it. `pipeline`: its
+        turn (`WORKER_PIPELINE_REQUESTS`). `requester`: the address of its medium. `engine_lane`:
+        a lane of the engine to read the medium. `engine_busy`: the engine answered that it is
+        full. `engine_outage`: the engine does not answer. `operator`: the engine refuses the
+        token of the service. `window_slot`: a slot of the engine for one of its windows.
+    HistoryReason:
+      type: string
+      enum: [media_requested, media_provided, media_expired, canceled, canceled_before_arrival, media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted]
+      description: Why the request moved to the status of the step, when it matters.
     TranscriptionCreate:
       type: object
       required: [media]
@@ -890,30 +1011,35 @@ components:
         transcribed: { type: boolean, description: 'False when no model covers the language: its speech is left out of the segments.' }
     Failure:
       type: object
-      required: [reason_code, message, retryable, attempts]
+      required: [reason_code, message, retryable, attempts, side]
       properties:
         reason_code:
           type: string
-          enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, retries_exhausted]
+          enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted]
         message: { type: string }
         retryable: { type: boolean, description: 'Whether asking again, with a new address and a new `request.uuid`, can work.' }
         attempts: { type: integer, minimum: 0 }
+        side: { type: string, enum: [requester, service], description: '`requester` for a `rejected` request, `service` for a `failed` one: who has to act.' }
     Transcription:
       type: object
-      required: [uuid, reference, priority, source, status, media, options, language, languages, duration_seconds, speech_seconds, windows, failure, history, created_at, started_at, finished_at]
+      required: [uuid, reference, priority, source, status, stage, waiting_for, media, options, language, languages, duration_seconds, speech_seconds, windows, failure, history, created_at, started_at, finished_at]
       properties:
         uuid: { type: string, format: uuid, description: The `request.uuid`. }
         reference: { type: [string, 'null'] }
         priority: { type: string, enum: [high, normal, low] }
         source: { type: string, enum: [api, order], description: How the request arrived. }
         status: { $ref: '#/components/schemas/Status' }
+        stage: { $ref: '#/components/schemas/Stage' }
+        waiting_for: { $ref: '#/components/schemas/WaitingFor' }
         media:
           type: object
-          required: [host, content_type]
+          required: [host, content_type, requests, attempt]
           description: 'Only the host of the address is kept; the address itself is forgotten once the request is closed and is never shown.'
           properties:
             host: { type: string }
             content_type: { type: [string, 'null'] }
+            requests: { type: integer, minimum: 0, description: 'How many times its address was asked for with `media_requested`.' }
+            attempt: { type: integer, minimum: 0, description: How many times the engine started reading the medium, again after it lost it included. }
         options: { type: object }
         language: { type: [string, 'null'], description: 'The main language, once the plan has found it.' }
         languages: { type: array, items: {$ref: '#/components/schemas/TranscriptLanguage'} }
@@ -921,8 +1047,11 @@ components:
         speech_seconds: { type: [number, 'null'] }
         windows:
           type: object
-          required: [total, done]
-          properties: { total: {type: integer}, done: {type: integer} }
+          required: [total, done, running]
+          properties:
+            total: { type: integer, minimum: 0 }
+            done: { type: integer, minimum: 0 }
+            running: { type: integer, minimum: 0, description: Windows whose call to the engine is under way. }
         failure:
           oneOf:
             - { $ref: '#/components/schemas/Failure' }
@@ -936,7 +1065,7 @@ components:
             properties:
               status: { $ref: '#/components/schemas/Status' }
               at: { type: string, format: date-time }
-              reason: { type: string }
+              reason: { $ref: '#/components/schemas/HistoryReason' }
         created_at: { type: string, format: date-time }
         started_at: { type: [string, 'null'], format: date-time, description: When the first window started. }
         finished_at: { type: [string, 'null'], format: date-time }
@@ -1024,6 +1153,25 @@ components:
             type: object
             required: [name, languages]
             properties: { name: {type: string}, languages: {type: array, items: {type: string}} }
+        scheduling:
+          type: object
+          required: [slots, windows_per_request, prepared_reserve, pipeline_requests, now]
+          description: How the service shares the slots of the engine, from the slots it last read.
+          properties:
+            slots: { type: integer, minimum: 1 }
+            windows_per_request: { type: [integer, 'null'], minimum: 1, description: 'The most windows of one request at once (`WORKER_WINDOWS_PER_REQUEST`); null: a fair share, S / N windows each and one more for the first S mod N requests by priority.' }
+            prepared_reserve: { type: integer, minimum: 1, description: 'Requests kept asked for their medium, being prepared or prepared ahead of the slots (`WORKER_PREPARED_RESERVE`, or the slots).' }
+            pipeline_requests: { type: integer, minimum: 1, description: 'Requests let into the pipeline at most (`WORKER_PIPELINE_REQUESTS`, or the slots plus the reserve).' }
+            now:
+              type: object
+              required: [queued, awaiting_media, preparing, prepared, transcribing, windows_running]
+              properties:
+                queued: { type: integer, minimum: 0 }
+                awaiting_media: { type: integer, minimum: 0 }
+                preparing: { type: integer, minimum: 0 }
+                prepared: { type: integer, minimum: 0 }
+                transcribing: { type: integer, minimum: 0 }
+                windows_running: { type: integer, minimum: 0 }
     QueueStatus:
       type: object
       required: [types]
@@ -1034,7 +1182,7 @@ components:
             type: object
             required: [type, pending, processing, retrying, failed, oldest_pending_seconds]
             properties:
-              type: { type: string, enum: [TRANSCRIPTION_PLAN, TRANSCRIPTION_WINDOW, TRANSCRIPTION_ASSEMBLY, MEDIA_RELEASE, RETENTION_CLEANUP] }
+              type: { type: string, enum: [ORDER_INTAKE, TRANSCRIPTION_PLAN, TRANSCRIPTION_WINDOW, TRANSCRIPTION_ASSEMBLY, MEDIA_RELEASE, RETENTION_CLEANUP] }
               pending: { type: integer }
               processing: { type: integer }
               retrying: { type: integer }

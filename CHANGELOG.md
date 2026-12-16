@@ -6,6 +6,70 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Changed
+
+- **Statuses (API and events).** Each status of a request means one thing. `planning` is renamed
+  `preparing` (a migration renames the value; no data is lost). New `prepared`: the medium is cut
+  into windows and no window has started yet; `transcribing` starts with the first window and
+  `assembling` with the last one done. New `rejected` for what only the requester can fix (an
+  address that may not be read or no longer opens the medium, a medium that is not acceptable,
+  languages without a model); `failed` is kept for the service's side. After `provide_media`
+  a request goes from `awaiting_media` straight to `preparing`. The status filter of
+  `GET /v1/transcriptions` takes the new values.
+- **New fields.** A request shows `stage` (`waiting_lane`, `reading`, `reading_again`,
+  `retrying`), `waiting_for` (`pipeline`, `requester`, `engine_lane`, `engine_busy`,
+  `engine_outage`, `operator`, `window_slot`), `windows.running`, `media.requests` and
+  `media.attempt`; the history keeps a closed set of reasons. `failure` (API and
+  `transcription_failed`) gains `side` (`requester` or `service`) and the codes `engine_rejected`
+  and `event_too_large`. Windows gain the status `RUNNING`, engine calls are written `started`
+  before they are sent, and skipped jobs carry `details.skippedReason` (`request_canceled`,
+  `request_failed`, `request_ended`, `window_gone`).
+- **Cancellation.** Canceling a request that already ended (completed, rejected, failed,
+  canceled) leaves it as it is, with its result, and publishes nothing; a request still being
+  worked on has its queued jobs skipped, its engine calls closed and its medium released.
+- **Scheduling.** The slots of the engine are shared fairly between the requests with windows:
+  with S slots and N requests each runs S / N windows at once and the first S mod N by priority
+  one more (`WORKER_WINDOWS_PER_REQUEST` sets a fixed cap instead). As many media as slots are kept
+  asked for, prepared or ready ahead of the slots (`WORKER_PREPARED_RESERVE`), and the pipeline
+  holds by default the slots plus that reserve (`WORKER_PIPELINE_REQUESTS`; it was three per
+  slot). The cap applies to requests asked through the API too, one let in per claim.
+  `GET /v1/operations/engine` shows the limits and the requests at each step in `scheduling`.
+  A migration adds an index on the request of each window. Engine: `ENGINE_DOWNLOADS` defaults to
+  as many as slots, each counted in the memory before the slots.
+- An engine outage never spends attempts: jobs wait as long as it lasts, and once a job has
+  waited longer than `ENGINE_UNAVAILABLE_GRACE_MS` an alert `engine_unavailable` is raised. An
+  engine that refuses the token (401, 403) makes the jobs wait for an operator, with the alert
+  `engine_unauthorized`, instead of failing requests; 400 and non-retryable 422 answers end the
+  request at once. New `ENGINE_CALL_DEADLINE_MS` (2 hours) bounds one call in all.
+- Engine: work stops as soon as its HTTP caller disconnects (ffprobe/ffmpeg are killed, partial
+  audio deleted, the download and analysis lanes freed, counted in
+  `speech_engine_abandoned_total`, not as a failure), and every download is bounded by
+  `MEDIA_TIMEOUT_PER_SECOND` × media length + `MEDIA_TIMEOUT_MARGIN_SECONDS` (capped by
+  `MEDIA_TIMEOUT_SECONDS`).
+- `GET /v1/operations/queue` counts only the jobs pending, processing, retrying or failed, and
+  reuses the counts for five seconds. A list read by cursor is counted once, on its first page.
+
+### Fixed
+
+- One order that failed rolled back its whole intake batch of up to 200, which was retried and
+  could end lost. Each kind of order is applied in a savepoint, and one by one when that fails;
+  only the failing order counts the attempt, and out of attempts it fails its request with
+  `transcription_failed`.
+- A medium prepared for a request canceled meanwhile (a medium in an unsupported language, a
+  medium read again after the engine lost it) was kept and never released.
+- A result too large for the events was retried until its attempts ran out; it now fails once,
+  with `event_too_large`.
+- A redelivered `transcribe_media` order with the `request.uuid` of a request past its retention
+  transcribed it again. Finished requests leave a tombstone (`RETENTION_TOMBSTONE_DAYS`, 365);
+  the API answers 409 `request_uuid_expired` for such a `request.uuid`.
+- The subscriber stops its consumer before it writes the orders in hand, and opens one consumer
+  however often it is started.
+
+### Removed
+
+- The client no longer takes a 409 `model_not_resident` for an engine that is full: the engine
+  never sends it.
+
 ### Fixed
 
 - Worker: the result of a job is written only while its worker still holds the lease, in the
@@ -118,7 +182,7 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 - `WORKER_CONCURRENCY` is `0` by default, which follows the slots of the engine; a value set is
   only an upper bound. Nothing has to be matched by hand when the engine gets more cores or memory.
-- An answer that the engine is full (`engine_full`, `model_not_resident`) is no longer written to
+- An answer that the engine is full (`engine_full`) is no longer written to
   `operations.engine_call` as `failed`: the job waits without spending an attempt, as before, and
   the worker logs how many there were once a minute. Reading the capacity is not written either.
 

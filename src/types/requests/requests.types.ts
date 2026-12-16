@@ -1,4 +1,4 @@
-import type { Request, RequestSource } from "@prisma/client";
+import type { Request, RequestSource, RequestStage, RequestWait } from "@prisma/client";
 import type { z } from "zod";
 import type { CancelTranscriptionOrderSchema, OptionsSchema, ResultQuerySchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema, TranscriptionBodySchema, TranscriptionListQuerySchema } from "../../modules/requests/request.schemas";
 import type { FailureBody, SegmentBody, TranscriptLanguageBody } from "../events/event.types";
@@ -33,13 +33,18 @@ export interface TranscriptionView {
     priority: string;
     source: string;
     status: string;
-    media: { host: string; content_type: string | null };
+    /** The step within the status, when it has several. */
+    stage: RequestStage | null;
+    /** What it waits for, when nothing is being done for it. */
+    waiting_for: RequestWait | null;
+    /** Where the medium is, how many times its address was asked for and how many times the engine started reading it. */
+    media: { host: string; content_type: string | null; requests: number; attempt: number };
     options: RequestOptions;
     language: string | null;
     languages: TranscriptLanguageBody[];
     duration_seconds: number | null;
     speech_seconds: number | null;
-    windows: { total: number; done: number };
+    windows: { total: number; done: number; running: number };
     failure: FailureBody | null;
     history: HistoryEntry[];
     created_at: string;

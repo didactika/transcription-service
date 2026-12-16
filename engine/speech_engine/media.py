@@ -9,12 +9,17 @@ protocols and writes 16 kHz mono PCM to the cache; the video is never kept.
 Every request says where it comes from with a `Referer`: the origin of the address the
 engine was given, never the rest of it. A store that refuses whoever arrives from nowhere
 (a CDN that blocks direct access) then serves what the address led to.
+
+Reading never outlives its reason: ffprobe and ffmpeg are killed as soon as the caller goes
+away, and a medium may take only time in proportion to its length, plus a margin, never
+more than the timeout of any medium.
 """
 
 import ipaddress
 import json
 import socket
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,10 +27,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .errors import EngineError
+from .errors import EngineError, client_gone
+from .protocols import Cancelled, never_cancelled
 
 SAMPLE_RATE = 16000
 MAX_REDIRECTS = 5
+POLL_SECONDS = 0.25
+"""How often a running ffprobe or ffmpeg is looked at: its time, and whether its caller went away."""
 
 
 def is_private(address: str) -> bool:
@@ -129,42 +137,102 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def probe(url: str, timeout: int, referer: str | None = None) -> dict:
+def run_until(command: list[str], timeout: float, cancelled: Cancelled) -> tuple[int, str]:
+    """Runs a program while it has time and its caller is still there.
+
+    The program is looked at every :data:`POLL_SECONDS`; it is killed and reaped as soon as
+    its time is over or the caller went away, so that nothing keeps reading for nobody.
+
+    :param command: The program and its arguments.
+    :param timeout: Seconds it may run.
+    :param cancelled: Tells whether the caller went away.
+    :returns: Its exit code and what it wrote to its standard output.
+    :raises subprocess.TimeoutExpired: When its time was over.
+    :raises EngineError: 499 `client_gone` when the caller went away.
+    """
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+        while True:
+            try:
+                stdout, _stderr = process.communicate(timeout=max(0.0, min(POLL_SECONDS, deadline - time.monotonic())))
+                return process.returncode, stdout
+            except subprocess.TimeoutExpired:
+                pass
+            if cancelled():
+                _stop(process)
+                raise client_gone()
+            if time.monotonic() >= deadline:
+                _stop(process)
+                raise subprocess.TimeoutExpired(command, timeout)
+
+
+def _stop(process: subprocess.Popen) -> None:
+    """Kills a program and reaps it, so that it leaves no process behind.
+
+    :param process: The program.
+    """
+    process.kill()
+    process.communicate()
+
+
+def download_budget(duration: float, timeout: float, per_second: float | None, margin_seconds: float) -> float:
+    """Seconds a medium may take to be read: in proportion to its length, never more than the timeout.
+
+    :param duration: Its length in seconds; 0 when unknown.
+    :param timeout: The longest any medium may take.
+    :param per_second: Seconds of reading allowed per second of media; no proportion when None.
+    :param margin_seconds: Seconds added to the proportion.
+    :returns: The seconds.
+    """
+    if per_second is None or duration <= 0:
+        return timeout
+    return min(timeout, duration * per_second + margin_seconds)
+
+
+def probe(url: str, timeout: float, referer: str | None = None, cancelled: Cancelled = never_cancelled) -> dict:
     """What ffprobe says about a media.
 
     :param url: The final address.
     :param timeout: Seconds before giving up.
     :param referer: Where the engine says it comes from, when the address was reached from another.
+    :param cancelled: Tells whether the caller went away.
     :returns: Its duration in seconds and whether it has audio.
-    :raises EngineError: 422 `media_unsupported` when it cannot be read.
+    :raises EngineError: 422 `media_unsupported` when it cannot be read, 499 `client_gone`
+        when the caller went away.
     """
     command = ["ffprobe", "-v", "error", "-protocol_whitelist", "https,http,tls,tcp,file,crypto",
                *(["-referer", referer] if referer else []),
                "-show_entries", "format=duration:stream=codec_type", "-of", "json", url]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        returncode, stdout = run_until(command, timeout, cancelled)
     except subprocess.TimeoutExpired as error:
         raise EngineError(422, "media_unreachable", "Reading the media took too long", retryable=True) from error
-    if result.returncode != 0:
+    if returncode != 0:
         raise EngineError(422, "media_unsupported", "The media could not be read")
-    info = json.loads(result.stdout or "{}")
+    info = json.loads(stdout or "{}")
     has_audio = any(stream.get("codec_type") == "audio" for stream in info.get("streams", []))
     duration = float(info.get("format", {}).get("duration") or 0)
     return {"duration": duration, "has_audio": has_audio}
 
 
-def extract_pcm(url: str, target: Path, max_seconds: int, timeout: int, referer: str | None = None) -> float:
+def extract_pcm(url: str, target: Path, max_seconds: int, timeout: int, referer: str | None = None, cancelled: Cancelled = never_cancelled,
+                per_second: float | None = None, margin_seconds: float = 0) -> float:
     """Writes the audio of a media as 16 kHz mono 16-bit PCM.
 
     :param url: The final address.
     :param target: The file to write.
     :param max_seconds: Longest audio read.
-    :param timeout: Seconds before giving up.
+    :param timeout: Seconds before giving up, whatever the length of the media.
     :param referer: Where the engine says it comes from, when the address was reached from another.
+    :param cancelled: Tells whether the caller went away; the reading stops at once when it has.
+    :param per_second: Seconds of reading allowed per second of media, once its length is
+        known; only the timeout bounds the reading when None.
+    :param margin_seconds: Seconds added to that proportion.
     :returns: Seconds of audio written.
-    :raises EngineError: When the media has no readable audio or is too long.
+    :raises EngineError: When the media has no readable audio, is too long or takes too long,
+        or 499 `client_gone` when the caller went away; nothing is left on disk then.
     """
-    info = probe(url, min(timeout, 120), referer)
+    info = probe(url, min(timeout, 120), referer, cancelled)
     if not info["has_audio"]:
         raise EngineError(422, "media_unsupported", "The media has no audio track")
     if info["duration"] > max_seconds:
@@ -175,11 +243,14 @@ def extract_pcm(url: str, target: Path, max_seconds: int, timeout: int, referer:
                "-i", url, "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE), "-t", str(max_seconds),
                "-f", "s16le", "-y", str(partial)]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        returncode, _stdout = run_until(command, download_budget(info["duration"], timeout, per_second, margin_seconds), cancelled)
     except subprocess.TimeoutExpired as error:
         partial.unlink(missing_ok=True)
         raise EngineError(422, "media_unreachable", "Reading the audio took too long", retryable=True) from error
-    if result.returncode != 0:
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+    if returncode != 0:
         partial.unlink(missing_ok=True)
         raise EngineError(422, "media_unsupported", "The audio could not be decoded")
     if partial.stat().st_size < 2:

@@ -18,7 +18,7 @@ api --> ops : 2: counts and durations
 ops --> job : 3: jobs by type and status
 ops --> calls : 4: calls to the engine
 worker --> retention : 5: RETENTION_CLEANUP
-retention --> request : 6: deletes past retention
+retention --> request : 6: deletes past retention,\nleaves a tombstone
 worker --> request : 7: fails it when a job is FAILED
 
 @enduml

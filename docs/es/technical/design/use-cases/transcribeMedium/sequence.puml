@@ -11,23 +11,30 @@ participant "EngineClient" as EC
 participant "speech engine" as E
 database "PostgreSQL" as D
 
+W -> W : claim a plan only while fewer than\nWORKER_PIPELINE_REQUESTS are in the pipeline
 W -> PL : TRANSCRIPTION_PLAN
+PL -> D : request PREPARING (waiting_lane); once a lane is free, stage reading
 PL -> EC : prepare(url, languages)
+EC -> D : engine_call started
 EC -> E : POST /engine/v1/media
 E --> EC : media_id, regions with languages
-PL -> D : request TRANSCRIBING, windows, one job per window,\nlanguage_detected (one transaction)
+PL -> D : request PREPARED (ASSEMBLING when there is no speech), windows,\none job per window, language_detected (one transaction)
 loop every window, in any order, on any worker
   W -> WI : TRANSCRIPTION_WINDOW n
+  WI -> D : window RUNNING; the first one moves the request\nto TRANSCRIBING and writes transcription_started
   WI -> EC : transcribe(media_id, regions)
   EC -> E : POST /engine/v1/media/{id}/windows
-  alt engine full
-    E --> EC : 429 Retry-After
-    WI --> W : wait, no attempt spent
+  alt engine full, away, or refusing the token
+    E --> EC : 429, no answer or 502/503/504, 401/403
+    WI --> W : wait (engine_busy, engine_outage, operator),\nno attempt spent, engine_call put back
   else medium lost
     E --> EC : 404 media_not_found
-    WI -> EC : prepare again, then transcribe
+    WI -> EC : read again (reading_again), then transcribe
+  else call refused as not valid
+    E --> EC : 400, or 422 not retryable
+    WI -> D : request REJECTED or FAILED, transcription_failed
   end
-  WI -> D : words of the window; the last one queues the assembly
+  WI -> D : words of the window; the last one moves the request\nto ASSEMBLING and queues the assembly (one transaction)
 end
 W -> AS : TRANSCRIPTION_ASSEMBLY
 AS -> D : transcript, request COMPLETED, MEDIA_RELEASE,\ntranscription_completed in parts (one transaction)

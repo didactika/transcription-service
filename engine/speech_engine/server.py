@@ -1,7 +1,8 @@
 """The HTTP interface of the engine, `engine/v1`, for the control plane only.
 
 Every route but `/engine/v1/health` needs `Authorization: Bearer <ENGINE_TOKEN>`. The
-engine has no public port: it lives in the internal network of the service.
+engine has no public port: it lives in the internal network of the service. Work whose
+client closes the connection is abandoned at once, and what it held is freed.
 
 | Route | What |
 |---|---|
@@ -16,6 +17,8 @@ engine has no public port: it lives in the internal network of the service.
 import hmac
 import json
 import re
+import select
+import socket
 import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -65,13 +68,13 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                     languages = body.get("languages") or []
                     if not isinstance(url, str) or not isinstance(languages, list) or not all(isinstance(one, str) for one in languages):
                         raise EngineError(400, "invalid_request", "url is required and languages must be a list of codes")
-                    return self._send(200, engine.prepare(url, languages))
+                    return self._send(200, engine.prepare(url, languages, self._client_gone))
                 match = MEDIA_ROUTE.match(self.path)
                 if match and match.group(2):
                     regions = body.get("regions")
                     if not isinstance(regions, list) or not regions or not all(_valid_region(one) for one in regions):
                         raise EngineError(400, "invalid_request", "regions must be a non-empty list of {start_ms, end_ms, language}")
-                    return self._send(200, engine.transcribe(match.group(1), regions))
+                    return self._send(200, engine.transcribe(match.group(1), regions, self._client_gone))
                 self._send(404, {"code": "not_found", "message": "No such route"})
             except EngineError as error:
                 self._send_error(error)
@@ -88,6 +91,21 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 return self._send(404, {"code": "not_found", "message": "No such route"})
             engine.release(match.group(1))
             self._send(204, None)
+
+        def _client_gone(self) -> bool:
+            """Whether the client closed its connection while its request is worked on.
+
+            The request has been read whole, so a readable connection is either the end of
+            it (the client went away) or the next request of a client that sends ahead,
+            which is not a departure.
+
+            :returns: Whether the client went away.
+            """
+            try:
+                readable, _writable, _failed = select.select([self.connection], [], [], 0)
+                return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
 
         def _authorised(self) -> bool:
             given = self.headers.get("Authorization", "")
@@ -133,6 +151,7 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 f"speech_engine_windows_total {counters.windows}",
                 f"speech_engine_refused_full_total {counters.refused_full}",
                 f"speech_engine_failures_total {counters.failed}",
+                f"speech_engine_abandoned_total {counters.abandoned}",
                 f"speech_engine_audio_seconds_total {counters.audio_seconds:.1f}",
                 f"speech_engine_speech_seconds_total {counters.speech_seconds:.1f}",
                 f"speech_engine_compute_seconds_total {counters.compute_seconds:.1f}",

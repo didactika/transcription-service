@@ -14,14 +14,14 @@ sourceOfTruth: code
 | RF-001 | A requester can ask for the transcription of a medium at an HTTPS address, with its own `request.uuid`, a `reference`, a priority, the expected languages and the shape of the segments. | Must | `TranscriptionsController.create` | UC-001 |
 | RF-002 | The service finds the speech of a medium and its language region by region, transcribes it in windows that run in parallel, and assembles segments that never mix two languages. | Must | `PlanRunner`, `WindowRunner`, `AssemblyRunner` | UC-003 |
 | RF-003 | The operator chooses the speech model, the model that identifies languages and a model per language, from a catalogue of Cohere Transcribe, Whisper, Parakeet, Canary and other models. | Must | `engine/speech_engine/catalogue.py`, `library.py` | UC-003 |
-| RF-004 | A requester can read the status, history, languages and progress of a request and list its requests by status or `reference`, page by page. | Must | `RequestsService.get`, `list` | UC-004 |
+| RF-004 | A requester can read the status, what the request is doing or waiting for, the history, languages and progress of a request and list its requests by status or `reference`, page by page. | Must | `RequestsService.get`, `list` | UC-004 |
 | RF-005 | A requester can read the result as JSON, with words when asked for, as WebVTT, as SubRip or as text. | Must | `RequestsService.result`, `SubtitleFormats` | UC-005 |
 | RF-006 | Another service can ask for a transcription and cancel it with the orders `transcribe_media` and `cancel_transcription` on the message bus. | Must | `OrderSubscriberService` | UC-002, UC-006 |
 | RF-007 | The service publishes `transcription_started`, `language_detected`, `transcription_completed`, `transcription_failed`, `transcription_canceled` and `notification_generated`. | Must | `EventOutbox`, `EventPublisherService` | UC-002, UC-008 |
-| RF-008 | A request can be canceled over HTTP or by order; its work stops and what it produced is erased. | Must | `RequestLedger.cancel` | UC-006 |
+| RF-008 | A request still being worked on can be canceled over HTTP or by order; its work stops and what it left is forgotten. A request that already ended keeps its status and its result. | Must | `RequestLedger.cancel` | UC-006 |
 | RF-009 | A requester can read the languages the service transcribes and the model of each. | Should | `EngineInfoController.languages` | UC-007 |
 | RF-010 | The operator can read health, the queue, metrics as JSON or Prometheus text, and the capacity of the engine. | Must | `OperationsController`, `EngineInfoController.capacity` | UC-008 |
-| RF-011 | The service deletes results, requests, jobs, call logs, audit entries, messages and metrics past their retention. | Must | `RetentionRunner` | UC-008 |
+| RF-011 | The service deletes results, requests, jobs, call logs, audit entries, messages and metrics past their retention; a deleted request leaves a tombstone that refuses its `request.uuid` until `RETENTION_TOMBSTONE_DAYS`. | Must | `RetentionRunner` | UC-008 |
 | RF-012 | The operator can create service keys and the keys that sign and seal messages with the `keys` command. | Must | `main.keys` | UC-009 |
 
 ## Non-functional

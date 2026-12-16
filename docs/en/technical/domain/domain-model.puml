@@ -13,8 +13,11 @@ package "Level 1 - Core" <<level1>> {
     reference
     priority
     status
+    stage
+    waiting_for
     history
     languages
+    failure
   }
 }
 
@@ -27,6 +30,7 @@ package "Level 2 - Structural" <<level2>> {
   class Window {
     index
     start, end
+    status
     words
   }
   class Transcript {

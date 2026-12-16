@@ -43,7 +43,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 ## Postconditions
 
 - Success: The request is stored once and every change of it is announced by an event saved with the change.
-- Failure: An order that cannot be read is acknowledged and logged, never retried; an address that may not be read fails the request with `transcription_failed`.
+- Failure: An order that cannot be read is acknowledged and logged, never retried; an address that may not be read rejects the request with `transcription_failed`; an order that cannot be applied after `WORKER_MAX_ATTEMPTS` fails its request with `retries_exhausted`.
 
 ## Main flow
 
@@ -51,7 +51,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 | --- | --- | --- |
 | 1 | Publishes `transcribe_media` with the request, the medium and the options. | Records the order in the inbox, so that a repeated delivery does nothing. |
 | 2 |  | Checks the signature and opens a sealed `media.url`, as `EVENT_SIGNATURE_CHECK` and `EVENT_ENCRYPTION_CHECK` say. |
-| 3 |  | Stores the request and queues its plan, as in [Ask for a transcription](../requestTranscription/README.md). |
+| 3 |  | The `worker` applies the recorded orders in batches, kind by kind inside savepoints: it stores the request and queues its plan, as in [Ask for a transcription](../requestTranscription/README.md). |
 | 4 |  | Continues with [Transcribe a medium](../transcribeMedium/README.md); each change saves its event in the outbox in the same transaction. |
 | 5 | Receives `transcription_started`, `language_detected` and `transcription_completed` in one or more parts. | The `publisher` sends the saved events with their routing key, signed when a signing key is set. |
 
@@ -60,14 +60,16 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 | ID | Starts at step | Condition | Behaviour | Ends |
 | --- | --- | --- | --- | --- |
 | A1 | 1 | The order does not follow its schema, its signature is missing or wrong, or it was seen before. | Acknowledges it and logs why; nothing changes. | End |
-| A2 | 3 | The address may not be read. | Stores the request as failed and publishes `transcription_failed`. | End |
-| A3 | 4 | The transcription fails or is canceled. | Publishes `transcription_failed` or `transcription_canceled`. | End |
+| A2 | 3 | The address may not be read. | Stores the request as rejected and publishes `transcription_failed` with `side: requester`. | End |
+| A3 | 4 | The transcription is rejected, fails or is canceled. | Publishes `transcription_failed` or `transcription_canceled`. | End |
+| A4 | 3 | The `request.uuid` belonged to a request past its retention. | Creates nothing. | End |
+| A5 | 3 | Applying the order fails. | Applies the others of its batch and tries it again on its own; out of attempts, fails its request with `retries_exhausted` and raises `notification_generated`. | Step 3 or End |
 
 ## Business rules
 
 | ID | Rule |
 | --- | --- |
-| RN-001 | A repeated `request.uuid` creates no new work. |
+| RN-001 | A repeated `request.uuid` creates no new work, also while the tombstone of its request is kept. |
 | RN-010 | Every event names its request by `uuid` and `reference` and nothing else; a result too large for `EVENT_MAX_BYTES` travels in ordered parts, each with the fingerprint of the whole. |
 | RN-011 | An event is published if and only if its change was saved. |
 | RN-013 | With signature checks on, an unsigned, altered or foreign order is rejected; with encryption required, `media.url` in clear is rejected. |

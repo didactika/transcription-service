@@ -24,15 +24,15 @@ extends:
 | --- | --- |
 | Actor | Requester, Ordering service |
 | Package | Requests |
-| Goal | Stop a request and erase what it produced. |
+| Goal | Stop a request that is still being worked on. |
 | Type | Primary, essential |
 | Level | User goal |
 | Requirement | RF-008 |
-| Domain entities | Request, Window, Transcript, Job |
+| Domain entities | Request, Window, Job |
 
 ## Context
 
-A requester no longer needs a text, or an ordering service withdraws its order. The cancellation stops the work that has not started and erases what the request left, including a result already stored.
+A requester no longer needs a text, or an ordering service withdraws its order. The cancellation stops the work of a request still being worked on and forgets what it left. A request that already ended keeps its status and its result.
 
 ## Preconditions
 
@@ -41,30 +41,31 @@ A requester no longer needs a text, or an ordering service withdraws its order. 
 
 ## Postconditions
 
-- Success: The request is `canceled`, its windows and result are erased, the release of its audio is queued and `transcription_canceled` is published.
-- Failure: A request already canceled stays as it is.
+- Success: The request is `canceled`; its jobs not started are skipped, its windows and the address of its medium are forgotten, its calls to the engine are closed, the release of its audio is queued and `transcription_canceled` is published.
+- Failure: A request that already ended (completed, rejected, failed or canceled) stays as it is, with its result, and nothing is published.
 
 ## Main flow
 
 | Step | Actor | System |
 | --- | --- | --- |
-| 1 | Sends `DELETE /v1/transcriptions/{uuid}`, or the order `cancel_transcription`. | Moves the request to `canceled` if it was not, with its history. |
-| 2 |  | Erases the windows and the result, forgets the address and queues the release of the audio, in the same transaction. |
-| 3 | Receives `202` with the request, or the event `transcription_canceled`. | Jobs still queued for the request find it canceled and do nothing. |
+| 1 | Sends `DELETE /v1/transcriptions/{uuid}`, or the order `cancel_transcription`. | Moves the request to `canceled` if it is still being worked on, with its history. |
+| 2 |  | Skips its queued jobs, forgets the windows and the address, closes its calls to the engine and queues the release of the audio, in the same transaction. |
+| 3 | Receives `202` with the request, or the event `transcription_canceled`. | A job of the request that is running finds it canceled when it saves, and its work is discarded. |
 
 ## Alternative flows
 
 | ID | Starts at step | Condition | Behaviour | Ends |
 | --- | --- | --- | --- | --- |
-| A1 | 1 | The request is already canceled. | Answers with the request as it is. | End |
-| A2 | 1 | `cancel_transcription` arrives before its `transcribe_media`. | Stores the request as canceled; the order, when it arrives, creates no work. | End |
+| A1 | 1 | The request already ended: completed, rejected, failed or canceled. | Answers `202` with the request as it is, its result kept, and publishes nothing. | End |
+| A2 | 1 | `cancel_transcription` arrives before its `transcribe_media`. | Stores the request as canceled (`canceled_before_arrival`); the order, when it arrives, creates no work. | End |
+| A3 | 1 | `cancel_transcription` names a request past its retention. | Does nothing. | End |
 
 ## Business rules
 
 | ID | Rule |
 | --- | --- |
 | RN-009 | A cancellation that arrives before its request leaves the request canceled, and the request creates no work when it arrives. |
-| RN-014 | Canceling a completed request erases its result. |
+| RN-014 | A cancellation applies only to a request still being worked on; a request that ended keeps its status and its result, and nothing is published. |
 
 ## Specification
 

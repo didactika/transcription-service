@@ -33,7 +33,7 @@ Análisis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 
 | Operación | Entrada | Salida | Errores |
 | --- | --- | --- | --- |
-| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` nueva o `200` repetida, con la solicitud | `400` esquema, `401`, `403` permiso, `409 request_uuid_taken`, `422 media_host_not_allowed` |
+| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` nueva o `200` repetida, con la solicitud | `400` esquema, `401`, `403` permiso, `409 request_uuid_taken` o `request_uuid_expired`, `422 media_host_not_allowed` |
 
 ## Datos que toca
 

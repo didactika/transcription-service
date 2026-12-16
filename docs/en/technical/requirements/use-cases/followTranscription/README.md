@@ -48,7 +48,7 @@ A requester that does not listen to the bus reads the status of a request, its h
 | Step | Actor | System |
 | --- | --- | --- |
 | 1 | Sends `GET /v1/transcriptions/{uuid}`. | Finds the request among those the requester may see. |
-| 2 |  | Answers with the status, the history, the languages, the progress of the windows and the failure, if any. |
+| 2 |  | Answers with the status, its stage and what it waits for, the history, the languages, the progress of the windows and the failure, if any, with its side. |
 | 3 | Sends `GET /v1/transcriptions` with `status`, `reference`, `page` or `cursor`. | Answers with the newest requests first, one page in HAL with its links, and the cursor of the next when read by cursor. |
 
 ## Alternative flows

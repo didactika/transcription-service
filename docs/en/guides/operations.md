@@ -60,12 +60,14 @@ curl -H "$AUTH" $TR/v1/operations/queue
 
 | Field | Meaning |
 |---|---|
-| `type` | The kind of job: `TRANSCRIPTION_PLAN`, `TRANSCRIPTION_WINDOW`, `TRANSCRIPTION_ASSEMBLY`, `MEDIA_RELEASE` or `RETENTION_CLEANUP` |
+| `type` | The kind of job: `ORDER_INTAKE`, `TRANSCRIPTION_PLAN`, `TRANSCRIPTION_WINDOW`, `TRANSCRIPTION_ASSEMBLY`, `MEDIA_RELEASE` or `RETENTION_CLEANUP` |
 | `pending` | Jobs waiting for a worker |
 | `processing` | Jobs a worker holds now |
 | `retrying` | Jobs that failed and wait to be tried again |
 | `failed` | Jobs that ended as failed |
 | `oldest_pending_seconds` | How long the oldest waiting job has waited |
+
+Only the jobs that wait, run or failed are counted; finished and skipped jobs are left out. The counts are reused for five seconds, so a scrape every few seconds reads the queue once.
 
 How to read it:
 
@@ -73,6 +75,7 @@ How to read it:
 |---|---|
 | `pending` of `TRANSCRIPTION_WINDOW` high and steady, `oldest_pending_seconds` growing | More work arrives than the engine does. Normal during a peak; a sizing matter if it never goes down |
 | `processing` above zero for a long time and nothing completes | A worker died holding jobs. They are taken again when their reservation expires, after five minutes |
+| `pending` of `TRANSCRIPTION_PLAN` steady while windows run | Requests wait for their turn in the pipeline (`waiting_for: pipeline`). Normal: at most `WORKER_PIPELINE_REQUESTS` are worked on at once |
 | `retrying` growing | Calls to the engine fail. Look at the engine |
 | `failed` growing | Jobs run out of attempts. Each one also produced a `notification_generated` event |
 
@@ -146,6 +149,7 @@ The engine serves counters since its start at `GET /metrics`, on its internal po
 | `speech_engine_slots`, `speech_engine_slots_free` | Slots and free slots |
 | `speech_engine_prepare_slots_free`, `speech_engine_downloads_free` | Free lanes to analyse and to download media, apart from the slots |
 | `speech_engine_media_cached` | Media whose audio is in the cache |
+| `speech_engine_abandoned_total` | Work stopped because its caller hung up, for instance past `ENGINE_CALL_DEADLINE_MS`; not a failure |
 
 ## The engine
 
@@ -169,9 +173,9 @@ A `503` with `engine_unavailable` means the API cannot reach the engine, or the 
 curl -H "$AUTH" $TR/v1/transcriptions/5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11
 ```
 
-`history` lists every status with its time, and `failure` gives the reason and the number of attempts. A credential with `transcriptions:read_all` reads the requests of every requester, also those that arrived as orders.
+`history` lists every status with its time and, when it matters, its reason; `stage` and `waiting_for` say what the request is doing or waiting for now; `failure` gives the reason, the side (`requester` or `service`) and the number of attempts. A credential with `transcriptions:read_all` reads the requests of every requester, also those that arrived as orders.
 
-In the database, every call to the engine is kept in the table `operations.engine_call` with its kind (`prepare`, `transcribe`, `release`), its result or error and its duration, one row per call however many times it is tried (`call_key`, `attempts`): `retrying` after a failed attempt while it may still work, `completed` once it worked, `failed` only when nothing will call it again (its request failed or was canceled, or its job ran out of attempts). An engine that is full, an engine that does not answer for less than `ENGINE_UNAVAILABLE_GRACE_MS` and a medium the engine had lost are not written: they only make the job wait, and the worker logs them. The table `operations.audit_log` keeps who asked for or canceled each transcription through the API and every refused access, without content and without credentials.
+In the database, every call to the engine is kept in the table `operations.engine_call` with its kind (`prepare`, `transcribe`, `release`), its result or error and its duration, one row per call however many times it is tried (`call_key`, `attempts`): `started` right before the call is sent, which counts the attempt; `retrying` after a failed attempt while it may still work; `completed` once it worked; `failed` only when nothing will call it again (its request ended, or its job ran out of attempts). An answer that is not an attempt (an engine that is full, an engine that does not answer, a medium the engine had lost) puts the row back as it was: it only makes the job wait, and the worker logs it. A job that was not done because its request ended stays in `operations.process_queue` as `SKIPPED`, with `details.skippedReason`: `request_canceled`, `request_failed` (rejected or failed), `request_ended` or `window_gone`. The table `operations.audit_log` keeps who asked for or canceled each transcription through the API and every refused access, without content and without credentials.
 
 ## Logs
 
@@ -207,12 +211,15 @@ A worker deletes old records by itself. Every `RETENTION_INTERVAL_MS` (one hour 
 | Messages already sent or processed | 7 days | `RETENTION_MESSAGE_DAYS` |
 | Messaging metrics | 30 days | `RETENTION_METRIC_DAYS` |
 | Audio in the cache of the engine | 6 hours without use | `ENGINE_CACHE_TTL_SECONDS` |
+| Tombstones of deleted requests | 365 days | `RETENTION_TOMBSTONE_DAYS` |
+
+A finished request deleted after `RETENTION_REQUEST_DAYS` leaves a tombstone in `transcription.request_tombstone`: its `uuid`, owner, status and end time. While it is kept, an order `transcribe_media` repeated with that `request.uuid` creates nothing and the API answers `409 request_uuid_expired`.
 
 At least one worker must run for retention to happen.
 
 ## Alerts
 
-The service raises one alert by itself: the event `notification_generated`, published when a background job ends as failed.
+The service raises its alerts by itself, as the event `notification_generated`: when a background job ends as failed (`transcription_job_failed`), when the engine refuses the token of the service (`engine_unauthorized`) and when a job has found the engine not answering for longer than `ENGINE_UNAVAILABLE_GRACE_MS` (`engine_unavailable`). Each process raises the same engine alert at most once every ten minutes.
 
 ```json
 {
@@ -238,6 +245,7 @@ Other conditions worth an alert, from the routes above:
 | `engine_calls.failed` growing | Metrics | The engine fails or the media cannot be read |
 | `messaging.dead_lettered` above zero | Metrics | Orders that could not be processed wait in `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` by default) |
 | `messaging.reconnections` growing | Metrics | The broker or the network to it is unstable |
+| Requests with `waiting_for: operator` | API | The engine refuses the token of the service: check `ENGINE_TOKEN` or `ENGINE_TOKEN_FILE` on both sides |
 | Events stop while requests complete | Bus | The publisher is down; events wait in the outbox and are sent when it returns |
 
 ## Backups

@@ -16,8 +16,8 @@ El plano de control es una sola imagen que se ejecuta como procesos separados. C
 | Proceso | Punto de entrada | Qué hace |
 | --- | --- | --- |
 | `api` | `src/main.api.ts` | Sirve la API HTTP: pide, sigue, lee y cancela transcripciones; rutas de operaciones. |
-| `subscriber` | `src/main.subscriber.ts` | Consume las órdenes del bus y las convierte en solicitudes. |
-| `worker` | `src/main.worker.ts` | Ejecuta los trabajos de la cola: planificaciones, ventanas, montajes, liberaciones y retención. |
+| `subscriber` | `src/main.subscriber.ts` | Consume las órdenes del bus y las inscribe para el worker como trabajos `ORDER_INTAKE`; ante una señal deja de tomar mensajes antes de escribir las órdenes que tiene en mano. |
+| `worker` | `src/main.worker.ts` | Ejecuta los trabajos de la cola: órdenes, planificaciones, ventanas, montajes, liberaciones y retención. |
 | `publisher` | `src/main.publisher.ts` | Envía al bus los eventos guardados en la bandeja de salida. |
 | `keys` | `src/main.keys.ts` | Crea claves, las imprime y termina. |
 
@@ -28,11 +28,11 @@ El código se organiza por funcionalidad en `src/modules`, y cada `interface` y 
 | Módulo | Responsabilidad |
 | --- | --- |
 | `auth`, `audit` | Claves de servicio y tokens con permisos; quién hizo qué, y cada rechazo. |
-| `requests` | Pedir, cancelar y leer transcripciones; `RequestLedger` mueve una solicitud entre estados. |
+| `requests` | Pedir, cancelar y leer transcripciones; `RequestLedger` mueve una solicitud entre estados; `FailureSides` distingue una solicitud rechazada de una fallida. |
 | `orders` | El consumidor de las órdenes. |
 | `planning`, `assembly` | Ventanas, segmentos, formatos de subtítulos y partes de un resultado. |
 | `engine` | `EngineClient`, el cliente de `engine/v1`; cada llamada queda registrada. |
-| `transcription` | Los ejecutores de los trabajos de una solicitud; `EngineOutcomes` decide si una llamada fallida significa esperar, reintentar o fallar. |
+| `transcription` | Los ejecutores de los trabajos de una solicitud; `EngineOutcomes` decide si una llamada fallida significa esperar, reintentar o fallar, y `EngineAlerts` emite los avisos del motor. |
 | `events` | Bandeja de salida, publicador, firmas y campos sellados. |
 | `queue`, `worker` | La cola de trabajos en PostgreSQL y el worker que pasa cada tipo a su ejecutor. |
 | `operations` | Salud, cola y métricas. |
@@ -70,11 +70,12 @@ Las mismas imágenes se ejecutan con Docker Compose (`etc/compose/docker-compose
 
 | Esquema | Tabla | Guarda | Hasta |
 | --- | --- | --- | --- |
-| `transcription` | `request` | Cada solicitud: quién la pidió, su `reference`, la dirección, las opciones, el estado y el historial, los idiomas, el avance y el fallo. | `RETENTION_REQUEST_DAYS` después de terminar |
+| `transcription` | `request` | Cada solicitud: quién la pidió, su `reference`, la dirección, las opciones, el estado, su paso y lo que espera, el historial, los idiomas, el avance y el fallo. | `RETENTION_REQUEST_DAYS` después de terminar |
 | `transcription` | `media_window` | Cada ventana de una solicitud en curso: sus regiones y, cuando termina, sus palabras. | El montaje, un fallo o una cancelación |
-| `transcription` | `transcript` | El resultado: segmentos, palabras si se pidieron, huella, modelos y tiempo de cálculo. | `RESULT_RETENTION_HOURS` después de completarse, o una cancelación |
+| `transcription` | `transcript` | El resultado: segmentos, palabras si se pidieron, huella, modelos y tiempo de cálculo. | `RESULT_RETENTION_HOURS` después de completarse |
+| `transcription` | `request_tombstone` | Lo que queda de una solicitud pasada su retención: `uuid`, propietario, estado y hora de fin, para rechazar de nuevo su `request.uuid`. | `RETENTION_TOMBSTONE_DAYS` |
 | `operations` | `process_queue` | Los trabajos con su estado, intentos, disponibilidad y reserva. | `RETENTION_FINISHED_JOB_DAYS` o `RETENTION_FAILED_JOB_DAYS` |
-| `operations` | `engine_call` | Cada llamada al motor: ruta, resultado y `durationMs`. | `RETENTION_ENGINE_CALL_DAYS` |
+| `operations` | `engine_call` | Cada llamada al motor, en una sola fila aunque se intente varias veces: estado (`started`, `retrying`, `completed`, `failed`), intentos, ruta, resultado y `durationMs`. | `RETENTION_ENGINE_CALL_DAYS` |
 | `operations` | `audit_log` | Quién pidió o canceló qué, y cada rechazo. Nunca contenido ni credenciales. | `RETENTION_AUDIT_DAYS` |
 | `resilientmq` | `inbox_events`, `outbox_events`, `metric_events` | Órdenes recibidas, eventos por publicar y métricas de la librería de mensajería. | `RETENTION_MESSAGE_DAYS`, `RETENTION_METRIC_DAYS` |
 

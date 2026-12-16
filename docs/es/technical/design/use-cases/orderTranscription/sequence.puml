@@ -7,6 +7,7 @@ actor "Ordering service" as O
 queue "RabbitMQ" as B
 participant "OrderSubscriberService" as SUB
 participant "MessageGuard" as G
+participant "OrderIntakeRunner" as W
 participant "RequestsService" as S
 database "PostgreSQL" as D
 participant "EventPublisherService" as P
@@ -18,9 +19,16 @@ SUB -> G : signature and sealed media.url
 alt off schema, bad signature or seen
   SUB --> B : acknowledge, no retry
 else valid
-  SUB -> S : submitOrder(order)
-  S -> D : request QUEUED and TRANSCRIPTION_PLAN, or transcription_failed (one transaction)
+  SUB -> D : record the order as an ORDER_INTAKE job
   SUB --> B : acknowledge
+end
+W -> D : claim a batch of orders (one transaction)
+loop each kind: cancellations, provide_media, new requests
+  W -> S : submitOrders(orders), inside a savepoint
+  S -> D : requests QUEUED and TRANSCRIPTION_PLAN, nothing for a\nrequest.uuid known or kept as a tombstone, or the request\nREJECTED and transcription_failed
+  opt the kind fails
+    W -> S : its orders one by one, each in a savepoint;\nthe one that fails is tried again on its own job
+  end
 end
 P -> D : claim outbox rows
 P -> B : events with their routing key, signed when configured

@@ -21,7 +21,7 @@ Requirements: [README](../../../requirements/use-cases/cancelTranscription/READM
 | --- | --- | --- |
 | Transcriptions API, Order consumer | boundary | Receive the cancellation. |
 | Request ledger | control | The only place that changes the status of a request. |
-| Request, Window, Transcript, Job | entity | What the cancellation changes or erases. |
+| Request, Window, Job | entity | What the cancellation changes or forgets. A transcript is never erased by it. |
 
 ## Collaboration
 
@@ -29,4 +29,4 @@ Requirements: [README](../../../requirements/use-cases/cancelTranscription/READM
 
 ## Notes
 
-The status changes only if the status read is still the current one, in one statement, so a cancellation and the end of a window never both win.
+The status changes only if the status read is still the current one, in one statement, so a cancellation and the end of a window never both win. Only a request still being worked on is canceled; one that already ended (completed, rejected, failed, canceled) is left as it is, with its result, and nothing is published.

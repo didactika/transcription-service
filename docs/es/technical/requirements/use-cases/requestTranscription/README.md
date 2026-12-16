@@ -60,12 +60,13 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 | A1 | 1 | El cuerpo no sigue el esquema o la dirección no se puede leer. | Responde `400` o `422 media_host_not_allowed`; no se guarda nada. | Fin |
 | A2 | 3 | El mismo solicitante ya envió este `request.uuid`. | Responde `200` con la solicitud guardada y no crea trabajo nuevo. | Fin |
 | A3 | 3 | Otro solicitante usó este `request.uuid`. | Responde `409 request_uuid_taken`. | Fin |
+| A4 | 3 | Este `request.uuid` perteneció a una solicitud pasada su retención. | Responde `409 request_uuid_expired`; no se guarda nada. | Fin |
 
 ## Reglas de negocio
 
 | ID | Regla |
 | --- | --- |
-| RN-001 | Un `request.uuid` repetido no crea trabajo nuevo. |
+| RN-001 | Un `request.uuid` repetido no crea trabajo nuevo, tampoco mientras se conserva la lápida de su solicitud. |
 | RN-002 | Solo se leen direcciones HTTPS sin credenciales, de un host permitido y fuera de redes privadas. |
 
 ## Especificación

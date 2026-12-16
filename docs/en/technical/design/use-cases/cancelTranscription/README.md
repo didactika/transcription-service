@@ -20,8 +20,8 @@ Analysis: [README](../../../analysis/use-cases/cancelTranscription/README.md)
 | Design element | Kind | Code target |
 | --- | --- | --- |
 | `TranscriptionsController.cancel` | HTTP route | `src/modules/requests/transcriptions.controller.ts` |
-| `RequestsService.cancel`, `cancelOrder` | service | `src/modules/requests/requests.service.ts` |
-| `RequestLedger.cancel`, `forgetWork` | ledger | `src/modules/requests/request-ledger.ts` |
+| `RequestsService.cancel`, `cancelOrders` | service | `src/modules/requests/requests.service.ts` |
+| `RequestLedger.cancel`, `closeWork` | ledger | `src/modules/requests/request-ledger.ts` |
 
 ## Sequence
 
@@ -31,15 +31,16 @@ Analysis: [README](../../../analysis/use-cases/cancelTranscription/README.md)
 
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `DELETE /v1/transcriptions/{uuid}` | uuid | `202` the request | `401`, `403`, `404` |
-| `<namespace>.cancel_transcription` | `uuid`, `fired_at`, `request.uuid` | `transcription_canceled` | acknowledged without effect: off schema, repeated |
+| `DELETE /v1/transcriptions/{uuid}` | uuid | `202` the request, canceled or as it ended | `401`, `403`, `404` |
+| `<namespace>.cancel_transcription` | `uuid`, `fired_at`, `request.uuid` | `transcription_canceled`, only for a request canceled now | acknowledged without effect: off schema, repeated, request already ended or past its retention |
 
 ## Data touched
 
 | Table or entity | Operation |
 | --- | --- |
-| `transcription.request` | update to `CANCELED`, or insert canceled |
+| `transcription.request` | update to `CANCELED` while still being worked on, or insert canceled |
+| `transcription.request_tombstone` | read, to leave alone a request past its retention |
 | `transcription.media_window` | delete |
-| `transcription.transcript` | delete |
-| `operations.process_queue` | insert `MEDIA_RELEASE` |
+| `operations.engine_call` | update the calls still open to `failed` |
+| `operations.process_queue` | update queued jobs to `SKIPPED` (`request_canceled`), insert `MEDIA_RELEASE` |
 | `resilientmq.outbox_events` | insert `transcription_canceled` |

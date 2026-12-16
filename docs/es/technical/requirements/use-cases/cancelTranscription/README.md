@@ -24,15 +24,15 @@ extends:
 | --- | --- |
 | Actor | Requester, Ordering service |
 | Paquete | Requests |
-| Objetivo | Detener una solicitud y borrar lo que produjo. |
+| Objetivo | Detener una solicitud en la que todavía se está trabajando. |
 | Tipo | Principal, esencial |
 | Nivel | Objetivo de usuario |
 | Requisito | RF-008 |
-| Entidades del dominio | Request, Window, Transcript, Job |
+| Entidades del dominio | Request, Window, Job |
 
 ## Contexto
 
-Un solicitante ya no necesita un texto, o un servicio retira su orden. La cancelación detiene el trabajo que no ha empezado y borra lo que dejó la solicitud, incluido un resultado ya guardado.
+Un solicitante ya no necesita un texto, o un servicio retira su orden. La cancelación detiene el trabajo de una solicitud en la que todavía se está trabajando y olvida lo que dejó. Una solicitud que ya terminó conserva su estado y su resultado.
 
 ## Precondiciones
 
@@ -41,30 +41,31 @@ Un solicitante ya no necesita un texto, o un servicio retira su orden. La cancel
 
 ## Postcondiciones
 
-- Éxito: La solicitud está `canceled`, sus ventanas y su resultado se borran, se encola la liberación de su audio y se publica `transcription_canceled`.
-- Fallo: Una solicitud ya cancelada se queda como está.
+- Éxito: La solicitud está `canceled`; sus trabajos no empezados se omiten, se olvidan sus ventanas y la dirección de su medio, se cierran sus llamadas al motor, se encola la liberación de su audio y se publica `transcription_canceled`.
+- Fallo: Una solicitud que ya terminó (completada, rechazada, fallida o cancelada) se queda como está, con su resultado, y no se publica nada.
 
 ## Flujo principal
 
 | Paso | Actor | Sistema |
 | --- | --- | --- |
-| 1 | Envía `DELETE /v1/transcriptions/{uuid}` o la orden `cancel_transcription`. | Pasa la solicitud a `canceled` si no lo estaba, con su historial. |
-| 2 |  | Borra las ventanas y el resultado, olvida la dirección y encola la liberación del audio, en la misma transacción. |
-| 3 | Recibe `202` con la solicitud, o el evento `transcription_canceled`. | Los trabajos que aún quedaban en la cola encuentran la solicitud cancelada y no hacen nada. |
+| 1 | Envía `DELETE /v1/transcriptions/{uuid}` o la orden `cancel_transcription`. | Pasa la solicitud a `canceled` si todavía se está trabajando en ella, con su historial. |
+| 2 |  | Omite sus trabajos en cola, olvida las ventanas y la dirección, cierra sus llamadas al motor y encola la liberación del audio, en la misma transacción. |
+| 3 | Recibe `202` con la solicitud, o el evento `transcription_canceled`. | Un trabajo de la solicitud que está en marcha la encuentra cancelada al guardar, y lo que ha hecho se descarta. |
 
 ## Flujos alternativos
 
 | ID | Empieza en el paso | Condición | Comportamiento | Termina |
 | --- | --- | --- | --- | --- |
-| A1 | 1 | La solicitud ya está cancelada. | Responde con la solicitud tal como está. | Fin |
-| A2 | 1 | `cancel_transcription` llega antes que su `transcribe_media`. | Guarda la solicitud como cancelada; la orden, cuando llega, no crea trabajo. | Fin |
+| A1 | 1 | La solicitud ya terminó: completada, rechazada, fallida o cancelada. | Responde `202` con la solicitud tal como está, conserva su resultado y no publica nada. | Fin |
+| A2 | 1 | `cancel_transcription` llega antes que su `transcribe_media`. | Guarda la solicitud como cancelada (`canceled_before_arrival`); la orden, cuando llega, no crea trabajo. | Fin |
+| A3 | 1 | `cancel_transcription` nombra una solicitud pasada su retención. | No hace nada. | Fin |
 
 ## Reglas de negocio
 
 | ID | Regla |
 | --- | --- |
 | RN-009 | Una cancelación que llega antes que su solicitud deja la solicitud cancelada, y la solicitud no crea trabajo al llegar. |
-| RN-014 | Cancelar una solicitud completada borra su resultado. |
+| RN-014 | Una cancelación solo se aplica a una solicitud en la que todavía se está trabajando; una solicitud que terminó conserva su estado y su resultado, y no se publica nada. |
 
 ## Especificación
 
