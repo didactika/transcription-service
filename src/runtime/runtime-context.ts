@@ -54,17 +54,38 @@ export default class RuntimeContext {
     public static async createHttp(runtime: RuntimeName): Promise<NestFastifyApplication> {
         const { AppModule } = await RuntimeContext.prepare(runtime);
         const environment = EnvironmentValidator.validate(runtime, process.env);
-        const adapter = new FastifyAdapter({
-            routerOptions: { querystringParser: (str: string) => qs.parse(str) },
-            bodyLimit: environment.BODY_LIMIT_BYTES as number,
-            trustProxy: environment.TRUST_PROXY as boolean,
-        });
-        const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, { bufferLogs: false });
+        const app = await NestFactory.create<NestFastifyApplication>(AppModule, RuntimeContext.httpAdapter(environment.BODY_LIMIT_BYTES as number, environment.TRUST_PROXY as boolean), { bufferLogs: false });
 
-        SecurityHeaders.apply(app);
+        RuntimeContext.configureHttp(app);
         app.enableShutdownHooks();
 
         return app;
+    }
+
+    /**
+     * The Fastify server every HTTP process runs on: query strings read with
+     * `qs`, the body limit and whether to trust a proxy. The tests build
+     * their server with it too, so that they exercise what runs.
+     *
+     * @param bodyLimit - The largest body, in bytes (`BODY_LIMIT_BYTES`).
+     * @param trustProxy - Whether to read the client address from `X-Forwarded-For` (`TRUST_PROXY`).
+     * @returns The adapter.
+     */
+    public static httpAdapter(bodyLimit: number, trustProxy: boolean): FastifyAdapter {
+        return new FastifyAdapter({
+            routerOptions: { querystringParser: (str: string) => qs.parse(str) },
+            bodyLimit,
+            trustProxy,
+        });
+    }
+
+    /**
+     * What every HTTP application gets before it listens: the security headers.
+     *
+     * @param app - The HTTP application.
+     */
+    public static configureHttp(app: NestFastifyApplication): void {
+        SecurityHeaders.apply(app);
     }
 
     /**
