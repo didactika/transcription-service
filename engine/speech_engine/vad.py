@@ -3,8 +3,9 @@ Voice activity detection with Silero VAD (ONNX): which parts of an audio hold sp
 
 The model (assets/silero_vad_v6.onnx) and this code come from faster-whisper
 (https://github.com/SYSTRAN/faster-whisper, MIT), which adapted them from Silero VAD
-(https://github.com/snakers4/silero-vad, MIT); see NOTICE. The whole audio is scored in a
-few batched calls, so an hour of audio takes a couple of seconds on one thread.
+(https://github.com/snakers4/silero-vad, MIT); see NOTICE. The audio is scored in batched
+calls of about five minutes each, read from the cache as it goes, so an hour of audio takes a
+couple of seconds on one thread and the memory of one batch, whatever the length of the medium.
 
 The model works on windows of WINDOW_SAMPLES samples of 16 kHz audio and returns, for each
 one, the probability that it holds speech. Speech starts at a window above `threshold`
@@ -17,9 +18,13 @@ from typing import Optional
 
 import numpy as np
 
+from .media import as_float
+
 SAMPLE_RATE = 16000
 WINDOW_SAMPLES = 512
 CONTEXT_SAMPLES = 64
+CHUNK_WINDOWS = 10000
+"""Windows scored per call of the model, about five minutes of audio."""
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "silero_vad_v6.onnx")
 
 
@@ -55,22 +60,41 @@ class SileroVadModel:
         self.session = onnxruntime.InferenceSession(path, providers=["CPUExecutionProvider"], sess_options=options)
 
     def __call__(self, audio: np.ndarray) -> np.ndarray:
-        """Speech probability of every window of `audio`, whose length must be a multiple
-        of WINDOW_SAMPLES."""
+        """Speech probability of every window of `audio`, followed by silence up to a whole
+        window (a whole one more when it ends on a window boundary).
+
+        The audio is read CHUNK_WINDOWS windows at a time, so that scoring a medium takes
+        the memory of one chunk (about 45 MB), not several copies of the whole medium: an
+        hour of 16 kHz audio is 230 MB as float32, twelve hours 2.8 GB. Every window is
+        heard with the last CONTEXT_SAMPLES samples of the one before it, the first with
+        silence, and the last window ends with CONTEXT_SAMPLES samples of silence.
+
+        :param audio: 16 kHz mono samples: float32 between -1 and 1, or 16-bit PCM, which is
+            scaled; a memory map is read chunk by chunk.
+        :returns: One probability per window.
+        """
+        count = len(audio) // WINDOW_SAMPLES + 1
         state_h = np.zeros((1, 1, 128), dtype="float32")
         state_c = np.zeros((1, 1, 128), dtype="float32")
-        windows = audio.reshape(-1, WINDOW_SAMPLES)
-        context = windows[..., -CONTEXT_SAMPLES:]
-        context[-1] = 0
-        context = np.roll(context, 1, 0)
-        windows = np.concatenate([context, windows], 1)
-
+        previous = np.zeros(CONTEXT_SAMPLES, dtype="float32")
         outputs = []
-        for index in range(0, windows.shape[0], 10000):
-            output, state_h, state_c = self.session.run(
-                None, {"input": windows[index:index + 10000], "h": state_h, "c": state_c})
+        for first in range(0, count, CHUNK_WINDOWS):
+            windows = min(CHUNK_WINDOWS, count - first)
+            block = np.zeros(windows * WINDOW_SAMPLES, dtype="float32")
+            piece = as_float(audio[first * WINDOW_SAMPLES:(first + windows) * WINDOW_SAMPLES])
+            block[:len(piece)] = piece
+            block = block.reshape(windows, WINDOW_SAMPLES)
+            if first + windows == count:
+                block[-1, -CONTEXT_SAMPLES:] = 0
+            heard = np.empty((windows, CONTEXT_SAMPLES + WINDOW_SAMPLES), dtype="float32")
+            heard[0, :CONTEXT_SAMPLES] = previous
+            heard[1:, :CONTEXT_SAMPLES] = block[:-1, -CONTEXT_SAMPLES:]
+            heard[:, CONTEXT_SAMPLES:] = block
+            previous = block[-1, -CONTEXT_SAMPLES:].copy()
+            output, state_h, state_c = self.session.run(None, {"input": heard, "h": state_h, "c": state_c})
             outputs.append(output)
         return np.concatenate(outputs, axis=0)
+
 
 
 @functools.lru_cache
@@ -79,7 +103,12 @@ def get_model() -> SileroVadModel:
 
 
 def get_speech_timestamps(audio: np.ndarray, options: Optional[VadOptions] = None) -> list:
-    """Stretches of speech of 16 kHz mono float32 audio, as [{"start", "end"}] in samples."""
+    """Stretches of speech of 16 kHz mono audio, as [{"start", "end"}] in samples.
+
+    :param audio: float32 samples between -1 and 1, or 16-bit PCM; a memory map is read in chunks.
+    :param options: The options; the defaults when omitted.
+    :returns: The stretches.
+    """
     options = options or VadOptions()
     threshold = options.threshold
     neg_threshold = options.neg_threshold
@@ -92,8 +121,7 @@ def get_speech_timestamps(audio: np.ndarray, options: Optional[VadOptions] = Non
     min_silence_samples_at_max_speech = SAMPLE_RATE * 98 / 1000
     audio_length_samples = len(audio)
 
-    padded_audio = np.pad(audio, (0, WINDOW_SAMPLES - audio.shape[0] % WINDOW_SAMPLES))
-    speech_probs = get_model()(padded_audio)
+    speech_probs = get_model()(audio)
 
     triggered = False
     speeches = []

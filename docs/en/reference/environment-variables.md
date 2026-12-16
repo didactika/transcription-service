@@ -186,10 +186,10 @@ All the variables of this part are read by the engine only.
 
 | Variable | Default | Values | What it does |
 |---|---|---|---|
-| `ENGINE_MEMORY_SHARE` | `0.8` | Decimal number, at least 0.1 | Part of the memory of the container the engine plans for. Lower it if the container runs out of memory |
+| `ENGINE_MEMORY_SHARE` | `0.9` | Decimal number, at least 0.1 | Part of the memory of the container the engine plans for. The memory figures of the catalogue are already measured peaks; the other 10 % is the margin. Lower it if the container runs out of memory; with `0.8` and the default model, a container of 6 GiB has one slot only |
 | `ENGINE_SLOTS` | `0` | Whole number; `0` means planned | Windows the engine transcribes at once. Set it only after measuring |
-| `ENGINE_PREPARE_SLOTS` | `1` | Whole number, at least 1 | Media analysed at once for their speech and languages, apart from the slots; each takes the memory of a slot |
-| `ENGINE_DOWNLOADS` | `0` | Whole number; `0` means as many as slots | Media read into audio at once, apart from the slots; each takes about 128 MB and one core (ffmpeg runs with `-threads 1`), counted before the slots are |
+| `ENGINE_PREPARE_SLOTS` | `1` | Whole number, at least 1 | Media analysed at once for their speech and languages, apart from the slots; each takes the analysis memory of the model that identifies languages (`analysis_memory_mb`, 768 MB for the default model), whatever the length of the medium |
+| `ENGINE_DOWNLOADS` | `0` | Whole number; `0` means as many as slots | Media read into audio at once, apart from the slots; each takes about 64 MB and one core (ffmpeg runs with `-threads 1`), counted before the slots are |
 | `ENGINE_ANALYSIS_THREADS` | `2` | Whole number, at least 1 | Threads of each analysis lane, with which the model that identifies languages hears the regions of a medium; the voice detector runs on one of them. The lanes together take at most a quarter of the cores. When that model is a Whisper that also transcribes, it runs with the threads of a slot instead |
 | `ENGINE_THREADS_PER_SLOT` | `0` | Whole number; `0` means planned | Threads of each slot. Planned as the cores the analysis lanes and the downloads leave, shared between the slots, at most 8. A value set by hand that does not fit those cores is cut to them, and the log says so |
 | `ENGINE_BATCH_SIZE` | `0` | Whole number; `0` means planned | Regions given to a model together. Planned as twice the threads the slots are planned with (4, or `ENGINE_THREADS_PER_SLOT`), at most 16 |

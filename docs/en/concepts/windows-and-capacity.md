@@ -25,7 +25,7 @@ The progress of a request is counted in windows: `windows.done` of `windows.tota
 
 The engine does not take every call it receives. It has a fixed number of *slots*; a slot is the right to transcribe one window. A call that finds a free slot takes it and gives it back when it ends.
 
-Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (as many as slots) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory of a slot. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe. Each lane has threads of its own, which the plan counts against the cores: see how the engine plans its capacity, below.
+Preparing a medium runs apart from the slots, so a slow download never keeps a slot from transcribing. It has two kinds of lane of its own: `ENGINE_DOWNLOADS` (as many as slots) media read into audio at once, which takes little memory, and `ENGINE_PREPARE_SLOTS` (1) media analysed at once for their speech and languages, which takes the memory the model that identifies languages needs (`analysis_memory_mb` of the catalogue, 768 MB for the default model), whatever the length of the medium: the voice detector reads the audio in chunks of five minutes. A medium already downloaded waits for its analysis instead of being refused, so the next medium is downloading while another is analysed and the slots transcribe. Each lane has threads of its own, which the plan counts against the cores: see how the engine plans its capacity, below.
 
 A download is bounded by the length of the medium (see the limits below), and the engine stops working on a medium as soon as the worker that called hangs up, for instance when its call passed `ENGINE_CALL_DEADLINE_MS`: ffprobe and ffmpeg are stopped, the partial audio is deleted and both lanes are freed. Such work is counted in `speech_engine_abandoned_total`, not as a failure.
 
@@ -70,11 +70,11 @@ When the model that identifies languages is a Whisper model that also transcribe
 
 | Value | How it is planned |
 |---|---|
-| Memory budget | Memory of the container × `ENGINE_MEMORY_SHARE` (0.8 by default) |
+| Memory budget | Memory of the container × `ENGINE_MEMORY_SHARE` (0.9 by default) |
 | Analysis threads | `ENGINE_ANALYSIS_THREADS` (2), the analysis lanes together at most a quarter of the cores, at least 1 thread each: 1 in a container of fewer than 8 cores |
 | Threads to plan the slots with | 4, or the number of cores when there are fewer |
 | Slots by cores | (Cores − analysis lanes × analysis threads) divided by the threads to plan with plus 1, the core of the download each slot brings |
-| Slots by memory | (Budget − memory of the weights of every model picked − one transcription per analysis lane − 128 MB per download) divided by the memory one transcription needs |
+| Slots by memory | (Budget − memory of the weights of every model picked − the memory of each analysis lane − 64 MB per download) divided by the memory one transcription needs at its peak |
 | Slots | The smaller of the two, and at least 1 |
 | Downloads | As many as slots |
 | Threads per slot | (Cores − analysis lanes × analysis threads − downloads) divided by the slots, at most 8: the slots get the cores the other lanes leave |
@@ -86,14 +86,14 @@ The memory figures of each model come from the catalogue: see [Models reference]
 
 ### Worked example: the production container
 
-The default model (`cohere-transcribe-2.0-nano`: 2048 MB of weights, 768 MB per transcription; it also identifies the languages) in a container limited to 20 cores and 6 GiB:
+The default model (`cohere-transcribe-2.0-nano`: 2048 MB of weights, 1280 MB per transcription, 768 MB per analysis lane; it also identifies the languages) in a container limited to 20 cores and 6 GiB:
 
 ```text
-budget             = 6 GiB × 0.8                                   = 4915 MB
+budget             = 6 GiB × 0.9                                   = 5529 MB
 threads to plan    = 4
 analysis           = 1 lane × 2 threads                            = 2 threads
 slots by cores     = (20 − 2) / (4 + 1)                            = 3
-slots by memory    = (4915 − 2048 − 768) / (768 + 128)             = 2
+slots by memory    = (5529 − 2048 − 768) / (1280 + 64)            = 2
 slots              = the smaller of 3 and 2                        = 2
 downloads          = as many as slots                              = 2
 threads per slot   = (20 − 2 − 2) / 2                              = 8
@@ -104,7 +104,7 @@ threads            = 2 × 8 + 1 × 2 + 2 × 1                         = 20 of 20
 Memory decides the slots here: a third slot would not fit in the 6 GiB. The cores it leaves go to the two slots, 8 threads each, the point where one transcription is fastest. The first line of the log of the engine says the same:
 
 ```text
-[engine] 20 cores, 6.0 GiB: 2 slots x 8 threads, batches of 8; 1 preparing x 2 threads, 2 downloads x 1 thread; 20 threads for 20 cores
+[engine] 20 cores, 6.0 GiB: 2 slots x 8 threads, batches of 8; 1 preparing x 2 threads, 2 downloads x 1 thread; 20 threads for 20 cores; 5504 MiB planned of a budget of 5529 MiB
 ```
 
 Before the plan counted every thread, the downloads and the analysis lane were left out of it, and ffmpeg and the libraries without threads of their own took one thread per core of the host, which may have more cores than the container.
@@ -114,10 +114,10 @@ Before the plan counted every thread, the downloads and the analysis lane were l
 The same model in a container with 16 cores and 30 GiB:
 
 ```text
-budget           = 30 GiB × 0.8                           = 24576 MB
+budget           = 30 GiB × 0.9                           = 27648 MB
 slots by cores   = (16 − 2) / (4 + 1)                     = 2
-slots by memory  = (24576 − 2048 − 768) / (768 + 128)     = 24
-slots            = the smaller of 2 and 24                = 2
+slots by memory  = (27648 − 2048 − 768) / (1280 + 64)    = 18
+slots            = the smaller of 2 and 18                = 2
 threads per slot = (16 − 2 − 2) / 2                       = 6
 threads          = 2 × 6 + 2 + 2                          = 16 of 16 cores
 ```

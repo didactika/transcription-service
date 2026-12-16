@@ -112,13 +112,25 @@ El servicio ejecuta la configuración predeterminada con estas diferencias. El e
 
 | Tema | Estudio | Servicio |
 |---|---|---|
-| Ranuras, hilos y lote | 3 transcripciones de 6 hilos, lotes de 4 | Por defecto, el motor planifica a partir de los núcleos y la memoria de su contenedor: como máximo 4 hilos por ranura y lotes del doble de hilos. Para usar el punto del estudio, defina `ENGINE_SLOTS=3`, `ENGINE_THREADS_PER_SLOT=6` y `ENGINE_BATCH_SIZE=4` |
+| Ranuras, hilos y lote | 3 transcripciones de 6 hilos, lotes de 4 | Por defecto, el motor planifica a partir de los núcleos y la memoria de su contenedor: como máximo 8 hilos por ranura y lotes de 8; 2 ranuras de 8 hilos en el contenedor de producción de 20 núcleos y 6 GiB, donde no cabe una tercera ranura (véase [Eficiencia del motor](page:studies/engine-efficiency)). Para usar el punto del estudio en 8 GB, defina `ENGINE_SLOTS=3`, `ENGINE_THREADS_PER_SLOT=6` y `ENGINE_BATCH_SIZE=4` |
 | Qué se ejecuta a la vez | Tres grabaciones completas | Ventanas de unos diez minutos de un medio. Cada ranura del motor trabaja en una ventana |
 | Idioma | Uno por grabación, a partir de 3 ventanas de 20 segundos | Uno por región, a partir de sus primeros 10 segundos (`LANGUAGE_SAMPLE_SECONDS`) |
 | Detector junto a otros modelos | Medido aparte, no como parte de la configuración | `whisper-tiny`, cargado junto a cualquier modelo principal que no sea Cohere Transcribe |
 | Varios modelos | Un modelo | Un modelo principal y, opcionalmente, otros modelos para algunos idiomas (`ENGINE_LANGUAGE_ROUTES`) |
 
 Véase [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) y [Ventanas y capacidad](page:concepts/windows-and-capacity).
+
+## El motor en el contenedor de producción
+
+Después se midió el motor con su propio plan en un contenedor como el de producción, 20 núcleos y 6 GiB, en [Eficiencia del motor](page:studies/engine-efficiency). Lo que respalda para ese contenedor:
+
+| Ajuste | Valor | Por qué |
+|---|---|---|
+| Recursos del motor | Límite de 20 núcleos y 6 GiB; solicitud de 6 GiB y 10 núcleos | El plan sigue al límite. Con hilos que duermen mientras esperan, el motor mantiene ocupados de 8 a 10 núcleos con la cola llena: la solicitud da esa cifra al planificador |
+| `ENGINE_MEMORY_SHARE` | `0.9`, el valor por defecto; quite un `0.8` fijado a mano | Las cifras de memoria del catálogo son picos medidos. Con `0.8` el motor planifica 1 ranura en 6 GiB y transcribe a la mitad de velocidad, más o menos |
+| `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE`, `ENGINE_DOWNLOADS` | Sin definir | El plan es de 2 ranuras de 8 hilos, lotes de 8, 1 carril de análisis de 2 hilos y 2 descargas: 20 hilos para 20 núcleos. Una tercera ranura llegó a 6074 MiB de 6144 MiB |
+| `OMP_WAIT_POLICY` | Sin definir | El motor hace que los hilos de OpenMP duerman mientras esperan |
+| `ENGINE_LANGUAGE_MODEL` | `whisper-tiny` cuando las solicitudes llegan sin su idioma | Dice los idiomas de una hora en 24.5 s en lugar de 214.8 s, y evita que el carril de análisis marque el ritmo de la cola |
 
 ## Antes de confiar en estas cifras
 

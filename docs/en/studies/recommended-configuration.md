@@ -112,13 +112,25 @@ The service runs the default configuration with these differences. The study did
 
 | Subject | Study | Service |
 |---|---|---|
-| Slots, threads and batch | 3 transcriptions of 6 threads, batches of 4 | By default the engine plans from the cores and the memory of its container: at most 4 threads per slot, and batches of twice the threads. To use the point of the study set `ENGINE_SLOTS=3`, `ENGINE_THREADS_PER_SLOT=6` and `ENGINE_BATCH_SIZE=4` |
+| Slots, threads and batch | 3 transcriptions of 6 threads, batches of 4 | By default the engine plans from the cores and the memory of its container: at most 8 threads per slot and batches of 8; 2 slots of 8 threads in the production container of 20 cores and 6 GiB, where a third slot does not fit (see [Efficiency of the engine](page:studies/engine-efficiency)). To use the point of the study in 8 GB set `ENGINE_SLOTS=3`, `ENGINE_THREADS_PER_SLOT=6` and `ENGINE_BATCH_SIZE=4` |
 | What runs at once | Three whole recordings | Windows of about ten minutes of a medium. Each slot of the engine works on one window |
 | Language | One per recording, from 3 windows of 20 seconds | One per region, from its first 10 seconds (`LANGUAGE_SAMPLE_SECONDS`) |
 | Detector next to other models | Measured apart, not as part of the configuration | `whisper-tiny`, loaded next to any main model other than Cohere Transcribe |
 | Several models | One model | One main model, and optionally other models for some languages (`ENGINE_LANGUAGE_ROUTES`) |
 
 See [Deployment and sizing](page:guides/deployment-and-sizing) and [Windows and capacity](page:concepts/windows-and-capacity).
+
+## The engine in the production container
+
+The engine was then measured with its own plan in a container like the production one, 20 cores and 6 GiB, in [Efficiency of the engine](page:studies/engine-efficiency). What it supports for that container:
+
+| Setting | Value | Why |
+|---|---|---|
+| Engine resources | Limit of 20 cores and 6 GiB; request of 6 GiB and 10 cores | The plan follows the limit. With threads that sleep while they wait, the engine keeps 8 to 10 cores busy under a full queue: the request gives the scheduler that figure |
+| `ENGINE_MEMORY_SHARE` | `0.9`, the default; remove a `0.8` set by hand | The memory figures of the catalogue are measured peaks. With `0.8` the engine plans 1 slot in 6 GiB and transcribes at about half the speed |
+| `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE`, `ENGINE_DOWNLOADS` | Unset | The plan is 2 slots of 8 threads, batches of 8, 1 analysis lane of 2 threads and 2 downloads: 20 threads for 20 cores. A third slot reached 6074 MiB of 6144 MiB |
+| `OMP_WAIT_POLICY` | Unset | The engine makes the threads of OpenMP sleep while they wait |
+| `ENGINE_LANGUAGE_MODEL` | `whisper-tiny` when requests arrive without their language | It tells the languages of an hour in 24.5 s instead of 214.8 s, and keeps the analysis lane from setting the pace of the queue |
 
 ## Before relying on these figures
 

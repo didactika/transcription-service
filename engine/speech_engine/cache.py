@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .media import SAMPLE_RATE
+from .media import SAMPLE_RATE, as_float
 from .regions import Region
 
 
@@ -35,8 +35,16 @@ class CachedMedia:
         :param end: Sample after the last.
         :returns: The samples.
         """
-        data = np.memmap(self.pcm, dtype="<i2", mode="r")
-        return np.asarray(data[max(0, start):min(len(data), end)], dtype="float32") / 32768.0
+        data = self.pcm_map()
+        return as_float(data[max(0, start):min(len(data), end)])
+
+    def pcm_map(self) -> np.ndarray:
+        """The whole audio as 16-bit PCM, mapped from its file and not read: whoever goes
+        through it reads only what it looks at, so the memory does not grow with the medium.
+
+        :returns: The samples, read-only.
+        """
+        return np.memmap(self.pcm, dtype="<i2", mode="r")
 
 
 class MediaCache:

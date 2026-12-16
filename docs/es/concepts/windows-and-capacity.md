@@ -25,7 +25,7 @@ El avance de una solicitud se cuenta en ventanas: `windows.done` de `windows.tot
 
 El motor no acepta todas las llamadas que recibe. Tiene un número fijo de *ranuras*; una ranura es el derecho a transcribir una ventana. Una llamada que encuentra una ranura libre la ocupa y la devuelve al terminar.
 
-Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (tantos como ranuras) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria de una ranura. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben. Cada carril tiene hilos propios, que el plan cuenta contra los núcleos: consulte el plan de capacidad del motor, más abajo.
+Preparar un medio va aparte de las ranuras, así que una descarga lenta nunca impide a una ranura transcribir. Tiene dos tipos de carril propios: `ENGINE_DOWNLOADS` (tantos como ranuras) medios que se leen a audio a la vez, que ocupa poca memoria, y `ENGINE_PREPARE_SLOTS` (1) medios que se analizan a la vez para encontrar su voz y sus idiomas, que ocupa la memoria que necesita el modelo que identifica los idiomas (`analysis_memory_mb` del catálogo, 768 MB con el modelo predeterminado), sea cual sea la duración del medio: el detector de voz lee el audio en trozos de cinco minutos. Un medio ya descargado espera su análisis en lugar de ser rechazado, así que el siguiente medio se descarga mientras otro se analiza y las ranuras transcriben. Cada carril tiene hilos propios, que el plan cuenta contra los núcleos: consulte el plan de capacidad del motor, más abajo.
 
 Una descarga está acotada por la duración del medio (véanse los límites más abajo), y el motor deja de trabajar en un medio en cuanto el worker que llamó cuelga, por ejemplo cuando su llamada superó `ENGINE_CALL_DEADLINE_MS`: se detienen ffprobe y ffmpeg, se elimina el audio a medio escribir y se liberan ambos carriles. Ese trabajo se cuenta en `speech_engine_abandoned_total`, no como fallo.
 
@@ -70,11 +70,11 @@ Cuando el modelo que identifica idiomas es un modelo Whisper que también transc
 
 | Valor | Cómo se planifica |
 |---|---|
-| Presupuesto de memoria | Memoria del contenedor × `ENGINE_MEMORY_SHARE` (0.8 por defecto) |
+| Presupuesto de memoria | Memoria del contenedor × `ENGINE_MEMORY_SHARE` (0.9 por defecto) |
 | Hilos de análisis | `ENGINE_ANALYSIS_THREADS` (2), con los carriles de análisis juntos como máximo en una cuarta parte de los núcleos y al menos 1 hilo cada uno: 1 en un contenedor de menos de 8 núcleos |
 | Hilos con los que se planifican las ranuras | 4, o el número de núcleos cuando hay menos |
 | Ranuras por núcleos | (Núcleos − carriles de análisis × hilos de análisis) dividido entre los hilos con los que se planifica más 1, el núcleo de la descarga que aporta cada ranura |
-| Ranuras por memoria | (Presupuesto − memoria de los pesos de todos los modelos elegidos − una transcripción por carril de análisis − 128 MB por descarga) dividido entre la memoria que necesita una transcripción |
+| Ranuras por memoria | (Presupuesto − memoria de los pesos de todos los modelos elegidos − la memoria de cada carril de análisis − 64 MB por descarga) dividido entre la memoria que necesita una transcripción en su pico |
 | Ranuras | La menor de las dos, y al menos 1 |
 | Descargas | Tantas como ranuras |
 | Hilos por ranura | (Núcleos − carriles de análisis × hilos de análisis − descargas) dividido entre las ranuras, como máximo 8: las ranuras reciben los núcleos que dejan los demás carriles |
@@ -86,14 +86,14 @@ Las cifras de memoria de cada modelo vienen del catálogo: consulte la [Referenc
 
 ### Ejemplo práctico: el contenedor de producción
 
-El modelo predeterminado (`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción; también identifica los idiomas) en un contenedor limitado a 20 núcleos y 6 GiB:
+El modelo predeterminado (`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 1280 MB por transcripción, 768 MB por carril de análisis; también identifica los idiomas) en un contenedor limitado a 20 núcleos y 6 GiB:
 
 ```text
-presupuesto          = 6 GiB × 0.8                                 = 4915 MB
+presupuesto          = 6 GiB × 0.9                                 = 5529 MB
 hilos para planificar = 4
 análisis             = 1 carril × 2 hilos                          = 2 hilos
 ranuras por núcleos  = (20 − 2) / (4 + 1)                          = 3
-ranuras por memoria  = (4915 − 2048 − 768) / (768 + 128)           = 2
+ranuras por memoria  = (5529 − 2048 − 768) / (1280 + 64)          = 2
 ranuras              = la menor de 3 y 2                           = 2
 descargas            = tantas como ranuras                         = 2
 hilos por ranura     = (20 − 2 − 2) / 2                            = 8
@@ -104,7 +104,7 @@ hilos                = 2 × 8 + 1 × 2 + 2 × 1                       = 20 de 20
 Aquí la memoria decide las ranuras: una tercera ranura no cabría en los 6 GiB. Los núcleos que deja van a las dos ranuras, 8 hilos cada una, el punto en el que una transcripción es más rápida. La primera línea del registro del motor dice lo mismo:
 
 ```text
-[engine] 20 cores, 6.0 GiB: 2 slots x 8 threads, batches of 8; 1 preparing x 2 threads, 2 downloads x 1 thread; 20 threads for 20 cores
+[engine] 20 cores, 6.0 GiB: 2 slots x 8 threads, batches of 8; 1 preparing x 2 threads, 2 downloads x 1 thread; 20 threads for 20 cores; 5504 MiB planned of a budget of 5529 MiB
 ```
 
 Antes de que el plan contara cada hilo, las descargas y el carril de análisis quedaban fuera de él, y ffmpeg y las bibliotecas sin hilos propios tomaban un hilo por núcleo del host, que puede tener más núcleos que el contenedor.
@@ -114,10 +114,10 @@ Antes de que el plan contara cada hilo, las descargas y el carril de análisis q
 El mismo modelo en un contenedor con 16 núcleos y 30 GiB:
 
 ```text
-presupuesto          = 30 GiB × 0.8                           = 24576 MB
+presupuesto          = 30 GiB × 0.9                           = 27648 MB
 ranuras por núcleos  = (16 − 2) / (4 + 1)                     = 2
-ranuras por memoria  = (24576 − 2048 − 768) / (768 + 128)     = 24
-ranuras              = la menor de 2 y 24                     = 2
+ranuras por memoria  = (27648 − 2048 − 768) / (1280 + 64)    = 18
+ranuras              = la menor de 2 y 18                     = 2
 hilos por ranura     = (16 − 2 − 2) / 2                       = 6
 hilos                = 2 × 6 + 2 + 2                          = 16 de 16 núcleos
 ```

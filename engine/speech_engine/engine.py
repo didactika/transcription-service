@@ -91,8 +91,7 @@ class SpeechEngine:
                     admitted = time.monotonic()
                     self._stop_if(cancelled)
                     media = CachedMedia(media_id, path, duration)
-                    audio = media.samples(0, int(duration * 16000) + 1)
-                    regions = [Region(start, end) for start, end in self.detector.regions(audio, self.config.region_max_seconds)]
+                    regions = [Region(start, end) for start, end in self.detector.regions(media.pcm_map(), self.config.region_max_seconds)]
                     found = time.monotonic()
                     self._identify(media, regions, expected, cancelled)
                     media.regions = regions

@@ -132,7 +132,7 @@ def test_whisper_packs_neighbouring_pieces_into_clips_of_thirty_seconds(model_di
     assert results == [[(1.0, 1.4, "uno")], [(pytest.approx(10.5), pytest.approx(11.0), "dos")], [], [], [(pytest.approx(8.0), pytest.approx(8.5), "tres"), (pytest.approx(32.0), pytest.approx(32.4), "cuatro")]]
 
 
-def test_parakeet_and_canary_time_their_tokens_and_only_canary_is_told_the_language(model_dir: Path, monkeypatch: pytest.MonkeyPatch):
+def test_parakeet_and_canary_time_their_tokens_without_spinning_threads_and_only_canary_is_told_the_language(model_dir: Path, monkeypatch: pytest.MonkeyPatch):
     seen = {}
 
     class Loaded:
@@ -147,12 +147,22 @@ def test_parakeet_and_canary_time_their_tokens_and_only_canary_is_told_the_langu
     def load_model(model, path, quantization, sess_options, providers):
         seen["loaded"] = (model, Path(path).name, quantization, sess_options.intra_op_num_threads, providers)
         seen["teams"] = (sess_options.inter_op_num_threads, sess_options.execution_mode)
+        seen["config"] = dict(sess_options.config)
         return Loaded()
 
     library = types.ModuleType("onnx_asr")
     library.load_model = load_model
     runtime = types.ModuleType("onnxruntime")
-    runtime.SessionOptions = lambda: types.SimpleNamespace(intra_op_num_threads=0, inter_op_num_threads=0, execution_mode=None)
+    class SessionOptions:
+        def __init__(self) -> None:
+            self.intra_op_num_threads = self.inter_op_num_threads = 0
+            self.execution_mode = None
+            self.config: dict[str, str] = {}
+
+        def add_session_config_entry(self, key: str, value: str) -> None:
+            self.config[key] = value
+
+    runtime.SessionOptions = SessionOptions
     runtime.ExecutionMode = types.SimpleNamespace(ORT_SEQUENTIAL="sequential")
     monkeypatch.setitem(sys.modules, "onnx_asr", library)
     monkeypatch.setitem(sys.modules, "onnxruntime", runtime)
@@ -163,6 +173,7 @@ def test_parakeet_and_canary_time_their_tokens_and_only_canary_is_told_the_langu
     results = parakeet.transcribe([seconds(2), seconds(2)], "es")
     assert seen["loaded"] == ("nemo-parakeet-tdt-0.6b-v3", "parakeet", "int8", 4, ["CPUExecutionProvider"])
     assert seen["options"] == {} and seen["teams"] == (1, "sequential")
+    assert seen["config"] == {"session.intra_op.allow_spinning": "0"}
     assert results[0] == [(0.1, 0.8, "hola"), (0.8, 2.0, "mundo")]
     assert [word[2] for word in results[1]] == ["sin", "tiempos"]
     canary = onnx_asr.OnnxAsrModel("canary", "example/canary", "a" * 40, ("es",), model_dir, 4, "nemo-canary-1b-v2", "int8", takes_language=True)

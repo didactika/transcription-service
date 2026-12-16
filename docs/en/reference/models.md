@@ -14,7 +14,7 @@ This page describes every model the engine knows without a catalogue file. The n
 | Repository and revision | Where the engine downloads the weights from, on Hugging Face, and the exact revision it pins |
 | Adapter and runtime | The part of the engine that runs the model and the library under it |
 | Weights memory | `memory_mb` of the catalogue: memory the weights take once loaded. A planning figure of the engine, not a measurement of the study |
-| Memory per transcription | `slot_memory_mb` of the catalogue: memory each simultaneous transcription takes. Also a planning figure |
+| Memory per transcription | `slot_memory_mb` of the catalogue: memory each simultaneous transcription takes at its peak. Also a planning figure; the one of Cohere Transcribe was measured in the engine ([Efficiency of the engine](page:studies/engine-efficiency)) |
 | Tells languages | Whether the model can be the language model |
 | Times words | Whether the model gives the start and end of each word |
 | Measured | What the study measured for this model |
@@ -32,7 +32,7 @@ Each model is published under its own licence. Read it in the repository of the 
 
 | Name | Languages | Tells languages | Times words | Weights memory | Memory per transcription | Word error rate | Speed |
 |---|---|---|---|---|---|---|---|
-| `cohere-transcribe-2.0-nano` | 14 | Yes | Yes | 2048 MB | 768 MB | 3.38 % | 31.8× |
+| `cohere-transcribe-2.0-nano` | 14 | Yes | Yes | 2048 MB | 1280 MB | 3.38 % | 31.8× |
 | `rumble-2-flash` | 45 | No | No | 2560 MB | 1024 MB | 4.07 % | 11.3× |
 | `whisper-large-v3-turbo` | 99 | Yes | Yes | 1792 MB | 768 MB | 4.41 % | 10.0× |
 | `whisper-large-v3` | 99 | Yes | Yes | 4352 MB | 1280 MB | 4.52 % | 5.6× |
@@ -86,7 +86,8 @@ The default model. A speech model of 456 million parameters that transcribes, te
 | Adapter and runtime | `cohere`; PyTorch through `transformers`, 32-bit weights |
 | Languages | The 14 languages of Cohere Transcribe |
 | Weights memory | 2048 MB |
-| Memory per transcription | 768 MB |
+| Memory per transcription | 1280 MB, measured in the engine with batches of 8 |
+| Memory of an analysis lane | 768 MB (`analysis_memory_mb`) |
 | Tells languages | Yes, from the language marks of the model itself |
 | Times words | Yes |
 

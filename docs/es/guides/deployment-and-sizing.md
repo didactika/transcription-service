@@ -43,8 +43,8 @@ El motor planifica su trabajo a partir de tres cosas: los núcleos de su contene
 ```text
 analysis threads = ENGINE_ANALYSIS_THREADS (2), the lanes together at most cores / 4
 slots by cores   = (cores − analysis lanes × analysis threads) / (4 + 1)    (4 threads to plan with, 1 core for the download of each slot)
-slots by memory  = (memory × ENGINE_MEMORY_SHARE − weights of all models − one transcription per analysis lane − 128 MB per download)
-                   / (memory per transcription + 128 MB)
+slots by memory  = (memory × ENGINE_MEMORY_SHARE − weights of all models − memory of each analysis lane − 64 MB per download)
+                   / (memory per transcription + 64 MB)
 slots            = the smaller of the two, at least 1
 downloads        = slots
 threads per slot = (cores − analysis lanes × analysis threads − downloads) / slots, at most 8
@@ -56,17 +56,18 @@ Los pesos y la memoria por transcripción de cada modelo están en la [Referenci
 
 ### Ejemplos resueltos con el modelo predeterminado
 
-`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 768 MB por transcripción, `ENGINE_MEMORY_SHARE` 0.8, un carril de análisis.
+`cohere-transcribe-2.0-nano`: 2048 MB de pesos, 1280 MB por transcripción, 768 MB por carril de análisis, `ENGINE_MEMORY_SHARE` 0.9, un carril de análisis.
 
 | Contenedor | Presupuesto | Hilos de análisis | Ranuras por núcleos | Ranuras por memoria | Ranuras × hilos | Descargas | Hilos del motor |
 |---|---|---|---|---|---|---|---|
-| 4 núcleos, 8 GiB | 6553 MB | 1 | 1 | 4 | 1 × 2 | 1 | 4 |
-| 8 núcleos, 8 GiB | 6553 MB | 2 | 1 | 4 | 1 × 5 | 1 | 8 |
-| 16 núcleos, 16 GiB | 13107 MB | 2 | 2 | 11 | 2 × 6 | 2 | 16 |
-| 20 núcleos, 6 GiB (producción) | 4915 MB | 2 | 3 | 2 | 2 × 8 | 2 | 20 |
-| 32 núcleos, 16 GiB | 13107 MB | 2 | 6 | 11 | 6 × 4 | 6 | 32 |
+| 4 núcleos, 8 GiB | 7372 MB | 1 | 1 | 3 | 1 × 2 | 1 | 4 |
+| 8 núcleos, 8 GiB | 7372 MB | 2 | 1 | 3 | 1 × 5 | 1 | 8 |
+| 16 núcleos, 16 GiB | 14745 MB | 2 | 2 | 8 | 2 × 6 | 2 | 16 |
+| 20 núcleos, 6 GiB (producción) | 5529 MB | 2 | 3 | 2 | 2 × 8 | 2 | 20 |
+| 20 núcleos, 8 GiB | 7372 MB | 2 | 3 | 3 | 3 × 5 | 3 | 20 |
+| 32 núcleos, 16 GiB | 14745 MB | 2 | 6 | 8 | 6 × 4 | 6 | 32 |
 
-Con este modelo el límite suelen ser los núcleos; en el contenedor de producción de 20 núcleos y 6 GiB lo es la memoria, y los núcleos que habría usado una tercera ranura van a las dos ranuras que hay. Con modelos más pesados, o con varios modelos, el límite pasa a ser la memoria con más frecuencia: consulte `slots` y `thread_budget` en `GET /v1/operations/engine` después de cada cambio.
+Con este modelo el límite suelen ser los núcleos; en el contenedor de producción de 20 núcleos y 6 GiB lo es la memoria, y los núcleos que habría usado una tercera ranura van a las dos ranuras que hay. Esa tercera ranura se midió: dejó el motor a 70 MiB de su límite ([Eficiencia del motor](page:studies/engine-efficiency)). Con modelos más pesados, o con varios modelos, el límite pasa a ser la memoria con más frecuencia: consulte `slots` y `thread_budget` en `GET /v1/operations/engine` después de cada cambio.
 
 ### Lo que midió el estudio
 
@@ -96,7 +97,7 @@ ENGINE_DOWNLOADS=1
 ENGINE_ANALYSIS_THREADS=1
 ```
 
-3 × 6 + 1 + 1 = 20 hilos para 20 núcleos. Una descarga cada vez basta mientras los medios tarden menos en leerse que las ventanas en transcribirse. Los valores fijados a mano se usan tal cual, salvo los hilos por ranura que no caben en los núcleos: el motor no comprueba que quepan en la memoria. Déjelos en `0` salvo que haya medido su propia máquina.
+3 × 6 + 1 + 1 = 20 hilos para 20 núcleos. Una descarga cada vez basta mientras los medios tarden menos en leerse que las ventanas en transcribirse. Los valores fijados a mano se usan tal cual, salvo los hilos por ranura que no caben en los núcleos; el motor no rechaza ranuras que no caben en la memoria, pero su registro lo dice («more memory than the budget»). Déjelos en `0` salvo que haya medido su propia máquina. Este punto necesita 8 GB: en el contenedor de producción de 6 GiB, tres ranuras con lotes de 8 llegaron a 6074 MiB de 6144 MiB, y tres con lotes de 4 no fueron más rápidas que las dos ranuras que planifica el motor ([Eficiencia del motor](page:studies/engine-efficiency)).
 
 ### Núcleos que cuenta el motor
 

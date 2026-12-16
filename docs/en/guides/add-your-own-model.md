@@ -69,7 +69,8 @@ What is set in the environment always wins over what the file says.
 | `revision` | Yes | The exact revision to download: the full commit identifier of the repository, not a branch name |
 | `languages` | Yes | The language codes the model transcribes, in lower case |
 | `memory_mb` | No | Memory the weights take once loaded, in mebibytes. Default 2048 |
-| `slot_memory_mb` | No | Memory each simultaneous transcription takes, in mebibytes. Default 768 |
+| `slot_memory_mb` | No | Memory each simultaneous transcription takes at its peak, with batches of 8, in mebibytes. Default 768 |
+| `analysis_memory_mb` | No | Memory an analysis lane takes when this model identifies the languages, in mebibytes. Default: `slot_memory_mb` |
 
 Pin the revision to a commit so that every deployment runs exactly the same weights, and so that a change in the repository cannot change your results without you knowing.
 
