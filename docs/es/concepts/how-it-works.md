@@ -99,7 +99,8 @@ Las órdenes pueden llegar en cualquier orden. Si la orden de cancelar llega ant
 
 | Qué falla | Qué ocurre |
 |---|---|
-| Un worker muere | Sus trabajos siguen reservados hasta que caduca su *reserva* (cinco minutos con los ajustes predeterminados); entonces los toma otro worker. Solo se repiten esos trabajos, y una ventana ya guardada se omite |
+| Un worker muere | Sus trabajos siguen reservados hasta que caduca su *reserva* (cinco minutos con los ajustes predeterminados); entonces los toma otro worker, y la ejecución perdida cuenta como intento, así que un trabajo que tumba una y otra vez a su worker falla al llegar a `WORKER_MAX_ATTEMPTS`. Un resultado tardío del worker muerto se descarta: solo puede escribirlo el worker que tiene la reserva |
+| Un trabajo no deja de esperar | Cada espera cuenta desde la primera; tras seis horas esperando el trabajo falla y dice qué esperaba |
 | El motor muere o se reinicia | Las llamadas fallan y los trabajos se reintentan más tarde, cada vez tras una espera más larga. Si el motor perdió el audio de una ventana, el medio se prepara de nuevo y después la ventana se transcribe |
 | El motor está lleno | Responde `429`; el trabajo espera el tiempo que el motor indicó y no se gasta ningún intento |
 | El medio no puede leerse por ahora | El trabajo se reintenta más tarde |
