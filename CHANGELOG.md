@@ -6,6 +6,14 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ## [Unreleased]
 
+### Fixed
+
+- The worker looks at the queue every second or so while work runs, not only when a process
+  finishes: a long process (a medium being downloaded, a library being synchronised) no longer
+  keeps other kinds of work from starting, and the periodic sweeps and the recovery of expired
+  leases go on during long passes too. In production a stuck call left the transcription worker
+  idle with thousands of plans waiting.
+
 ### Changed
 
 - When the engine lost a medium (it restarted), every window of the request that found it lost

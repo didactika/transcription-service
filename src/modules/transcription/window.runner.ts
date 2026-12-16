@@ -110,9 +110,10 @@ export class WindowRunner implements ProcessRunner {
     }
 
     /**
-     * Reads a lost medium again once for all the windows of its request that
-     * find it lost at the same time: the first one reads it, the others wait
-     * for that read instead of downloading the same medium again.
+     * Reads a lost medium again once for all the windows of its request: the
+     * first one reads it, the others wait for that read, and a window that
+     * finds the medium already read again, by another window that has
+     * finished, uses that read instead of downloading the same medium again.
      *
      * @param request - The request.
      * @returns The identifier of the medium to use, or null when an order
@@ -123,11 +124,26 @@ export class WindowRunner implements ProcessRunner {
 
         if (running) return await running;
 
-        const reading = this.prepareAgain(request).finally(() => this.readingAgain.delete(request.uuid));
+        const reading = this.readUnlessReadAlready(request).finally(() => this.readingAgain.delete(request.uuid));
 
         this.readingAgain.set(request.uuid, reading);
 
         return await reading;
+    }
+
+    /**
+     * Uses the medium another window already read again, or reads it.
+     *
+     * @param request - The request, as this window read it.
+     * @returns The identifier of the medium to use, or null when an order
+     *          waits for a new address.
+     */
+    private async readUnlessReadAlready(request: Request): Promise<string | null> {
+        const current = await this.prisma.request.findUnique({ where: { uuid: request.uuid }, select: { mediaId: true } });
+
+        if (current?.mediaId && current.mediaId !== request.mediaId) return current.mediaId;
+
+        return await this.prepareAgain(request);
     }
 
     /**
