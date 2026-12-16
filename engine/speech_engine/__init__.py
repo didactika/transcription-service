@@ -10,14 +10,21 @@ explicitly; every library it does not (the BLAS of NumPy, OpenMP left to itself,
 tokenizers) runs on one thread. That is set here, before any of them is imported, so that
 nothing starts one thread per core of the host behind the plan; a value set in the
 environment wins.
+
+The threads of OpenMP (PyTorch and CTranslate2) wait for work asleep, not spinning: with
+spinning, every thread of a slot stays runnable between the operations of the decoder, so a
+slot of 8 threads kept 7.7 cores busy and 7.7 threads in the load of the node where 4.2 do the
+work, for 6 % more speed with one slot and 3.5 % with three (see the study of the efficiency
+of the engine).
 """
 
 import os
 
 __version__ = "1.0.0"
 
-SINGLE_THREADED = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "TOKENIZERS_PARALLELISM": "false", "RAYON_NUM_THREADS": "1"}
-"""Libraries the plan gives no threads to, kept on one thread."""
+SINGLE_THREADED = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "TOKENIZERS_PARALLELISM": "false", "RAYON_NUM_THREADS": "1",
+                   "OMP_WAIT_POLICY": "PASSIVE"}
+"""Libraries the plan gives no threads to, kept on one thread, and OpenMP threads that sleep while they wait."""
 
 for _name, _value in SINGLE_THREADED.items():
     os.environ.setdefault(_name, _value)

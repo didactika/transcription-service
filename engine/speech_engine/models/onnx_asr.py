@@ -34,7 +34,8 @@ class OnnxAsrModel:
         :param model_dir: Where the weights are kept.
         :param threads: Threads per call. The slots share one session, whose team of threads
             the calls running at once share with their own threads: never more than one team
-            of `threads` per slot.
+            of `threads` per slot. Its threads sleep while they wait instead of spinning, as
+            the OpenMP threads of the other runtimes do.
         :param model: Name of the model for onnx-asr (`nemo-parakeet-tdt-0.6b-v3`, `nemo-canary-1b-v2`).
         :param quantization: `int8` for the quantized files, or None for full precision.
         :param takes_language: Whether the model must be told the language (Canary).
@@ -64,6 +65,7 @@ class OnnxAsrModel:
             options = onnxruntime.SessionOptions()
             options.intra_op_num_threads, options.inter_op_num_threads = self.threads, 1
             options.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
             loaded = onnx_asr.load_model(self.model, str(folder), quantization=self.quantization, sess_options=options, providers=["CPUExecutionProvider"])
             self._bundle = loaded.with_timestamps()
 
