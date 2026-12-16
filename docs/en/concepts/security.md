@@ -23,7 +23,7 @@ Both kinds give the caller an *identity* and a list of *scopes*. A scope is a na
 |---|---|
 | `transcriptions:read` | Read the own transcriptions, their results and the languages |
 | `transcriptions:write` | Ask for and cancel transcriptions |
-| `transcriptions:read_all` | Read the transcriptions of every requester, also those asked for by orders |
+| `transcriptions:read_all` | Read the transcriptions of every requester, also those asked for by orders; not cancel them |
 | `operations:read` | Read the queue, the metrics and the capacity of the engine |
 
 | Situation | Answer |
@@ -31,6 +31,7 @@ Both kinds give the caller an *identity* and a list of *scopes*. A scope is a na
 | No credential, or one that is not valid | `401 unauthorized` |
 | A valid credential without the scope the operation needs | `403 insufficient_scope` |
 | More than `RATE_LIMIT_PER_MINUTE` requests in a minute from one identity | `429 rate_limited` |
+| More than `RATE_LIMIT_PER_MINUTE` failed authentications in a minute from one address | `429 rate_limited` for every request of that address until the minute ends, before any credential is checked |
 
 Every refusal is written to the audit log of the service, and so is every transcription asked for or canceled through the API, with the identity that did it. The audit log holds no content and no credentials.
 
@@ -42,7 +43,9 @@ Tokens are accepted only with asymmetric signatures (`RS256`, `PS256`, `ES256`, 
 
 A request belongs to the identity that asked for it. Another identity that asks for it gets `404 not_found`, exactly as if it did not exist, so that nobody can find out which identifiers are in use.
 
-Only an identity with `transcriptions:read_all` reads the requests of every requester, including those that arrived as orders from the message bus.
+Only an identity with `transcriptions:read_all` reads the requests of every requester, including those that arrived as orders from the message bus. It reads them, nothing more: canceling a request of another requester answers `404 not_found`, and asking with its `request.uuid` answers `409 request_uuid_taken`.
+
+Each identity has its own budget of `RATE_LIMIT_PER_MINUTE` requests a minute, also when several call from one address. The limit is kept by each replica of the API.
 
 ## Which addresses are read
 

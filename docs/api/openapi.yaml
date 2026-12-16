@@ -9,12 +9,17 @@ info:
     the status and history of a request, its languages and its result.
 
     **Access.** Every route asks for `Authorization: Bearer`, with scopes by action; the only
-    exceptions are the health routes. Requests are limited by identity (`429`). A requester sees
-    only its own requests unless it has `transcriptions:read_all`.
+    exceptions are the health routes. Requests are limited per identity, and failed
+    authentications per address: an address past the limit is answered `429` before any
+    credential is checked. The health routes are never limited. A requester sees only its own
+    requests unless it has `transcriptions:read_all`, which lets it read those of others, never
+    cancel them.
 
     **Requests.** `request.uuid` is chosen by the requester, or by the service when left out. A
     repeated `request.uuid` creates no new work. `request.reference` is an opaque text of the
     requester, at most 200 characters, without secrets or personal data, given back unchanged.
+    Free texts (`request.reference`, `media.content_type`, `media.url`) may not hold NUL
+    characters nor broken UTF-16 (half of a surrogate pair): they answer `400`.
 
     **The media address.** An HTTPS address the requester guarantees is readable for a while. It
     is read only if its host is in `MEDIA_ALLOWED_HOSTS` (any public host when the list is
@@ -47,7 +52,8 @@ paths:
         The same body as the order `transcribe_media`, without its envelope. Stores the request
         and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the
         request that already exists and creates no new work; one used by another requester, or
-        by a request past its retention, answers `409`.
+        by a request past its retention, answers `409`, also to a requester with
+        `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.
       security: [{bearer: ['transcriptions:write']}]
       requestBody:
         required: true
@@ -117,6 +123,8 @@ paths:
                     status: 422
                     detail: The host media.example.net is not in the list of allowed hosts.
                     code: media_host_not_allowed
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
     get:
       tags: [transcriptions]
@@ -140,7 +148,7 @@ paths:
           example: completed
         - name: reference
           in: query
-          description: Only the transcriptions with this `request.reference`.
+          description: Only the transcriptions with this `request.reference`; no NUL characters nor broken UTF-16.
           schema: { type: string, maxLength: 200 }
           example: batch-2026-12/item-0042
       responses:
@@ -214,7 +222,10 @@ paths:
         canceled: its jobs not started yet are skipped, its windows and the address of its medium
         are forgotten and the cached audio is released at once. A transcription that already
         ended (completed, rejected, failed or canceled) is left as it is, with its result, and the
-        answer shows it: whoever wants another one asks again with a new `request.uuid`.
+        answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled
+        several times, also at once, it is canceled once. Only the requester that asked for it may
+        cancel it: a transcription of another requester answers `404`, also with
+        `transcriptions:read_all`.
       security: [{bearer: ['transcriptions:write']}]
       responses:
         '202':
@@ -624,19 +635,19 @@ components:
     Limit:
       name: limit
       in: query
-      description: Size of the page.
+      description: Size of the page, in decimal digits.
       schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
       example: 50
     Page:
       name: page
       in: query
-      description: The page, from 1. Not together with `cursor`.
+      description: The page, from 1, in decimal digits. Not together with `cursor`.
       schema: { type: integer, minimum: 1, default: 1 }
       example: 1
     Cursor:
       name: cursor
       in: query
-      description: 'The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`.'
+      description: 'The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`. A cursor altered by hand answers `400`.'
       schema: { type: string }
       example: eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9
     RequestUuid:
@@ -850,8 +861,34 @@ components:
                 status: 404
                 detail: Transcription not found.
                 code: not_found
+    PayloadTooLarge:
+      description: 'The body is larger than `BODY_LIMIT_BYTES`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            tooLarge:
+              value:
+                type: 'https://transcription.example.org/problems/payload-too-large'
+                title: Payload too large
+                status: 413
+                detail: Request body is too large
+                code: payload_too_large
+    UnsupportedMediaType:
+      description: 'The body is not `application/json`.'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            unsupported:
+              value:
+                type: 'https://transcription.example.org/problems/unsupported-media-type'
+                title: Unsupported media type
+                status: 415
+                detail: Unsupported Media Type
+                code: unsupported_media_type
     RateLimited:
-      description: Too many requests from this identity or address.
+      description: 'Too many requests from this identity, or too many failed authentications from this address, in the last minute (`RATE_LIMIT_PER_MINUTE`).'
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -970,15 +1007,15 @@ components:
           additionalProperties: false
           properties:
             uuid: { type: string, format: uuid, description: 'Chosen by the requester; the service creates one when left out.' }
-            reference: { type: string, maxLength: 200, description: 'Opaque text of the requester, given back unchanged. No secrets or personal data.' }
+            reference: { type: string, maxLength: 200, description: 'Opaque text of the requester, given back unchanged. No secrets or personal data, no NUL characters nor broken UTF-16.' }
             priority: { type: string, enum: [high, normal, low], default: normal }
         media:
           type: object
           required: [url]
           additionalProperties: false
           properties:
-            url: { type: string, format: uri, maxLength: 4096, description: 'An HTTPS address readable for a while. Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
-            content_type: { type: string, maxLength: 255, description: 'Media type, when the requester knows it.' }
+            url: { type: string, format: uri, maxLength: 4096, description: 'An HTTPS address readable for a while, without NUL characters. Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
+            content_type: { type: string, maxLength: 255, description: 'Media type, when the requester knows it. No NUL characters nor broken UTF-16.' }
             duration_seconds: { type: number, exclusiveMinimum: 0, description: 'Hint; the service measures the medium itself.' }
         options: { $ref: '#/components/schemas/Options' }
     Options:
@@ -991,7 +1028,8 @@ components:
           description: >-
             Languages expected in the speech. Empty or left out: detect among all. One: that
             language is taken as given and nothing is detected. Several: detection chooses only
-            among them.
+            among them. A code in upper case or with spaces around it is taken and written in
+            lower case.
           items: { $ref: '#/components/schemas/LanguageCode' }
           default: []
         word_timestamps: { type: boolean, default: false, description: 'Keep the timing of every word, to read it through the API.' }

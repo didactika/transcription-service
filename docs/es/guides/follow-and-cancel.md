@@ -191,6 +191,8 @@ Un resultado se conserva hasta que termina su retención; cancelar no lo borra.
 
 Una solicitud cancelada no puede iniciarse de nuevo. Envíe una solicitud nueva con un `request.uuid` nuevo.
 
+Solo la identidad que pidió una transcripción puede cancelarla. Una transcripción de otro solicitante responde `404`, también a una credencial con `transcriptions:read_all`, que la lee pero no puede cancelarla. Cancelar dos veces, también a la vez, cancela una sola vez.
+
 ## Respuestas
 
 | Estado | Código | Significado |

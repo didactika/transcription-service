@@ -36,7 +36,7 @@ Un solicitante ya no necesita un texto, o un servicio retira su orden. La cancel
 
 ## Precondiciones
 
-- Por HTTP, el solicitante tiene `transcriptions:write` y puede ver la solicitud.
+- Por HTTP, el solicitante tiene `transcriptions:write` y es quien pidió la solicitud.
 - Por el bus, la orden `cancel_transcription` lleva `request.uuid`.
 
 ## Postcondiciones
@@ -59,6 +59,7 @@ Un solicitante ya no necesita un texto, o un servicio retira su orden. La cancel
 | A1 | 1 | La solicitud ya terminó: completada, rechazada, fallida o cancelada. | Responde `202` con la solicitud tal como está, conserva su resultado y no publica nada. | Fin |
 | A2 | 1 | `cancel_transcription` llega antes que su `transcribe_media`. | Guarda la solicitud como cancelada (`canceled_before_arrival`); la orden, cuando llega, no crea trabajo. | Fin |
 | A3 | 1 | `cancel_transcription` nombra una solicitud pasada su retención. | No hace nada. | Fin |
+| A4 | 1 | Por HTTP, la solicitud pertenece a otro solicitante, también cuando quien llama tiene `transcriptions:read_all`. | Responde `404` y no cambia nada. | Fin |
 
 ## Reglas de negocio
 

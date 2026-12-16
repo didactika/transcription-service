@@ -119,7 +119,7 @@ every problem, and never asks for what it does not use. `.env.example` lists the
 | `DATABASE_URL` | | PostgreSQL. Or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` |
 | `PUBLIC_BASE_URL` | | Address clients reach the service at |
 | `APP_PORT` | `3000` | Port of the API |
-| `RATE_LIMIT_PER_MINUTE` | `600` | Requests per identity |
+| `RATE_LIMIT_PER_MINUTE` | `600` | Requests a minute per identity, and failed authentications a minute per address |
 | `AUTH_KEYS_FILE` | | File of service keys; read again when it changes |
 | `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE`, `AUTH_JWT_JWKS_URL` or `AUTH_JWT_PUBLIC_KEY_FILE` | | Trusted issuer of tokens |
 | `ENGINE_URL` | `http://engine:8090` | Where the engine is |
@@ -169,7 +169,7 @@ without a restart. A **token** is a JWT of the issuer you configure, with the sc
 |---|---|
 | `transcriptions:read` | Read the own transcriptions, their results and the languages |
 | `transcriptions:write` | Ask for and cancel transcriptions |
-| `transcriptions:read_all` | Read the transcriptions of every requester, also those asked for by orders |
+| `transcriptions:read_all` | Read the transcriptions of every requester, also those asked for by orders; not cancel them |
 | `operations:read` | Queue, metrics and the capacity of the engine |
 
 A transcription of another requester answers `404`, as if it did not exist.

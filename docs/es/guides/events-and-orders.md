@@ -94,7 +94,7 @@ Deje fuera `media.url` para darla más tarde: la solicitud queda en cola y, cuan
 
 ### `provide_media`
 
-La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud pasa directamente a `preparing`, por delante de los planes de su prioridad que todavía esperan su turno, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). También la acepta una solicitud en transcripción que pidió una dirección nueva porque la anterior caducó: sus ventanas siguen con ella. Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace que la solicitud se rechace.
+La dirección del medio de una solicitud que se ordenó sin `media.url` y la pidió con `media_requested`. La solicitud pasa directamente a `preparing`, por delante de los planes de su prioridad que todavía esperan su turno, porque ya le había llegado el turno. `media.url` sigue las mismas reglas que en `transcribe_media` (hosts permitidos, puede llegar sellada). También la acepta una solicitud en transcripción que pidió una dirección nueva porque la anterior caducó: sus ventanas siguen con ella. Una orden para una solicitud que no espera su medio no hace nada; una dirección que no se puede leer hace que la solicitud se rechace. Cuando llegan varias `provide_media` para una solicitud antes de que tome una, cuenta la más reciente por `fired_at`, sea cual sea el orden de llegada: una dirección más antigua no cambia nada.
 
 ```json
 { "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
@@ -276,7 +276,7 @@ Un resultado que cabe en un solo evento tiene `part: { "index": 0, "count": 1 }`
 
 El suscriptor guarda cada mensaje en su inbox e inscribe la orden en la cola del worker (`ORDER_INTAKE`), las órdenes que llegan juntas con una sola sentencia, y solo entonces la confirma. El worker aplica las órdenes inscritas por lotes de hasta 200, en una transacción: primero las cancelaciones, después `provide_media` y después las solicitudes nuevas. Así la cola del broker se vacía tan deprisa como llegan las órdenes, y una orden que desbloquea trabajo (una cancelación, un medio) nunca espera detrás de miles de otras.
 
-Cada tipo de orden se aplica en conjunto, dentro de un punto de guardado (savepoint). Si eso falla, solo se deshacen sus propias escrituras y sus órdenes se aplican una a una: una orden que falla se reintenta más tarde por separado, contando el intento y esperando cada vez más, mientras se aplican las demás. Una orden que agota sus intentos (`WORKER_MAX_ATTEMPTS`) hace fallar su solicitud con `transcription_failed` (`retries_exhausted`, `side: service`) y emite `notification_generated` con `job_type: ORDER_INTAKE` y `details.order`. Cuando el suscriptor se detiene, deja de tomar mensajes antes de escribir las órdenes que tiene en mano; usa un solo consumidor.
+Cada tipo de orden se aplica en conjunto, dentro de un punto de guardado (savepoint). Si eso falla, solo se deshacen sus propias escrituras y sus órdenes se aplican una a una (el suscriptor hace lo mismo al registrarlas: una orden que la base de datos rechaza nunca arrastra a las demás): una orden que falla se reintenta más tarde por separado, contando el intento y esperando cada vez más, mientras se aplican las demás. Una orden que agota sus intentos (`WORKER_MAX_ATTEMPTS`) hace fallar su solicitud con `transcription_failed` (`retries_exhausted`, `side: service`) y emite `notification_generated` con `job_type: ORDER_INTAKE` y `details.order`. Cuando el suscriptor se detiene, deja de tomar mensajes antes de escribir las órdenes que tiene en mano; usa un solo consumidor.
 
 ## Orden y repetición
 
@@ -297,7 +297,8 @@ Un consumidor que guarda, para cada solicitud, el `fired_at` del evento más rec
 
 | Situación | Qué ocurre |
 |---|---|
-| El cuerpo no es válido | Se confirma la recepción de la orden y se registra. Nunca se reintenta |
+| El cuerpo no es válido, o un texto contiene caracteres NUL o UTF-16 roto | Se confirma la recepción de la orden y se registra. Nunca se reintenta |
+| El cuerpo tiene campos que esta versión no conoce, en cualquier nivel | Se omiten y la orden se acepta, de modo que un emisor pueda añadir un campo antes de que este servicio lo lea |
 | Su firma o un campo sellado no supera las comprobaciones | Se confirma la recepción de la orden y se registra como rechazada, con el motivo. Nunca se reintenta y ningún evento la responde |
 | El procesamiento falla por un motivo pasajero, como que la base de datos esté caída | La orden pasa a la cola `ORDER_RETRY_QUEUE` (`<ORDER_QUEUE>.retry` por defecto) y vuelve tras `ORDER_RETRY_DELAY_MS` (10 segundos por defecto) |
 | Ha fallado `ORDER_MAX_ATTEMPTS` veces (5 por defecto) | La orden pasa a la cola `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` por defecto) y permanece allí hasta que la revise un operador |

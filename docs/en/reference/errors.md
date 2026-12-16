@@ -46,7 +46,7 @@ An error never carries a stack trace or internal data.
 | 413 | `payload_too_large` | The body is larger than `BODY_LIMIT_BYTES` | No | Send a smaller body |
 | 415 | `unsupported_media_type` | The body is not sent as `application/json` | No | Set the `content-type` header |
 | 422 | `media_host_not_allowed` | The address of the medium may not be read: not HTTPS, credentials in it, a private address, or a host that is not in `MEDIA_ALLOWED_HOSTS` | No | Use an allowed address |
-| 429 | `rate_limited` | Too many requests from this identity or address in a minute | Later | Slow down and try again |
+| 429 | `rate_limited` | Too many requests from this identity, or too many failed authentications from this address, in a minute | Later | Slow down and try again |
 | 500 | `internal_error` | The service failed in a way it did not foresee | Later | Try again; if it persists, the operators should read the log |
 | 503 | `engine_unavailable` | The speech engine does not answer now. Only on `GET /v1/languages` and `GET /v1/operations/engine` | Later | Try again; the engine may be loading its models |
 

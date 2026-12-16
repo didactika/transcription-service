@@ -191,6 +191,8 @@ A result is kept until its retention ends; canceling does not erase it.
 
 A canceled request cannot be started again. Send a new request with a new `request.uuid`.
 
+Only the identity that asked for a transcription cancels it. A transcription of another requester answers `404`, also to a credential with `transcriptions:read_all`, which reads it but may not cancel it. Canceling twice, also at once, cancels once.
+
 ## Answers
 
 | Status | Code | Meaning |

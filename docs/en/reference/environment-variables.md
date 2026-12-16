@@ -49,7 +49,7 @@ Each process sets `RUNTIME_NAME` by itself when it starts; do not set it. The im
 |---|---|---|---|---|
 | `PUBLIC_BASE_URL` | Required | `api` | An `http://` or `https://` address | The address clients reach the service at. It is used to build the `type` of every error. Set it to the public address |
 | `APP_PORT` | `3000` | `api` | 1 to 65535 | Port the API listens on |
-| `RATE_LIMIT_PER_MINUTE` | `600` | `api` | Whole number, at least 1 | Requests per minute allowed to one identity, or to one address for callers without credential. Above it the API answers `429 rate_limited` |
+| `RATE_LIMIT_PER_MINUTE` | `600` | `api` | Whole number, at least 1 | Requests per minute allowed to one identity, and failed authentications per minute allowed to one address; an address past it is refused before any credential is checked. Above it the API answers `429 rate_limited` |
 | `BODY_LIMIT_BYTES` | `16777216` | `api` | Whole number, at least 1024 | Largest request body, 16 MiB by default. Request bodies of this service are small; there is rarely a reason to change it |
 | `TRUST_PROXY` | `false` | `api` | `true`, `false` | Read the address of the client from the headers a reverse proxy adds. Set it to `true` only when the API is behind a proxy you control; otherwise callers could forge their address |
 | `CORS_ORIGINS` | Empty | `api` | Origins separated by commas | Web origins whose pages may call the API from a browser. Empty keeps that access off |

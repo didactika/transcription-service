@@ -46,7 +46,7 @@ Un error nunca lleva una traza de pila ni datos internos.
 | 413 | `payload_too_large` | El cuerpo es mayor que `BODY_LIMIT_BYTES` | No | Envíe un cuerpo más pequeño |
 | 415 | `unsupported_media_type` | El cuerpo no se envía como `application/json` | No | Defina la cabecera `content-type` |
 | 422 | `media_host_not_allowed` | No está permitido leer la dirección del medio: no es HTTPS, lleva credenciales, es una dirección privada o su host no está en `MEDIA_ALLOWED_HOSTS` | No | Use una dirección permitida |
-| 429 | `rate_limited` | Demasiadas peticiones desde esta identidad o dirección en un minuto | Más tarde | Reduzca el ritmo y vuelva a intentarlo |
+| 429 | `rate_limited` | Demasiadas peticiones desde esta identidad, o demasiadas autenticaciones fallidas desde esta dirección, en un minuto | Más tarde | Reduzca el ritmo y vuelva a intentarlo |
 | 500 | `internal_error` | El servicio falló de una forma que no tenía prevista | Más tarde | Vuelva a intentarlo; si persiste, los operadores deben leer el registro |
 | 503 | `engine_unavailable` | El motor de voz no responde en este momento. Solo en `GET /v1/languages` y `GET /v1/operations/engine` | Más tarde | Vuelva a intentarlo; puede que el motor esté cargando sus modelos |
 

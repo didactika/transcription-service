@@ -3,7 +3,7 @@
     "_postman_id": "49d97748-a6ea-4c42-a262-dbb33819f1aa",
     "name": "Transcription service API",
     "version": "1.0.0",
-    "description": "Contract of the HTTP API of the transcription service. Everything that can be asked with an\norder on the message bus can be asked here with the same body, and read back afterwards:\nthe status and history of a request, its languages and its result.\n\n**Access.** Every route asks for `Authorization: Bearer`, with scopes by action; the only\nexceptions are the health routes. Requests are limited by identity (`429`). A requester sees\nonly its own requests unless it has `transcriptions:read_all`.\n\n**Requests.** `request.uuid` is chosen by the requester, or by the service when left out. A\nrepeated `request.uuid` creates no new work. `request.reference` is an opaque text of the\nrequester, at most 200 characters, without secrets or personal data, given back unchanged.\n\n**The media address.** An HTTPS address the requester guarantees is readable for a while. It\nis read only if its host is in `MEDIA_ALLOWED_HOSTS` (any public host when the list is\nempty); private networks are refused, also where an allowed host redirects to. Once the\nrequest is closed the address is forgotten and only its host is kept.\n\n**Languages.** A medium can hold speech in several languages; each region of speech is\ntranscribed in its own language and no segment mixes two. The result gives the main language\n(the one with most seconds of speech) and the list of all those found.\n\n**Conventions.** Every identifier that is a uuid is called `uuid`; no internal database\nidentifier is ever returned. Lists are paged with a cursor. Errors use\n`application/problem+json`.\n\nEvery example uses invented data.\n\n\nWritten from docs/api/openapi.yaml by tools/build-postman.mjs. Set the variables `baseUrl` and `key` of the collection before sending a request.",
+    "description": "Contract of the HTTP API of the transcription service. Everything that can be asked with an\norder on the message bus can be asked here with the same body, and read back afterwards:\nthe status and history of a request, its languages and its result.\n\n**Access.** Every route asks for `Authorization: Bearer`, with scopes by action; the only\nexceptions are the health routes. Requests are limited per identity, and failed\nauthentications per address: an address past the limit is answered `429` before any\ncredential is checked. The health routes are never limited. A requester sees only its own\nrequests unless it has `transcriptions:read_all`, which lets it read those of others, never\ncancel them.\n\n**Requests.** `request.uuid` is chosen by the requester, or by the service when left out. A\nrepeated `request.uuid` creates no new work. `request.reference` is an opaque text of the\nrequester, at most 200 characters, without secrets or personal data, given back unchanged.\nFree texts (`request.reference`, `media.content_type`, `media.url`) may not hold NUL\ncharacters nor broken UTF-16 (half of a surrogate pair): they answer `400`.\n\n**The media address.** An HTTPS address the requester guarantees is readable for a while. It\nis read only if its host is in `MEDIA_ALLOWED_HOSTS` (any public host when the list is\nempty); private networks are refused, also where an allowed host redirects to. Once the\nrequest is closed the address is forgotten and only its host is kept.\n\n**Languages.** A medium can hold speech in several languages; each region of speech is\ntranscribed in its own language and no segment mixes two. The result gives the main language\n(the one with most seconds of speech) and the list of all those found.\n\n**Conventions.** Every identifier that is a uuid is called `uuid`; no internal database\nidentifier is ever returned. Lists are paged with a cursor. Errors use\n`application/problem+json`.\n\nEvery example uses invented data.\n\n\nWritten from docs/api/openapi.yaml by tools/build-postman.mjs. Set the variables `baseUrl` and `key` of the collection before sending a request.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -53,7 +53,7 @@
                 "transcriptions"
               ]
             },
-            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -85,7 +85,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -127,7 +127,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -169,7 +169,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -211,7 +211,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -253,7 +253,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -295,7 +295,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -337,7 +337,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -360,6 +360,90 @@
               "body": "{\n  \"type\": \"https://transcription.example.org/problems/request-uuid-expired\",\n  \"title\": \"Conflict\",\n  \"status\": 409,\n  \"detail\": \"This request.uuid belonged to a transcription past its retention; ask with a new one.\",\n  \"code\": \"request_uuid_expired\"\n}"
             },
             {
+              "name": "413 tooLarge",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Content Too Large",
+              "code": 413,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/payload-too-large\",\n  \"title\": \"Payload too large\",\n  \"status\": 413,\n  \"detail\": \"Request body is too large\",\n  \"code\": \"payload_too_large\"\n}"
+            },
+            {
+              "name": "415 unsupported",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unsupported Media Type",
+              "code": 415,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/unsupported-media-type\",\n  \"title\": \"Unsupported media type\",\n  \"status\": 415,\n  \"detail\": \"Unsupported Media Type\",\n  \"code\": \"unsupported_media_type\"\n}"
+            },
+            {
               "name": "422 host",
               "originalRequest": {
                 "method": "POST",
@@ -379,7 +463,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -421,7 +505,7 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
@@ -465,7 +549,7 @@
                 "transcriptions"
               ]
             },
-            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`.\n\nScope: transcriptions:write.",
+            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-02.m4a\"\n  },\n  \"options\": {\n    \"languages\": [\n      \"es\",\n      \"en\"\n    ],\n    \"word_timestamps\": true\n  }\n}",
@@ -496,19 +580,19 @@
                 {
                   "key": "page",
                   "value": "1",
-                  "description": "The page, from 1. Not together with `cursor`.",
+                  "description": "The page, from 1, in decimal digits. Not together with `cursor`.",
                   "disabled": true
                 },
                 {
                   "key": "limit",
                   "value": "50",
-                  "description": "Size of the page.",
+                  "description": "Size of the page, in decimal digits.",
                   "disabled": true
                 },
                 {
                   "key": "cursor",
                   "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
-                  "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`.",
+                  "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`. A cursor altered by hand answers `400`.",
                   "disabled": true
                 },
                 {
@@ -520,7 +604,7 @@
                 {
                   "key": "reference",
                   "value": "batch-2026-12/item-0042",
-                  "description": "Only the transcriptions with this `request.reference`.",
+                  "description": "Only the transcriptions with this `request.reference`; no NUL characters nor broken UTF-16.",
                   "disabled": true
                 }
               ]
@@ -546,19 +630,19 @@
                     {
                       "key": "page",
                       "value": "1",
-                      "description": "The page, from 1. Not together with `cursor`.",
+                      "description": "The page, from 1, in decimal digits. Not together with `cursor`.",
                       "disabled": true
                     },
                     {
                       "key": "limit",
                       "value": "50",
-                      "description": "Size of the page.",
+                      "description": "Size of the page, in decimal digits.",
                       "disabled": true
                     },
                     {
                       "key": "cursor",
                       "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
-                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`.",
+                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`. A cursor altered by hand answers `400`.",
                       "disabled": true
                     },
                     {
@@ -570,7 +654,7 @@
                     {
                       "key": "reference",
                       "value": "batch-2026-12/item-0042",
-                      "description": "Only the transcriptions with this `request.reference`.",
+                      "description": "Only the transcriptions with this `request.reference`; no NUL characters nor broken UTF-16.",
                       "disabled": true
                     }
                   ]
@@ -606,19 +690,19 @@
                     {
                       "key": "page",
                       "value": "1",
-                      "description": "The page, from 1. Not together with `cursor`.",
+                      "description": "The page, from 1, in decimal digits. Not together with `cursor`.",
                       "disabled": true
                     },
                     {
                       "key": "limit",
                       "value": "50",
-                      "description": "Size of the page.",
+                      "description": "Size of the page, in decimal digits.",
                       "disabled": true
                     },
                     {
                       "key": "cursor",
                       "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
-                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`.",
+                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`. A cursor altered by hand answers `400`.",
                       "disabled": true
                     },
                     {
@@ -630,7 +714,7 @@
                     {
                       "key": "reference",
                       "value": "batch-2026-12/item-0042",
-                      "description": "Only the transcriptions with this `request.reference`.",
+                      "description": "Only the transcriptions with this `request.reference`; no NUL characters nor broken UTF-16.",
                       "disabled": true
                     }
                   ]
@@ -666,19 +750,19 @@
                     {
                       "key": "page",
                       "value": "1",
-                      "description": "The page, from 1. Not together with `cursor`.",
+                      "description": "The page, from 1, in decimal digits. Not together with `cursor`.",
                       "disabled": true
                     },
                     {
                       "key": "limit",
                       "value": "50",
-                      "description": "Size of the page.",
+                      "description": "Size of the page, in decimal digits.",
                       "disabled": true
                     },
                     {
                       "key": "cursor",
                       "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
-                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`.",
+                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`. A cursor altered by hand answers `400`.",
                       "disabled": true
                     },
                     {
@@ -690,7 +774,7 @@
                     {
                       "key": "reference",
                       "value": "batch-2026-12/item-0042",
-                      "description": "Only the transcriptions with this `request.reference`.",
+                      "description": "Only the transcriptions with this `request.reference`; no NUL characters nor broken UTF-16.",
                       "disabled": true
                     }
                   ]
@@ -726,19 +810,19 @@
                     {
                       "key": "page",
                       "value": "1",
-                      "description": "The page, from 1. Not together with `cursor`.",
+                      "description": "The page, from 1, in decimal digits. Not together with `cursor`.",
                       "disabled": true
                     },
                     {
                       "key": "limit",
                       "value": "50",
-                      "description": "Size of the page.",
+                      "description": "Size of the page, in decimal digits.",
                       "disabled": true
                     },
                     {
                       "key": "cursor",
                       "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
-                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`.",
+                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`. A cursor altered by hand answers `400`.",
                       "disabled": true
                     },
                     {
@@ -750,7 +834,7 @@
                     {
                       "key": "reference",
                       "value": "batch-2026-12/item-0042",
-                      "description": "Only the transcriptions with this `request.reference`.",
+                      "description": "Only the transcriptions with this `request.reference`; no NUL characters nor broken UTF-16.",
                       "disabled": true
                     }
                   ]
@@ -786,19 +870,19 @@
                     {
                       "key": "page",
                       "value": "1",
-                      "description": "The page, from 1. Not together with `cursor`.",
+                      "description": "The page, from 1, in decimal digits. Not together with `cursor`.",
                       "disabled": true
                     },
                     {
                       "key": "limit",
                       "value": "50",
-                      "description": "Size of the page.",
+                      "description": "Size of the page, in decimal digits.",
                       "disabled": true
                     },
                     {
                       "key": "cursor",
                       "value": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xMVQwOTowMDowMC4wMDBaIiwidXVpZCI6IjViMGM5YTUyLTdmMWUtNGM1OC05ZDBhLTJmNmYzZjFmOGExMSJ9",
-                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`.",
+                      "description": "The `pagination.nextCursor` of the previous page, to read the list by cursor instead of by page. Not together with `page`. A cursor altered by hand answers `400`.",
                       "disabled": true
                     },
                     {
@@ -810,7 +894,7 @@
                     {
                       "key": "reference",
                       "value": "batch-2026-12/item-0042",
-                      "description": "Only the transcriptions with this `request.reference`.",
+                      "description": "Only the transcriptions with this `request.reference`; no NUL characters nor broken UTF-16.",
                       "disabled": true
                     }
                   ]
@@ -1205,7 +1289,7 @@
                 }
               ]
             },
-            "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+            "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
           },
           "response": [
             {
@@ -1231,7 +1315,7 @@
                     }
                   ]
                 },
-                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
               },
               "status": "Accepted",
               "code": 202,
@@ -1267,7 +1351,7 @@
                     }
                   ]
                 },
-                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
               },
               "status": "Accepted",
               "code": 202,
@@ -1303,7 +1387,7 @@
                     }
                   ]
                 },
-                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
               },
               "status": "Bad Request",
               "code": 400,
@@ -1339,7 +1423,7 @@
                     }
                   ]
                 },
-                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
               },
               "status": "Unauthorized",
               "code": 401,
@@ -1375,7 +1459,7 @@
                     }
                   ]
                 },
-                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
               },
               "status": "Forbidden",
               "code": 403,
@@ -1411,7 +1495,7 @@
                     }
                   ]
                 },
-                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
               },
               "status": "Not Found",
               "code": 404,
@@ -1447,7 +1531,7 @@
                     }
                   ]
                 },
-                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`.\n\nScope: transcriptions:write."
+                "description": "The same as the order `cancel_transcription`. A transcription still being worked on is canceled: its jobs not started yet are skipped, its windows and the address of its medium are forgotten and the cached audio is released at once. A transcription that already ended (completed, rejected, failed or canceled) is left as it is, with its result, and the answer shows it: whoever wants another one asks again with a new `request.uuid`. Canceled several times, also at once, it is canceled once. Only the requester that asked for it may cancel it: a transcription of another requester answers `404`, also with `transcriptions:read_all`.\n\nScope: transcriptions:write."
               },
               "status": "Too Many Requests",
               "code": 429,

@@ -21,7 +21,7 @@ Un *ámbito* es un permiso con nombre. Una credencial lleva una lista de ámbito
 |---|---|
 | `transcriptions:read` | Leer las transcripciones propias, sus resultados y los idiomas |
 | `transcriptions:write` | Solicitar y cancelar transcripciones |
-| `transcriptions:read_all` | Leer las transcripciones de todos los solicitantes, también las solicitadas mediante órdenes |
+| `transcriptions:read_all` | Leer las transcripciones de todos los solicitantes, también las solicitadas mediante órdenes; no cancelarlas |
 | `operations:read` | Leer la cola, las métricas y la capacidad del motor |
 
 | Operación | Ámbito |
@@ -177,7 +177,7 @@ La identidad de quien llama es el `id` de su clave o el `sub` de su token. Una s
 |---|---|
 | La identidad que la pidió | Sus propias solicitudes |
 | Otra identidad | `404 not_found`, como si la solicitud no existiera |
-| Una identidad con `transcriptions:read_all` | Todas las solicitudes, también las que llegaron como órdenes |
+| Una identidad con `transcriptions:read_all` | Todas las solicitudes, también las que llegaron como órdenes; solo cancela las suyas |
 
 Un `request.uuid` que ya usó otra identidad responde `409 request_uuid_taken`.
 

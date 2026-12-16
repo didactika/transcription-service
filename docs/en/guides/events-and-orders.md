@@ -94,7 +94,7 @@ Leave `media.url` out to give it later: the request is queued and, when its turn
 
 ### `provide_media`
 
-The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request moves straight to `preparing`, ahead of the plans of its priority still waiting for their turn, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). It is also taken by a request being transcribed that asked for a new address after the previous one expired: its windows go on with it. An order for a request that is not waiting for its medium does nothing; an address that may not be read rejects the request.
+The address of the medium of a request that was ordered without `media.url` and asked for it with `media_requested`. The request moves straight to `preparing`, ahead of the plans of its priority still waiting for their turn, since its turn had come. `media.url` follows the same rules as in `transcribe_media` (allowed hosts, may come sealed). It is also taken by a request being transcribed that asked for a new address after the previous one expired: its windows go on with it. An order for a request that is not waiting for its medium does nothing; an address that may not be read rejects the request. When several `provide_media` for one request arrive before it takes one, the newest by `fired_at` counts, whatever order they arrive in: an older address changes nothing.
 
 ```json
 { "uuid": "4f1d8a2b-7c3e-4d0f-9a2b-3c4d5e6f7a81", "fired_at": "2026-12-11T12:00:02.000Z", "request": { "uuid": "6f2a8b1c-3d4e-4f5a-9b6c-7d8e9f0a1b2c" }, "media": { "url": "https://files.example.org/v1/content/l2ObDTyviJdVwMfE7qxNF0KI1PiZWx91X7ZySamEJu8", "content_type": "audio/mp4" } }
@@ -276,7 +276,7 @@ A result that fits in one event has `part: { "index": 0, "count": 1 }`, so the s
 
 The subscriber stores each message in its inbox and records the order in the queue of the worker (`ORDER_INTAKE`), the orders that arrive together with one statement, and only then acknowledges it. The worker applies the recorded orders in batches of up to 200, in one transaction: cancellations first, then `provide_media`, then the new requests. So the queue of the broker empties as fast as orders arrive, and an order that unblocks work (a cancellation, a medium) never waits behind thousands of others.
 
-Each kind of order is applied together, inside a savepoint. When that fails, only its own writes are undone and its orders are applied one by one: an order that fails is tried again later on its own, counting the attempt and waiting longer each time, while the others are applied. An order that runs out of attempts (`WORKER_MAX_ATTEMPTS`) fails its request with `transcription_failed` (`retries_exhausted`, `side: service`) and raises `notification_generated` with `job_type: ORDER_INTAKE` and `details.order`. When the subscriber stops, it stops taking messages before it writes the orders it holds; it runs a single consumer.
+Each kind of order is applied together, inside a savepoint. When that fails, only its own writes are undone and its orders are applied one by one (the subscriber does the same when it records them: an order the database refuses never takes the others with it): an order that fails is tried again later on its own, counting the attempt and waiting longer each time, while the others are applied. An order that runs out of attempts (`WORKER_MAX_ATTEMPTS`) fails its request with `transcription_failed` (`retries_exhausted`, `side: service`) and raises `notification_generated` with `job_type: ORDER_INTAKE` and `details.order`. When the subscriber stops, it stops taking messages before it writes the orders it holds; it runs a single consumer.
 
 ## Order and repetition
 
@@ -297,7 +297,8 @@ A consumer that keeps, for each request, the `fired_at` of the newest event it a
 
 | Situation | What happens |
 |---|---|
-| The body is not valid | The order is acknowledged and logged. It is never retried |
+| The body is not valid, or a text holds NUL characters or broken UTF-16 | The order is acknowledged and logged. It is never retried |
+| The body has fields this version does not know, at any level | They are left out and the order is taken, so that a sender may add a field before this service reads it |
 | Its signature or a sealed field does not pass the checks | The order is acknowledged and logged as rejected, with the reason. It is never retried, and no event answers it |
 | Processing fails for a passing reason, such as the database being down | The order goes to the queue `ORDER_RETRY_QUEUE` (`<ORDER_QUEUE>.retry` by default) and comes back after `ORDER_RETRY_DELAY_MS` (10 seconds by default) |
 | It has failed `ORDER_MAX_ATTEMPTS` times (5 by default) | The order goes to the queue `ORDER_DEAD_LETTER_QUEUE` (`<ORDER_QUEUE>.dead` by default) and stays there for an operator to look at |
