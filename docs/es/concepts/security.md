@@ -23,7 +23,7 @@ Ambos tipos dan a quien llama una *identidad* y una lista de *ámbitos*. Un ámb
 |---|---|
 | `transcriptions:read` | Leer las transcripciones propias, sus resultados y los idiomas |
 | `transcriptions:write` | Solicitar y cancelar transcripciones |
-| `transcriptions:read_all` | Leer las transcripciones de todos los solicitantes, también las solicitadas mediante órdenes |
+| `transcriptions:read_all` | Leer las transcripciones de todos los solicitantes, también las solicitadas mediante órdenes; no cancelarlas |
 | `operations:read` | Leer la cola, las métricas y la capacidad del motor |
 
 | Situación | Respuesta |
@@ -31,6 +31,7 @@ Ambos tipos dan a quien llama una *identidad* y una lista de *ámbitos*. Un ámb
 | Sin credencial, o con una que no es válida | `401 unauthorized` |
 | Una credencial válida sin el ámbito que necesita la operación | `403 insufficient_scope` |
 | Más de `RATE_LIMIT_PER_MINUTE` peticiones en un minuto desde una misma identidad | `429 rate_limited` |
+| Más de `RATE_LIMIT_PER_MINUTE` autenticaciones fallidas en un minuto desde una misma dirección | `429 rate_limited` para toda petición de esa dirección hasta que termine el minuto, antes de comprobar ninguna credencial |
 
 Todo rechazo se escribe en el registro de auditoría del servicio, igual que toda transcripción solicitada o cancelada a través de la API, con la identidad que lo hizo. El registro de auditoría no guarda contenido ni credenciales.
 
@@ -42,7 +43,9 @@ Los tokens se aceptan solo con firmas asimétricas (`RS256`, `PS256`, `ES256`, `
 
 Una solicitud pertenece a la identidad que la pidió. Otra identidad que la pida recibe `404 not_found`, exactamente igual que si no existiera, de modo que nadie pueda averiguar qué identificadores están en uso.
 
-Solo una identidad con `transcriptions:read_all` lee las solicitudes de todos los solicitantes, incluidas las que llegaron como órdenes desde el bus de mensajes.
+Solo una identidad con `transcriptions:read_all` lee las solicitudes de todos los solicitantes, incluidas las que llegaron como órdenes desde el bus de mensajes. Las lee, nada más: cancelar una solicitud de otro solicitante responde `404 not_found`, y pedir con su `request.uuid` responde `409 request_uuid_taken`.
+
+Cada identidad tiene su propio cupo de `RATE_LIMIT_PER_MINUTE` peticiones por minuto, también cuando varias llaman desde una misma dirección. Cada réplica de la API lleva su propio límite.
 
 ## Qué direcciones se leen
 

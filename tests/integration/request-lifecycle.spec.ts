@@ -7,6 +7,7 @@ import { PrismaService } from "../../src/database/prisma.service";
 import { EventOutbox } from "../../src/modules/events/event-outbox";
 import { MessageSigner } from "../../src/modules/events/security/message-signer";
 import { OperationsService } from "../../src/modules/operations/operations.service";
+import { OrderIntake } from "../../src/modules/orders/order-intake";
 import { ProcessQueueService } from "../../src/modules/queue/process-queue.service";
 import { RequestLedger } from "../../src/modules/requests/request-ledger";
 import { RequestsService } from "../../src/modules/requests/requests.service";
@@ -231,6 +232,41 @@ describe("the life of a request", () => {
         expect(await prisma.request.findMany({ where: { uuid: { in: [first, second] } }, select: { status: true, mediaUrl: true }, orderBy: { mediaUrl: "asc" } })).toEqual([{ status: "PREPARING", mediaUrl: `${MEDIA}/1.mp4` }, { status: "PREPARING", mediaUrl: `${MEDIA}/2.mp4` }]);
         expect(await prisma.request.findUniqueOrThrow({ where: { uuid: refused } })).toMatchObject({ status: "REJECTED", failure: { reason_code: "media_host_not_allowed", attempts: 1 } });
         expect((await prisma.processQueue.findMany({ where: { type: ProcessType.TRANSCRIPTION_PLAN }, orderBy: { id: "asc" } })).map((one) => [one.status, (one.details as Json).skippedReason ?? null])).toEqual([["PENDING", null], ["PENDING", null], ["SKIPPED", "request_failed"]]);
+    });
+
+    it("keeps the newest address of a request, by fired_at, whatever order its provide_media orders arrive in", async () => {
+        const reordered = randomUUID();
+        const staleRefused = randomUUID();
+        const requests = app.get(RequestsService);
+        const provide = (uuid: string, url: string, firedAt: string) => ({ uuid: randomUUID(), fired_at: firedAt, request: { uuid }, media: { url } });
+
+        await requests.submitOrders([order(reordered), order(staleRefused)]);
+        await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
+
+        expect(await requests.provideMedia([
+            provide(reordered, `${MEDIA}/newer.mp4`, "2026-12-11T12:00:02.000Z"),
+            provide(reordered, `${MEDIA}/older.mp4`, "2026-12-11T12:00:01.000Z"),
+            provide(staleRefused, `${MEDIA}/newer.mp4`, "2026-12-11T12:00:02.000Z"),
+            provide(staleRefused, "https://media.example.net/older.mp4", "2026-12-11T12:00:01.000Z"),
+        ])).toBe(2);
+        expect(await prisma.request.findMany({ where: { uuid: { in: [reordered, staleRefused] } }, select: { status: true, mediaUrl: true } })).toEqual([
+            { status: "PREPARING", mediaUrl: `${MEDIA}/newer.mp4` },
+            { status: "PREPARING", mediaUrl: `${MEDIA}/newer.mp4` },
+        ]);
+    });
+
+    it("writes the other orders taken together when the database refuses one of them", async () => {
+        const intake = new OrderIntake(prisma);
+        const fine = randomUUID();
+        const outcomes = await Promise.allSettled([
+            intake.accept({ orderUuid: fine, name: "cancel_transcription", order: { request: { uuid: randomUUID() } } }),
+            intake.accept({ orderUuid: randomUUID(), name: "transcribe_media", order: { request: { reference: "item\u0000-0042" } } }),
+            intake.accept({ orderUuid: randomUUID(), name: "cancel_transcription", order: { request: { uuid: randomUUID() } } }),
+        ]);
+
+        expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+        expect(await prisma.processQueue.count({ where: { type: ProcessType.ORDER_INTAKE } })).toBe(2);
+        expect(await prisma.processQueue.count({ where: { dedupeKey: `ORDER_INTAKE|${fine}` } })).toBe(1);
     });
 
     it("counts a list walked by cursor once, on its first page", async () => {

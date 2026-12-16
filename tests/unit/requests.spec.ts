@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import TranscriptParts from "../../src/modules/assembly/transcript-parts";
 import { EngineError } from "../../src/modules/engine/engine.error";
 import MediaAddress from "../../src/modules/requests/media-address";
-import { TranscribeMediaOrderSchema, TranscriptionBodySchema } from "../../src/modules/requests/request.schemas";
+import { ProvideMediaOrderSchema, TranscribeMediaOrderSchema, TranscriptionBodySchema } from "../../src/modules/requests/request.schemas";
 import FailureSides from "../../src/modules/requests/failure-sides";
 import type { EngineAlerts } from "../../src/modules/transcription/engine-alerts";
 import { EngineOutcomes } from "../../src/modules/transcription/engine-outcomes";
@@ -58,6 +58,39 @@ describe("the bodies", () => {
 
         expect(TranscribeMediaOrderSchema.safeParse({ ...body, request: {} }).success).toBe(false);
         expect(TranscribeMediaOrderSchema.safeParse({ ...body, request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11" } }).success).toBe(true);
+    });
+
+    it("takes an order with fields this version does not know, at any level, and drops them", () => {
+        const envelope = { uuid: "834247f9-d5d8-483b-91c1-190e8b100840", fired_at: "2026-12-11T09:00:01.000Z", trace: "t-100001" };
+        const order = TranscribeMediaOrderSchema.parse({
+            ...envelope,
+            request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", tenant: "example" },
+            media: { url: "https://media.example.org/a.mp4", size_bytes: 100_001 },
+            options: { languages: ["es"], diarization: true, segmentation: { max_chars: 84, max_lines: 2 } },
+        });
+        const provide = ProvideMediaOrderSchema.parse({ ...envelope, request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", tenant: "example" }, media: { url: "https://media.example.org/a.mp4", expires_at: "2026-12-11T10:00:00.000Z" } });
+
+        expect(order).toEqual({
+            uuid: envelope.uuid,
+            fired_at: envelope.fired_at,
+            request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", priority: "normal" },
+            media: { url: "https://media.example.org/a.mp4" },
+            options: { languages: ["es"], word_timestamps: false, segmentation: { max_chars: 84 } },
+        });
+        expect(provide).toEqual({ uuid: envelope.uuid, fired_at: envelope.fired_at, request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11" }, media: { url: "https://media.example.org/a.mp4" } });
+        expect(TranscriptionBodySchema.safeParse({ media: { url: "https://media.example.org/a.mp4", size_bytes: 100_001 } }).success).toBe(false);
+    });
+
+    it.each([
+        ["a NUL character", "item\u0000-0042"],
+        ["half a surrogate pair", "item-\ud800-0042"],
+        ["an orphan low surrogate", "item-\udc00-0042"],
+    ])("refuses text the database cannot store, with %s, in a body and in an order", (_case, reference) => {
+        const order = { uuid: "834247f9-d5d8-483b-91c1-190e8b100840", fired_at: "2026-12-11T09:00:01.000Z", request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11", reference }, media: {} };
+
+        expect(TranscriptionBodySchema.safeParse({ request: { reference }, media: { url: "https://media.example.org/a.mp4" } }).success).toBe(false);
+        expect(TranscribeMediaOrderSchema.safeParse(order).success).toBe(false);
+        expect(TranscriptionBodySchema.safeParse({ request: { reference: "item-😀-0042" }, media: { url: "https://media.example.org/a.mp4" } }).success).toBe(true);
     });
 });
 

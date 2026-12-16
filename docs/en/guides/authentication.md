@@ -21,7 +21,7 @@ A *scope* is a named permission. A credential carries a list of scopes, and each
 |---|---|
 | `transcriptions:read` | Read the own transcriptions, their results and the languages |
 | `transcriptions:write` | Ask for and cancel transcriptions |
-| `transcriptions:read_all` | Read the transcriptions of every requester, also those asked for by orders |
+| `transcriptions:read_all` | Read the transcriptions of every requester, also those asked for by orders; not cancel them |
 | `operations:read` | Read the queue, the metrics and the capacity of the engine |
 
 | Operation | Scope |
@@ -177,7 +177,7 @@ The identity of a caller is the `id` of its key or the `sub` of its token. A req
 |---|---|
 | The identity that asked | Its own requests |
 | Another identity | `404 not_found`, as if the request did not exist |
-| An identity with `transcriptions:read_all` | Every request, also those that arrived as orders |
+| An identity with `transcriptions:read_all` | Every request, also those that arrived as orders; it cancels only its own |
 
 A `request.uuid` already used by another identity answers `409 request_uuid_taken`.
 

@@ -43,6 +43,17 @@ describe("service keys", () => {
         expect(await store().identify(keys.old!.token)).toBeNull();
     });
 
+    it("stops accepting a key once it expires, also while it is remembered", async () => {
+        const keys = await writeKeys([{ id: "brief", expiresAt: new Date(Date.now() + 1500).toISOString() }]);
+        const service = store();
+
+        expect(await service.identify(keys.brief!.token)).not.toBeNull();
+
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+
+        expect(await service.identify(keys.brief!.token)).toBeNull();
+    });
+
     it("stops accepting a key removed from the file, without restarting", async () => {
         const keys = await writeKeys([{ id: "rotating" }]);
         const service = store();

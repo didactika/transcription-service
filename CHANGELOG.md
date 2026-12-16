@@ -8,6 +8,40 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- API, rate limit: the limit counted every caller by its address, because it ran before the
+  credential was checked, so callers behind one address shared one budget and a valid key got
+  `429` for the failures of others. Requests are now counted per identity, and failed
+  authentications per address; an address past the limit is answered `429` before any credential
+  is checked. The health routes are no longer limited. `@nestjs/throttler` is no longer used.
+- API: `transcriptions:read_all` let a requester cancel the transcriptions of others and take
+  their `request.uuid` (`200` with a request that was not its own). It reads them only now:
+  `DELETE` answers `404` and `POST` with their `request.uuid` answers `409 request_uuid_taken`.
+- API: the same `request.uuid` asked for several times at once answered `201` to every call,
+  also to another requester, which got the request of someone else. Exactly one call answers
+  `201` now; the others of the same requester `200`, those of another requester `409`.
+- API and orders: a NUL character or broken UTF-16 in `request.reference`, `media.content_type`
+  or `media.url`, or in the `reference` filter, answered `500`; in an order it made the whole
+  batch of orders recorded with it fail and end in the dead-letter queue. Such text answers
+  `400` and such an order is acknowledged and logged as not following its schema. The
+  subscriber also writes an order alone when the batch it came with is refused, so one order
+  never takes the others with it.
+- API: a cursor altered by hand (a date or uuid that is not one, a negative or non-numeric total)
+  answered `500` or a page with a negative `total`; it answers `400` now. `page` and `limit`
+  take decimal digits only (`0x10` and `1e1` were read as numbers).
+- Orders: a field the service does not know inside `request`, `media` or `options` made the
+  order be ignored while one at the root was accepted, so a sender adding a field lost its orders
+  silently. Unknown fields are left out at every level, as AsyncAPI allows.
+- Orders: when several `provide_media` for one request were applied together, the last to arrive
+  won even when it was the older one, and an older refused address rejected the request despite a
+  newer valid one. The newest by `fired_at` counts now.
+- Service keys: a key remembered after a successful check kept working for up to a minute past its
+  `expires_at`; it stops at its expiry now.
+- API: `413` and `415` are in the contract of `POST /v1/transcriptions`, with the titles
+  `Payload too large` and `Unsupported media type`; AsyncAPI states the limits the service
+  applies to orders (`maxItems`, `maximum`, `maxLength`, `exclusiveMinimum`) and that language
+  codes are taken in any case.
+- Tests build the HTTP server as `main.api.ts` does (query strings read with `qs`, body limit,
+  security headers), so they check what runs.
 - Worker: a kind of work may have a maximum runtime (`maxRuntimeMsFor`); a run past it has its
   signal aborted, so work that can stop does, and counts as a failed attempt, so a stuck call never
   holds a slot for ever. Runners receive the signal. Queueing takes a delay measured by the database

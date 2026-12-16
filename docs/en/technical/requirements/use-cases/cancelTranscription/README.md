@@ -36,7 +36,7 @@ A requester no longer needs a text, or an ordering service withdraws its order. 
 
 ## Preconditions
 
-- Over HTTP, the requester holds `transcriptions:write` and may see the request.
+- Over HTTP, the requester holds `transcriptions:write` and asked for the request itself.
 - On the bus, the order `cancel_transcription` carries `request.uuid`.
 
 ## Postconditions
@@ -59,6 +59,7 @@ A requester no longer needs a text, or an ordering service withdraws its order. 
 | A1 | 1 | The request already ended: completed, rejected, failed or canceled. | Answers `202` with the request as it is, its result kept, and publishes nothing. | End |
 | A2 | 1 | `cancel_transcription` arrives before its `transcribe_media`. | Stores the request as canceled (`canceled_before_arrival`); the order, when it arrives, creates no work. | End |
 | A3 | 1 | `cancel_transcription` names a request past its retention. | Does nothing. | End |
+| A4 | 1 | Over HTTP, the request belongs to another requester, also when the caller holds `transcriptions:read_all`. | Answers `404` and changes nothing. | End |
 
 ## Business rules
 

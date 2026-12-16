@@ -1,9 +1,10 @@
 import { hash } from "@node-rs/argon2";
 import { NestFactory } from "@nestjs/core";
-import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
+import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "../../src/database/prisma.service";
+import RuntimeContext from "../../src/runtime/runtime-context";
 import ServiceKeyFormat from "../../src/modules/auth/service-key.format";
 import { SCOPES } from "../../src/modules/auth/scopes";
 import type { KeySpec, TestKey } from "./types/test-application.types";
@@ -38,8 +39,9 @@ export async function writeKeys(specs: readonly KeySpec[]): Promise<Record<strin
 }
 
 /**
- * Builds the HTTP application as `main.api.ts` does, with the API and the
- * worker modules loaded.
+ * Builds the HTTP application as `main.api.ts` does, on the same server
+ * (query strings, body limit, security headers), with the API and the worker
+ * modules loaded.
  *
  * @returns The application, ready for `inject`.
  */
@@ -47,9 +49,9 @@ export async function createTestApplication(): Promise<NestFastifyApplication> {
     delete process.env.RUNTIME_NAME;
 
     const { AppModule } = await import("../../src/app.module");
-    const adapter = new FastifyAdapter({ bodyLimit: 16 * 1024 * 1024 });
-    const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, { logger: false });
+    const app = await NestFactory.create<NestFastifyApplication>(AppModule, RuntimeContext.httpAdapter(16 * 1024 * 1024, false), { logger: false });
 
+    RuntimeContext.configureHttp(app);
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
 

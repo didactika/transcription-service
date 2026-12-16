@@ -18,8 +18,9 @@ The service has one HTTP API, version 1. This page lists every endpoint. The com
 | Times | ISO 8601 in UTC, by the database clock |
 | Lists | HAL, as @didactika/prisma-autoread writes it: `page`, `limit` or `cursor` in; `data`, `pagination` and `_links` out |
 | Errors | `application/problem+json` with a stable `code`. See [Errors](page:reference/errors) |
-| Rate limit | `RATE_LIMIT_PER_MINUTE` requests per minute and identity, then `429 rate_limited` |
-| Visibility | A requester sees only its own requests unless it has `transcriptions:read_all` |
+| Rate limit | `RATE_LIMIT_PER_MINUTE` requests per minute and identity, and failed authentications per minute and address, then `429 rate_limited`. The health routes are not limited |
+| Visibility | A requester sees only its own requests unless it has `transcriptions:read_all`, which reads the others but never cancels them |
+| Text | Free texts may not hold NUL characters nor broken UTF-16 (half of a surrogate pair): `400 invalid_request` |
 
 Every endpoint that needs a credential can also answer `401 unauthorized`, `403 insufficient_scope` and `429 rate_limited`. The tables below list only the other answers.
 
@@ -77,9 +78,13 @@ Stores the request and queues its plan in one transaction. The body is the same 
 | `201` | The transcription, `queued` |
 | `200` | The `request.uuid` already existed: the transcription as it is, with no new work |
 | `400 invalid_request` | The body does not match the contract |
-| `409 request_uuid_taken` | Another requester already used this `request.uuid` |
+| `409 request_uuid_taken` | Another requester already used this `request.uuid`, also when the caller has `transcriptions:read_all` |
 | `409 request_uuid_expired` | This `request.uuid` belonged to a transcription past its retention; ask with a new one |
+| `413 payload_too_large` | The body is larger than `BODY_LIMIT_BYTES` |
+| `415 unsupported_media_type` | The body is not `application/json` |
 | `422 media_host_not_allowed` | The address of the medium may not be read |
+
+The same `request.uuid` asked for several times at once creates one transcription: one answer is `201`, the others of the same requester `200` and those of another requester `409`.
 
 Guide: [Transcribe a medium](page:guides/transcribe-a-medium).
 
@@ -91,9 +96,9 @@ GET /v1/transcriptions?page=1&limit=50&status=completed&reference=batch-2026-12/
 
 | Query parameter | Type | Meaning |
 |---|---|---|
-| `page` | Whole number from 1, default 1 | The page; not with `cursor` |
-| `limit` | Whole number, 1 to 200, default 50 | Size of the page |
-| `cursor` | Text | The `pagination.nextCursor` of the previous page; not with `page` |
+| `page` | Whole number from 1 in decimal digits, default 1 | The page; not with `cursor` |
+| `limit` | Whole number, 1 to 200, in decimal digits, default 50 | Size of the page |
+| `cursor` | Text | The `pagination.nextCursor` of the previous page; not with `page`. A cursor altered by hand answers `400` |
 | `status` | One of the statuses | Only the transcriptions in this status |
 | `reference` | Text, at most 200 characters | Only the transcriptions with this `request.reference` |
 
@@ -157,7 +162,9 @@ The same as the order `cancel_transcription`. A transcription still being worked
 |---|---|
 | `202` | The transcription, `canceled`, or as it ended when it had ended already |
 | `400 invalid_request` | `uuid` is not a uuid |
-| `404 not_found` | It does not exist, or belongs to another requester |
+| `404 not_found` | It does not exist, or belongs to another requester, also when the caller has `transcriptions:read_all` |
+
+Canceled several times, also at once, a transcription is canceled once and `transcription_canceled` is published once.
 
 ### Read the result
 

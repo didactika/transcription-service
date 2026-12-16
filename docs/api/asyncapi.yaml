@@ -23,6 +23,11 @@ info:
     internal database identifier ever travels, and every identifier that is a uuid is called
     `uuid`.
 
+    **Reading orders.** An order may carry fields this version does not know, at any level: they
+    are left out and the order is taken, so that a sender may add a field before this service
+    reads it. An order that does not follow its schema otherwise (a missing or wrong field, text
+    with NUL characters or broken UTF-16) is acknowledged and logged, never retried.
+
     **The `request` object.** An order carries `uuid`, `reference` and `priority`: `uuid` is
     chosen by the requester, recognises the answer and makes a repeated order create no new
     work; `reference` is an opaque text of the requester (at most 200 characters, no secrets, no
@@ -111,7 +116,9 @@ operations:
     summary: Give the address of the medium of a request waiting for it, which goes back to the queue ahead of the others of its priority.
     description: >-
       An order for a request that is not waiting for its medium does nothing. An address that may
-      not be read fails the request with `transcription_failed`.
+      not be read fails the request with `transcription_failed`. When several orders give the
+      medium of one request before it takes one, the newest by `fired_at` counts, whatever order
+      they arrive in: an older address changes nothing.
     messages: [{$ref: '#/channels/provideMedia/messages/ProvideMedia'}]
   sendMediaRequested:
     action: send
@@ -548,7 +555,7 @@ components:
       required: [uuid]
       properties:
         uuid: { type: string, format: uuid, description: 'Chosen by the requester. It recognises the answer and makes a repeated order create no new work.' }
-        reference: { type: string, maxLength: 200, description: 'Opaque text of the requester, given back unchanged. No secrets or personal data.' }
+        reference: { type: string, maxLength: 200, description: 'Opaque text of the requester, given back unchanged. No secrets or personal data, no NUL characters nor broken UTF-16.' }
         priority: { type: string, enum: [high, normal, low], default: normal, description: Orders the queue. }
     RequestReference:
       type: object
@@ -561,16 +568,16 @@ components:
       type: object
       required: [url]
       properties:
-        url: { type: string, pattern: '^(https://|sealed:v1:)', description: 'An HTTPS address readable for a while, or that address sealed for this service (`sealed:v1:…`, opened with `EVENT_ENCRYPTION_KEY_FILE`; see the Signed trait). Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
-        content_type: { type: string, description: 'Media type, when the requester knows it.' }
-        duration_seconds: { type: number, description: 'Hint; the service measures the medium itself.' }
+        url: { type: string, pattern: '^(https://|sealed:v1:)', description: 'An HTTPS address readable for a while, at most 4096 characters once opened, or that address sealed for this service (`sealed:v1:…`, opened with `EVENT_ENCRYPTION_KEY_FILE`; see the Signed trait). Only hosts of `MEDIA_ALLOWED_HOSTS` are read.' }
+        content_type: { type: string, maxLength: 255, description: 'Media type, when the requester knows it.' }
+        duration_seconds: { type: number, exclusiveMinimum: 0, description: 'Hint; the service measures the medium itself.' }
     OrderMedia:
       type: object
       description: 'The medium of an order; without url, the address is asked for with media_requested when the turn comes.'
       properties:
-        url: { type: string, pattern: '^(https://|sealed:v1:)' }
-        content_type: { type: string }
-        duration_seconds: { type: number }
+        url: { type: string, pattern: '^(https://|sealed:v1:)', description: 'At most 4096 characters once opened.' }
+        content_type: { type: string, maxLength: 255 }
+        duration_seconds: { type: number, exclusiveMinimum: 0 }
     Options:
       type: object
       properties:
@@ -579,12 +586,14 @@ components:
           description: >-
             Languages expected in the speech. Empty or left out: detect among all. One: that
             language is taken as given and nothing is detected. Several: detection chooses only
-            among them.
+            among them. A code in upper case or with spaces around it is taken and written in lower
+            case.
+          maxItems: 16
           items: { $ref: '#/components/schemas/LanguageCode' }
         word_timestamps: { type: boolean, default: false, description: 'Keep the timing of every word. Words never travel in an event.' }
         segmentation:
           type: object
-          properties: { max_chars: {type: integer, minimum: 10}, max_seconds: {type: number, exclusiveMinimum: 0} }
+          properties: { max_chars: {type: integer, minimum: 10, maximum: 1000}, max_seconds: {type: number, exclusiveMinimum: 0, maximum: 60} }
     DetectedLanguage:
       type: object
       required: [language, speech_seconds, share, confidence]
