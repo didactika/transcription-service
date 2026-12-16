@@ -50,6 +50,11 @@ const REQUEST_JOBS: ReadonlySet<ProcessType> = new Set([
  * engine itself, which works them out from the cores and the memory of its
  * container.
  *
+ * Each route names the kinds its runs may queue or make claimable
+ * (`feeds`), which the worker looks for again as soon as one ends: a window
+ * that starts or an assembly that ends makes room in the reserve or the
+ * pipeline, so both feed the plans.
+ *
  * A job that ends in FAILED publishes `notification_generated` in the same
  * transaction that records the failure, and, when it belongs to a request,
  * fails the request and publishes `transcription_failed`; an order that could
@@ -96,10 +101,18 @@ export class ServiceWorker extends RoutedWorker {
         this.minIntervalMs = config.getOrThrow<number>("WORKER_POLL_MIN_MS");
         this.maxIntervalMs = config.getOrThrow<number>("WORKER_POLL_MAX_MS");
         this.routes = {
-            [ProcessType.ORDER_INTAKE]: { runner: intake, concurrency: 2 },
-            [ProcessType.TRANSCRIPTION_PLAN]: { runner: plan, get concurrency() { return Math.min(plans, engine.prepareWidth); } },
-            [ProcessType.TRANSCRIPTION_WINDOW]: { runner: window, get concurrency() { return cap > 0 ? Math.min(cap, engine.slots) : engine.slots; } },
-            [ProcessType.TRANSCRIPTION_ASSEMBLY]: { runner: assembly, concurrency: 2 },
+            [ProcessType.ORDER_INTAKE]: { runner: intake, concurrency: 2, feeds: [ProcessType.TRANSCRIPTION_PLAN, ProcessType.TRANSCRIPTION_WINDOW, ProcessType.MEDIA_RELEASE] },
+            [ProcessType.TRANSCRIPTION_PLAN]: {
+                runner: plan,
+                get concurrency() { return Math.min(plans, engine.prepareWidth); },
+                feeds: [ProcessType.TRANSCRIPTION_WINDOW, ProcessType.TRANSCRIPTION_ASSEMBLY, ProcessType.MEDIA_RELEASE],
+            },
+            [ProcessType.TRANSCRIPTION_WINDOW]: {
+                runner: window,
+                get concurrency() { return cap > 0 ? Math.min(cap, engine.slots) : engine.slots; },
+                feeds: [ProcessType.TRANSCRIPTION_ASSEMBLY, ProcessType.MEDIA_RELEASE, ProcessType.TRANSCRIPTION_PLAN],
+            },
+            [ProcessType.TRANSCRIPTION_ASSEMBLY]: { runner: assembly, concurrency: 2, feeds: [ProcessType.MEDIA_RELEASE, ProcessType.TRANSCRIPTION_PLAN] },
             [ProcessType.MEDIA_RELEASE]: { runner: release, concurrency: 2 },
             [ProcessType.RETENTION_CLEANUP]: { runner: retention, concurrency: 1 },
         };
@@ -203,25 +216,41 @@ export class ServiceWorker extends RoutedWorker {
      * (being prepared, its medium given) is always claimable. The rest stay in
      * their place in the queue without being looked at.
      *
+     * The first plan is found once per claim, as a subquery that does not
+     * depend on the candidate, rather than by asking of every candidate
+     * whether a plan comes before it: with two thousand requests waiting, that
+     * question cost a scan of the queue per candidate. The status of the
+     * request of a plan is read by its primary key, as a subquery of one row
+     * per plan, never as a join: with statistics taken before a bulk arrived,
+     * the planner believed few requests were queued and joined every plan
+     * with every queued request, a claim of 160 ms instead of 4.
+     *
      * @returns The condition on a candidate plan.
      */
     private planCondition(): Prisma.Sql {
         const limits = this.scheduling.limits();
         const list = (statuses: readonly RequestStatus[]): Prisma.Sql => Prisma.join(statuses.map((status) => Prisma.sql`${status}::"transcription"."RequestStatus"`));
+        const statusOf = (job: string): Prisma.Sql => Prisma.sql`(SELECT s."status" FROM "transcription"."request" s WHERE s."uuid" = (${Prisma.raw(job)}."details"->>'requestUuid')::uuid)`;
         const claimed = Prisma.sql`(SELECT count(*) FROM "operations"."process_queue" claimed
-            JOIN "transcription"."request" cr ON cr."uuid" = (claimed."details"->>'requestUuid')::uuid AND cr."status" = 'QUEUED'
-            WHERE claimed."type" = 'TRANSCRIPTION_PLAN' AND claimed."status" = 'PROCESSING')`;
+            WHERE claimed."type" = 'TRANSCRIPTION_PLAN' AND claimed."status" = 'PROCESSING' AND ${statusOf("claimed")} = 'QUEUED')`;
 
         return Prisma.sql`(
             NOT EXISTS (SELECT 1 FROM "transcription"."request" r WHERE r."uuid" = (candidate."details"->>'requestUuid')::uuid AND r."status" = 'QUEUED')
             OR (
                 (SELECT count(*) FROM "transcription"."request" WHERE "status" IN (${list(RESERVE_STATUSES)})) + ${claimed} < ${limits.preparedReserve}
                 AND (SELECT count(*) FROM "transcription"."request" WHERE "status" IN (${list(PIPELINE_STATUSES)})) + ${claimed} < ${limits.pipelineRequests}
-                AND NOT EXISTS (
-                    SELECT 1 FROM "operations"."process_queue" earlier
-                    JOIN "transcription"."request" er ON er."uuid" = (earlier."details"->>'requestUuid')::uuid AND er."status" = 'QUEUED'
-                    WHERE earlier."type" = 'TRANSCRIPTION_PLAN' AND earlier."status" IN ('PENDING', 'RETRYING') AND earlier."available_at" <= now()
-                      AND (earlier."priority", earlier."available_at", earlier."id") < (candidate."priority", candidate."available_at", candidate."id"))
+                AND candidate."id" = (
+                    SELECT first."id" FROM (
+                        (SELECT q."id", q."priority", q."available_at" FROM "operations"."process_queue" q
+                            WHERE q."type" = 'TRANSCRIPTION_PLAN' AND q."status" = 'PENDING' AND q."available_at" <= now() AND ${statusOf("q")} = 'QUEUED'
+                            ORDER BY q."priority", q."available_at", q."id" LIMIT 1)
+                        UNION ALL
+                        (SELECT q."id", q."priority", q."available_at" FROM "operations"."process_queue" q
+                            WHERE q."type" = 'TRANSCRIPTION_PLAN' AND q."status" = 'RETRYING' AND q."available_at" <= now() AND ${statusOf("q")} = 'QUEUED'
+                            ORDER BY q."priority", q."available_at", q."id" LIMIT 1)
+                    ) first
+                    ORDER BY first."priority", first."available_at", first."id"
+                    LIMIT 1)
             )
         )`;
     }
@@ -237,31 +266,41 @@ export class ServiceWorker extends RoutedWorker {
      * as many requests as slots, or more, one window each, in that order. With
      * a number, it is the most windows of any request at once.
      *
-     * The windows of a request are found by the expression index on
-     * `details->>'requestUuid'` of the windows.
+     * The windows a request runs and has due ahead of a candidate (its
+     * *level*) and the share of every request are worked out together, in
+     * one pass over the open windows that does not depend on the candidate:
+     * the claim reads the windows running or due once, whatever their number,
+     * instead of counting the windows of the request of every candidate it
+     * looks at.
      *
      * @returns The condition on a candidate window.
      */
     private windowCondition(): Prisma.Sql {
         const limits = this.scheduling.limits();
-        const mine = Prisma.sql`(SELECT count(*) FROM "operations"."process_queue" mine
-            WHERE mine."type" = 'TRANSCRIPTION_WINDOW' AND (mine."details"->>'requestUuid') = (candidate."details"->>'requestUuid')
-              AND (mine."status" = 'PROCESSING'
-                   OR (mine."status" IN ('PENDING', 'RETRYING') AND mine."available_at" <= now() AND (mine."priority", mine."id") < (candidate."priority", candidate."id"))))`;
+        const share = limits.windowsPerRequest !== null
+            ? Prisma.sql`${limits.windowsPerRequest}::int`
+            : Prisma.sql`${limits.slots}::int / r."count" + CASE WHEN r."rank" < ${limits.slots}::int % r."count" THEN 1 ELSE 0 END`;
 
-        if (limits.windowsPerRequest !== null) return Prisma.sql`${mine} < ${limits.windowsPerRequest}`;
-
-        const ranked = Prisma.sql`(SELECT array_agg("request" ORDER BY "first_priority", "first_id") FROM (
-            SELECT active."details"->>'requestUuid' AS "request", min(active."priority") AS "first_priority", min(active."id") AS "first_id"
-            FROM "operations"."process_queue" active
-            WHERE active."type" = 'TRANSCRIPTION_WINDOW'
-              AND (active."status" = 'PROCESSING' OR (active."status" IN ('PENDING', 'RETRYING') AND active."available_at" <= now()))
-            GROUP BY 1) "requests")`;
-        const slots = Prisma.sql`${limits.slots}::int`;
-        const count = Prisma.sql`greatest(cardinality(${ranked}), 1)`;
-        const rank = Prisma.sql`coalesce(array_position(${ranked}, candidate."details"->>'requestUuid'), 1) - 1`;
-
-        return Prisma.sql`${mine} < (${slots} / ${count} + CASE WHEN ${rank} < ${slots} % ${count} THEN 1 ELSE 0 END)`;
+        return Prisma.sql`candidate."id" IN (
+            WITH "open" AS (
+                SELECT q."id", q."status", COALESCE(q."details"->>'requestUuid', '') AS "request", q."priority"
+                FROM "operations"."process_queue" q
+                WHERE q."type" = 'TRANSCRIPTION_WINDOW'
+                  AND (q."status" = 'PROCESSING' OR (q."status" IN ('PENDING', 'RETRYING') AND q."available_at" <= now()))
+            ),
+            "requests" AS (
+                SELECT "request", count(*) FILTER (WHERE "status" = 'PROCESSING') AS "running",
+                       row_number() OVER (ORDER BY min("priority"), min("id")) - 1 AS "rank",
+                       count(*) OVER () AS "count"
+                FROM "open" GROUP BY "request"
+            ),
+            "leveled" AS (
+                SELECT o."id", r."running" + row_number() OVER (PARTITION BY o."request" ORDER BY o."priority", o."id") - 1 AS "level", ${share} AS "share"
+                FROM "open" o JOIN "requests" r ON r."request" = o."request"
+                WHERE o."status" <> 'PROCESSING'
+            )
+            SELECT "id" FROM "leveled" WHERE "level" < "share"
+        )`;
     }
 
     /**

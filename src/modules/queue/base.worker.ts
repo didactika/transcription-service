@@ -200,6 +200,19 @@ export abstract class BaseWorker {
     }
 
     /**
+     * The kinds of work a run of this kind may queue: once one finishes, they
+     * are looked for again at once, even if the pass found none a moment ago.
+     * None by default, which leaves them to the next look at the queue, at
+     * most {@link BaseWorker.refillMs} later.
+     *
+     * @param _type - The kind that finished.
+     * @returns The kinds it may have queued.
+     */
+    protected kindsFedBy(_type: ProcessType): readonly ProcessType[] {
+        return [];
+    }
+
+    /**
      * A further condition a row must satisfy before this worker claims it.
      *
      * Nothing by default. A worker whose work has an order of its own overrides
@@ -257,13 +270,14 @@ export abstract class BaseWorker {
         const runningKinds = new Map<number, ProcessType>();
         const finished: FinishedProcess[] = [];
         const signal: { wake: (() => void) | null } = { wake: null };
+        const exhausted = new Map<ProcessType, number>();
         let completed = 0;
         let lastPeriodicAt = Date.now();
 
         for (;;) {
             if (!this.shuttingDown) {
                 try {
-                    for (const process of await this.claimWhatThereIsRoomFor(runningKinds)) {
+                    for (const process of await this.claimWhatThereIsRoomFor(runningKinds, exhausted)) {
                         this.hold(process.id);
                         runningKinds.set(process.id, process.type);
                         void this.runTracked(process).then((one) => {
@@ -284,6 +298,8 @@ export abstract class BaseWorker {
                 runningKinds.delete(one.process.id);
                 this.letGo(one.process.id);
 
+                for (const kind of [one.process.type, ...this.kindsFedBy(one.process.type)]) exhausted.delete(kind);
+
                 try {
                     await this.settle(one, runningKinds.size);
                     completed += 1;
@@ -297,6 +313,7 @@ export abstract class BaseWorker {
             if (Date.now() - lastPeriodicAt >= this.refillMs) {
                 lastPeriodicAt = Date.now();
                 await this.runPeriodicWork();
+                exhausted.clear();
             }
         }
     }
@@ -307,11 +324,24 @@ export abstract class BaseWorker {
      * A kind already at its number is not asked for at all, so a worker whose
      * heavy work is full still picks up the light work beside it.
      *
+     * Nor is a kind that, within this pass, came back with less than it was
+     * asked for less than {@link BaseWorker.refillMs} ago: the queue had
+     * nothing more of it to give, and asking again after every process that
+     * finishes, as the pass would, is one statement per kind per process for
+     * nothing. Measured under a bulk, those empty claims were most of what the
+     * worker asked the database, and one of them ran the whole loop at the
+     * pace of its own statement. A kind is asked for again as soon as one of
+     * its own processes finishes, or one of a kind that feeds it
+     * ({@link BaseWorker.kindsFedBy}); other work of it that arrives meanwhile
+     * is claimed on the next look, at most `refillMs` later.
+     *
      * @param runningKinds - What each process now running is.
+     * @param exhausted - Until when each kind found empty in this pass is not asked for.
      * @returns The processes claimed, of every kind that had room.
      */
     private async claimWhatThereIsRoomFor(
         runningKinds: ReadonlyMap<number, ProcessType>,
+        exhausted: Map<ProcessType, number>,
     ): Promise<ProcessQueue[]> {
         const inFlight = new Map<ProcessType, number>();
 
@@ -325,14 +355,19 @@ export abstract class BaseWorker {
             const type = kind as ProcessType;
             const free = (room ?? 0) - (inFlight.get(type) ?? 0);
 
-            if (free <= 0) continue;
+            if (free <= 0 || (exhausted.get(type) ?? 0) > Date.now()) continue;
 
-            claimed.push(...await this.queue.claim(
+            const taken = await this.queue.claim(
                 [type],
                 free,
                 this.workerId,
                 this.claimCondition(type),
-            ));
+            );
+
+            if (taken.length < free) exhausted.set(type, Date.now() + this.refillMs);
+            else exhausted.delete(type);
+
+            claimed.push(...taken);
         }
 
         return claimed;

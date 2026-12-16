@@ -1,3 +1,5 @@
+import type { PoolConfig } from "pg";
+
 /**
  * Builds the connection string Prisma reads from the parts the deployment sets.
  *
@@ -61,5 +63,42 @@ export default class DatabaseUrlUtils {
         if (process.env.DB_PGBOUNCER === "true") parameters.set("pgbouncer", "true");
 
         return `postgresql://${user}:${password}@${host}:${port}/${name}?${parameters.toString()}`;
+    }
+
+    /**
+     * The settings of the connection pool of a process, read from its
+     * connection string.
+     *
+     * The pool is `pg`'s, behind the Prisma driver adapter, and `pg` does not
+     * read `connection_limit` nor `pool_timeout`: left to itself it opens ten
+     * connections whatever the address says and lets a query wait for one for
+     * ever. Both are read here and given to the pool as `max` and
+     * `connectionTimeoutMillis`, so the address means what it says.
+     *
+     * Every connection also starts with `jit=off`. The statements of this
+     * service are short and run thousands of times; the planner adds up the
+     * cost of the subqueries of a claim as if each ran once per row, and past
+     * `jit_above_cost` PostgreSQL compiles the statement before running it,
+     * every time: measured, a claim of 13 ms spent 450 ms compiling. Not set
+     * behind a PgBouncer in transaction mode, which refuses startup options
+     * (there, `ALTER ROLE ... SET jit = off`), nor when the address already
+     * names `options` of its own.
+     *
+     * @param connectionString - The connection string of the process.
+     * @returns The settings of its pool.
+     */
+    public static poolConfig(connectionString: string): PoolConfig {
+        const parameters = new URL(connectionString).searchParams;
+        const limit = Number(parameters.get("connection_limit") ?? this.DEFAULT_CONNECTION_LIMIT);
+        const timeout = Number(parameters.get("pool_timeout") ?? this.DEFAULT_POOL_TIMEOUT);
+        const config: PoolConfig = {
+            connectionString,
+            max: Number.isInteger(limit) && limit > 0 ? limit : Number(this.DEFAULT_CONNECTION_LIMIT),
+            connectionTimeoutMillis: Number.isFinite(timeout) && timeout >= 0 ? Math.round(timeout * 1000) : Number(this.DEFAULT_POOL_TIMEOUT) * 1000,
+        };
+
+        if (parameters.get("pgbouncer") !== "true" && !parameters.has("options")) config.options = "-c jit=off";
+
+        return config;
     }
 }

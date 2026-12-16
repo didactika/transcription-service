@@ -33,7 +33,9 @@ function positiveInteger(value: string | undefined, fallback: number): number {
 
 /**
  * The Prisma 7 client of the service, backed by `@prisma/adapter-pg` and
- * connected and disconnected with the application context.
+ * connected and disconnected with the application context. Its pool takes
+ * its size, its wait and `jit=off` from the connection string
+ * ({@link DatabaseUrlUtils.poolConfig}).
  */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
@@ -44,7 +46,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
     public constructor() {
         const connectionString = DatabaseUrlUtils.ensure();
-        const pool = new Pool({ connectionString });
+        const pool = new Pool(DatabaseUrlUtils.poolConfig(connectionString));
         const adapter = new PrismaPg(pool);
 
         super({

@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { Prisma, ProcessStatus } from "@prisma/client";
 import { PrismaService } from "../../database/prisma.service";
 
@@ -19,7 +20,10 @@ const COUNTED: readonly ProcessStatus[] = [ProcessStatus.PENDING, ProcessStatus.
 export class OperationsService {
     private queueCache: { at: number; value: Promise<{ types: Record<string, unknown>[] }> } | null = null;
 
-    public constructor(private readonly prisma: PrismaService) {}
+    public constructor(
+        private readonly prisma: PrismaService,
+        private readonly config: ConfigService,
+    ) {}
 
     /**
      * The queue by type of job: only the jobs that wait, run or failed are
@@ -66,14 +70,18 @@ export class OperationsService {
      * The figures of the last hour.
      *
      * Raw SQL for the calls to the engine because the average reads
-     * `durationMs` inside `details`, which Prisma cannot aggregate.
+     * `durationMs` inside `details`, which Prisma cannot aggregate; they are
+     * found by the index on `updated_at`. The figures of the messaging
+     * library are read in the namespace of the service, which is what lets
+     * the index on `(namespace, timestamp)` find the last hour instead of
+     * reading every figure kept.
      *
      * @returns Messaging, queue and calls to the engine.
      */
     public async metrics(): Promise<Record<string, unknown>> {
         const since = new Date(Date.now() - WINDOW_SECONDS * 1000);
         const [metricRows, queue, calls] = await Promise.all([
-            this.prisma.resilientMqMetricEvent.groupBy({ by: ["name"], where: { timestamp: { gte: since } }, _count: { _all: true } }),
+            this.prisma.resilientMqMetricEvent.groupBy({ by: ["name"], where: { namespace: this.config.getOrThrow<string>("EVENT_NAMESPACE"), timestamp: { gte: since } }, _count: { _all: true } }),
             this.queue(),
             this.prisma.$queryRaw<{ operation: string; total: bigint; retrying: bigint; failed: bigint; average_ms: number | null }[]>(Prisma.sql`
                 SELECT "operation",
