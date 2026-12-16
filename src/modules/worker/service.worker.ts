@@ -119,6 +119,19 @@ export class ServiceWorker extends RoutedWorker {
     }
 
     /**
+     * A job that did not fail is written with the others that ended with it;
+     * a failed job is written on its own, in the transaction that fails what
+     * it belongs to.
+     *
+     * @param _process - The job.
+     * @param update - What its run decided.
+     * @returns The update to write with the others, or null for a failed job.
+     */
+    protected override writtenWithOthers(_process: ProcessQueue, update: ProcessUpdate): ProcessUpdate | null {
+        return update.status === ProcessStatus.FAILED ? null : update;
+    }
+
+    /**
      * Writes the result of a job; a job that ran out of attempts also fails its
      * request and raises an alert, all in one transaction.
      *

@@ -2,7 +2,7 @@ import { ProcessStatus, ProcessType, type ProcessQueue } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { BaseWorker } from "../../src/modules/queue/base.worker";
 import type { ProcessQueueService } from "../../src/modules/queue/process-queue.service";
-import type { ProcessOutcome } from "../../src/types/queue/process-queue.types";
+import type { ClaimRoom, ProcessOutcome } from "../../src/types/queue/process-queue.types";
 
 const [BUSY, EMPTY, FED] = Object.values(ProcessType) as ProcessType[];
 
@@ -29,16 +29,16 @@ class CountingWorker extends BaseWorker {
 
     public constructor(private readonly pending: ProcessQueue[], private readonly feeding: boolean) {
         super({
-            claim: async (types: readonly ProcessType[], limit: number): Promise<ProcessQueue[]> => {
-                this.asked.set(types[0]!, (this.asked.get(types[0]!) ?? 0) + 1);
+            claimEach: async (rooms: readonly ClaimRoom[]): Promise<ProcessQueue[]> => {
+                for (const room of rooms) this.asked.set(room.type, (this.asked.get(room.type) ?? 0) + 1);
 
-                const taken = pending.filter((one) => types.includes(one.type)).slice(0, limit);
+                const taken = rooms.flatMap((room) => pending.filter((one) => one.type === room.type).slice(0, Math.max(0, room.limit)));
 
                 taken.forEach((one) => pending.splice(pending.indexOf(one), 1));
 
                 return await Promise.resolve(taken);
             },
-            saveResults: async (): Promise<void> => { await Promise.resolve(); },
+            saveMany: async (updates: readonly { id: number }[]): Promise<Set<number>> => await Promise.resolve(new Set(updates.map((update) => update.id))),
             countByType: async (): Promise<number> => await Promise.resolve(pending.length),
             extendLease: async (): Promise<number> => await Promise.resolve(0),
             release: async (): Promise<number> => await Promise.resolve(0),
