@@ -168,7 +168,7 @@ def test_the_capacity_tells_the_threads_of_every_part_against_the_cores(engine_u
     assert capacity["thread_budget"] == {"slots": 1, "analysis": 1, "downloads": 2, "total": 4, "cores": 2}
 
 
-def test_a_grant_gone_or_a_store_down_answer_their_codes(engine_url, media_server):
+def test_a_revoked_address_or_a_store_down_answer_their_codes(engine_url, media_server):
     base, _engine = engine_url
     media_server.status["/gone.wav"] = 410
     media_server.status["/unavailable.wav"] = 503

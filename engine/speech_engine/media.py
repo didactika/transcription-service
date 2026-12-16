@@ -140,11 +140,10 @@ class AddressGuard:
 def failure_of_status(status: int, retry_after: str | None = None) -> EngineError:
     """The error of an address that answered with an HTTP error.
 
-    401, 403 and 410 say that the address no longer gives access, as a read grant that
-    expired or was revoked does (`410 grant_gone`): the service then asks for a new address.
-    404 says that nothing is there. Anything else, such as a store whose provider is down
-    for a while (`503 provider_unavailable`, 502, 504) or a limit of requests (429), may pass:
-    the reading is tried again later.
+    401, 403 and 410 say that the address no longer gives access, as a signed address that
+    expired or was revoked does: the service then asks for a new address. 404 says that
+    nothing is there. Anything else, such as a store that is down for a while (502, 503,
+    504) or a limit of requests (429), may pass: the reading is tried again later.
 
     :param status: The HTTP status.
     :param retry_after: The `Retry-After` the address sent, if any; told in the message.
