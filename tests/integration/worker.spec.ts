@@ -63,7 +63,7 @@ describe("the background work", () => {
         await prisma.engineCall.create({ data: { callKey: `transcribe:${REQUEST_UUID}:2`, operation: "transcribe", status: "retrying", attempts: 6 } });
         await prisma.engineCall.create({ data: { callKey: `transcribe:${REQUEST_UUID}:1`, operation: "transcribe", status: "completed" } });
 
-        const job = await prisma.processQueue.create({ data: { type: ProcessType.TRANSCRIPTION_WINDOW, status: ProcessStatus.PROCESSING, details: { requestUuid: REQUEST_UUID, index: 2, failureCode: "engine_unavailable" } } });
+        const job = await prisma.processQueue.create({ data: { type: ProcessType.TRANSCRIPTION_WINDOW, status: ProcessStatus.PROCESSING, lockedBy: (app.get(ServiceWorker) as unknown as { workerId: string }).workerId, details: { requestUuid: REQUEST_UUID, index: 2, failureCode: "engine_unavailable" } } });
         const worker = app.get(ServiceWorker) as unknown as { saveResult(process: unknown, update: unknown): Promise<void> };
 
         await worker.saveResult(job, { id: job.id, status: ProcessStatus.FAILED, attempts: 6, details: job.details, lastError: "EngineError: The engine failed" });
@@ -81,7 +81,7 @@ describe("the background work", () => {
 
     it("only raises the alert when a job that belongs to no request fails", async () => {
         const prisma = app.get(PrismaService);
-        const job = await prisma.processQueue.create({ data: { type: ProcessType.MEDIA_RELEASE, status: ProcessStatus.PROCESSING, details: { mediaId: "6f1f2b5e-6c1e-4d5e-9f00-000000000001" } } });
+        const job = await prisma.processQueue.create({ data: { type: ProcessType.MEDIA_RELEASE, status: ProcessStatus.PROCESSING, lockedBy: (app.get(ServiceWorker) as unknown as { workerId: string }).workerId, details: { mediaId: "6f1f2b5e-6c1e-4d5e-9f00-000000000001" } } });
 
         await (app.get(ServiceWorker) as unknown as { saveResult(process: unknown, update: unknown): Promise<void> }).saveResult(job, { id: job.id, status: ProcessStatus.FAILED, attempts: 6, details: job.details });
 

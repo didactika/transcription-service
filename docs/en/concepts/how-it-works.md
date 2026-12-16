@@ -99,7 +99,8 @@ Orders may arrive in any order. If the order to cancel arrives before the order 
 
 | What fails | What happens |
 |---|---|
-| A worker dies | Its jobs stay reserved until their *lease* (the reservation, five minutes with the default settings) expires; another worker then takes them. Only those jobs repeat, and a window already saved is skipped |
+| A worker dies | Its jobs stay reserved until their *lease* (the reservation, five minutes with the default settings) expires; another worker then takes them, and the lost run counts as an attempt, so a job that keeps stopping its worker fails at `WORKER_MAX_ATTEMPTS`. A late result of the dead worker is discarded: only the worker that holds the lease can write it |
+| A job keeps waiting | Every wait is counted from the first one; after six hours of waits the job fails and says what it was waiting for |
 | The engine dies or restarts | The calls fail and the jobs are tried again later, each time after a longer wait. A window whose audio the engine lost has the medium prepared again and then transcribes |
 | The engine is full | It answers `429`; the job waits for the time the engine asked and no attempt is spent |
 | The medium cannot be read for now | The job is tried again later |
