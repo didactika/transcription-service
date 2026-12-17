@@ -5,6 +5,7 @@ import pytest
 
 from speech_engine.capacity import work_out
 from speech_engine.catalogue import Catalogue, parse_routes, select
+from speech_engine.errors import EngineError
 from speech_engine.library import LIBRARY
 
 
@@ -161,3 +162,44 @@ def test_an_analysis_lane_is_planned_with_the_figure_of_the_model_that_identifie
     assert large.analysis_memory_bytes == 256 * 1024**2
     medium_alone = select(model="whisper-medium", identifier="whisper-medium")
     assert medium_alone.analysis_memory_bytes == medium_alone.slot_memory_bytes
+
+
+def test_only_cohere_transcribe_writes_clean_transcripts_and_each_model_declares_its_clip():
+    for entry in LIBRARY["models"]:
+        cohere = entry["adapter"] == "cohere"
+        assert entry["transcript_modes"] == (["verbatim", "clean"] if cohere else ["verbatim"])
+        assert entry["clip_seconds"] == (35 if cohere else 30)
+    catalogue = Catalogue.build(select(), Path("."), threads=1)
+    assert catalogue.options(["es"]) == {"transcript_mode": ["verbatim", "clean"], "region_max_seconds": {"min": 1.0, "max": 35.0}}
+
+
+def test_the_options_of_a_request_are_those_every_model_of_its_languages_can_do():
+    catalogue = Catalogue.build(select(routes={"de": "whisper-large-v3-turbo"}), Path("."), threads=1)
+    assert catalogue.options(["es"]) == {"transcript_mode": ["verbatim", "clean"], "region_max_seconds": {"min": 1.0, "max": 35.0}}
+    assert catalogue.options(["es", "de"]) == {"transcript_mode": ["verbatim"], "region_max_seconds": {"min": 1.0, "max": 30.0}}
+    assert catalogue.options([]) == catalogue.options(["es", "de"])
+    assert catalogue.options(["eu"]) == catalogue.options([])
+
+
+def test_options_a_model_cannot_do_are_refused_with_what_may_be_sent_instead():
+    catalogue = Catalogue.build(select(model="whisper-small"), Path("."), threads=1)
+    catalogue.check(["es"], "verbatim", 30)
+    with pytest.raises(EngineError) as clean:
+        catalogue.check(["es"], "clean")
+    assert (clean.value.status, clean.value.code) == (422, "option_unsupported")
+    assert clean.value.allowed == {"transcript_mode": ["verbatim"], "region_max_seconds": {"min": 1.0, "max": 30.0}}
+    for seconds in (0.5, 31):
+        with pytest.raises(EngineError, match="between 1 and 30"):
+            catalogue.check(["es"], "verbatim", seconds)
+
+
+def test_an_entry_may_not_declare_what_its_adapter_cannot_do(tmp_path: Path):
+    file = tmp_path / "models.json"
+    entry = {"name": "one", "adapter": "whisper", "repository": "example/one", "revision": "1" * 40, "languages": ["en"]}
+    for wrong in ({"transcript_modes": ["verbatim", "clean"]}, {"transcript_modes": ["clean"]}, {"clip_seconds": 0.5}):
+        file.write_text(json.dumps({"default": "one", "models": [{**entry, **wrong}]}), encoding="utf-8")
+        with pytest.raises(ValueError, match="declares"):
+            select(str(file))
+    file.write_text(json.dumps({"default": "one", "models": [entry]}), encoding="utf-8")
+    model = Catalogue.build(select(str(file)), tmp_path, threads=1).default
+    assert (model.transcript_modes, model.clip_seconds) == (("verbatim",), 30.0)

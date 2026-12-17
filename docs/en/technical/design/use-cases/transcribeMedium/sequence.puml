@@ -20,7 +20,7 @@ alt order without address
   PL --> W : notYet; the plan looks again later
 else with address
   PL -> L : startPreparing: PREPARING (waiting_lane)
-  PL -> EC : prepare(url, languages)
+  PL -> EC : prepare(url, languages, options)
   EC -> D : engine_call started; stage reading
   EC -> E : POST /engine/v1/media
   alt engine full, away, or refusing the token
@@ -36,7 +36,7 @@ else with address
 end
 loop every window, in any order, on any worker, as the slots are shared
   W -> WI : TRANSCRIPTION_WINDOW n
-  WI -> EC : transcribe(media_id, regions)
+  WI -> EC : transcribe(media_id, regions, transcript_mode)
   EC -> L : windowStarted: window RUNNING; the first one moves\nthe request to TRANSCRIBING and saves transcription_started
   EC -> E : POST /engine/v1/media/{id}/windows
   E -> E : each language to its model, in batches

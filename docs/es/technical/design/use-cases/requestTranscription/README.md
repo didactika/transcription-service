@@ -24,6 +24,9 @@ Análisis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 | `TranscriptionBodySchema` | esquema | `src/modules/requests/request.schemas.ts` |
 | `RequestsService.submit`, `store`, `repeated` | servicio | `src/modules/requests/requests.service.ts` |
 | `MediaAddress.check` | validación | `src/modules/requests/media-address.ts` |
+| `OptionsCheck.verify` | validación | `src/modules/requests/options-check.ts` |
+| `EngineClient.checkOptions` | cliente | `src/modules/engine/engine.client.ts` |
+| `Catalogue.check` (`POST /engine/v1/options`) | motor | `engine/speech_engine/catalogue.py` |
 | `RequestLedger.open` | registro | `src/modules/requests/request-ledger.ts` |
 | `QueuePriority.plan` | orden de la cola | `src/modules/requests/queue-priority.ts` |
 | `AuditService.record` | auditoría | `src/modules/audit/audit.service.ts` |
@@ -37,7 +40,7 @@ Análisis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 
 | Operación | Entrada | Salida | Errores |
 | --- | --- | --- | --- |
-| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` nueva o `200` repetida, con la solicitud | `400 invalid_request` esquema, `401 unauthorized`, `403 insufficient_scope`, `409 request_uuid_taken` o `request_uuid_expired`, `413 payload_too_large`, `415 unsupported_media_type`, `422 media_host_not_allowed`, `429 rate_limited` |
+| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`, `region_max_seconds`) | `201` nueva o `200` repetida, con la solicitud | `400 invalid_request` esquema, `401 unauthorized`, `403 insufficient_scope`, `409 request_uuid_taken` o `request_uuid_expired`, `413 payload_too_large`, `415 unsupported_media_type`, `422 media_host_not_allowed`, `422 option_unsupported` con `allowed`, `429 rate_limited` |
 
 ## Datos que toca
 

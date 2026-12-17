@@ -64,6 +64,8 @@ Stores the request and queues its plan in one transaction. The body is the same 
 | `options.word_timestamps` | No | Boolean | Keep the time of every word. Default `false` |
 | `options.segmentation.max_chars` | No | Whole number, 10 to 1000 | Default `SEGMENT_MAX_CHARS` |
 | `options.segmentation.max_seconds` | No | Number above 0, up to 60 | Default `SEGMENT_MAX_SECONDS` |
+| `options.transcript_mode` | No | `verbatim`, `clean` | Style of the transcript. `verbatim` (default) keeps fillers, false starts and repetitions; `clean` leaves them out. Only Cohere Transcribe 2.0 writes `clean` |
+| `options.region_max_seconds` | No | Number above 0, up to 600 | Longest piece of speech the engine gives its model at once. Default the `REGION_MAX_SECONDS` of the engine (28). The model bounds it: 1 to 35 for Cohere Transcribe 2.0, 1 to 30 for the others |
 
 ```json
 {
@@ -83,6 +85,22 @@ Stores the request and queues its plan in one transaction. The body is the same 
 | `413 payload_too_large` | The body is larger than `BODY_LIMIT_BYTES` |
 | `415 unsupported_media_type` | The body is not `application/json` |
 | `422 media_host_not_allowed` | The address of the medium may not be read |
+| `422 option_unsupported` | The model of the engine cannot do `transcript_mode` or `region_max_seconds`; `allowed` says what may be sent instead. Nothing is stored |
+
+A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is checked with the engine before the transcription is stored. When the model cannot do it, the answer says what it can, for the languages of the request (every model of the engine when the request names none):
+
+```json
+{
+  "type": "https://transcription.example.org/problems/option-unsupported",
+  "title": "Unprocessable request",
+  "status": 422,
+  "detail": "The model cannot write a clean transcript; it writes verbatim.",
+  "code": "option_unsupported",
+  "allowed": { "transcript_mode": ["verbatim"], "region_max_seconds": { "min": 1, "max": 30 } }
+}
+```
+
+This is the only answer that lists what a model can do. When the engine does not answer the check, the transcription is taken, and the engine checks the options again before it reads the medium: if it cannot do them, the transcription ends `rejected` with `option_unsupported`, never transcribed with other options.
 
 The same `request.uuid` asked for several times at once creates one transcription: one answer is `201`, the others of the same requester `200` and those of another requester `409`.
 
@@ -321,7 +339,8 @@ The engine has an interface of its own, `engine/v1`, used only by the control pl
 |---|---|---|
 | `GET` | `/engine/v1/health` | `200` once the main model and the language model are loaded; `503` while loading. Needs no token |
 | `GET` | `/engine/v1/capacity` | The plan and the models |
-| `POST` | `/engine/v1/media` | Prepares a medium: reads its audio, finds its regions and their languages |
-| `POST` | `/engine/v1/media/{id}/windows` | Transcribes regions of a prepared medium; answers the words, the model of each language and `review`, the stretches left out after a repetition loop |
+| `POST` | `/engine/v1/options` | Checks the options of a request, `{languages, transcript_mode, region_max_seconds}`, against the models of its languages: `204`, or `422 option_unsupported` with `allowed` |
+| `POST` | `/engine/v1/media` | Prepares a medium: checks the options first, then reads its audio, finds its regions (no longer than `region_max_seconds` when given) and their languages |
+| `POST` | `/engine/v1/media/{id}/windows` | Transcribes regions of a prepared medium in `transcript_mode` (`verbatim` when left out); answers the words, the model of each language and `review`, the stretches left out after a repetition loop |
 | `DELETE` | `/engine/v1/media/{id}` | Deletes the audio of a medium |
 | `GET` | `/metrics` | Counters of the engine since its start, among them the repetition loops found, recovered and cut |

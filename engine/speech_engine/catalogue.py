@@ -24,18 +24,32 @@ for a model that is not in it:
     }
 
 What is set in the environment wins over what the file says.
+
+Every entry declares the transcript styles its model writes (`transcript_modes`) and the
+longest piece it hears in one clip (`clip_seconds`); see the library. The catalogue checks the
+options of a request against the models that will transcribe it and refuses, with
+`option_unsupported`, what one of them cannot do.
 """
 
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from .errors import EngineError
 from .library import DEFAULT_IDENTIFIER, FAKE_LIBRARY, LIBRARY
 from .models.fake import FakeModel
 from .protocols import SpeechModel
 
 MEBIBYTE = 1024**2
 ADAPTERS = ("cohere", "whisper", "onnx-asr", "prompted", "fake")
+TRANSCRIPT_MODES = ("verbatim", "clean")
+"""Every transcript style a request may ask for."""
+ADAPTER_MODES = {"cohere": ("verbatim", "clean"), "fake": ("verbatim", "clean")}
+"""The styles each adapter can ask its model for; `verbatim` only for the adapters not here."""
+DEFAULT_CLIP_SECONDS = 30.0
+"""The clip of an entry that does not declare its own."""
+REGION_MIN_SECONDS = 1.0
+"""The shortest `region_max_seconds` a request may set, the same as `REGION_MAX_SECONDS`."""
 
 
 @dataclass(frozen=True)
@@ -126,6 +140,7 @@ def select(file: str = "", model: str = "", identifier: str = "", routes: dict[s
     for entry in known.values():
         if entry.get("adapter") not in ADAPTERS:
             raise ValueError(f"Unknown adapter {entry.get('adapter')} in the model {entry['name']}; the adapters are {', '.join(ADAPTERS)}")
+        _check_declarations(entry)
 
     def need(name: str, role: str) -> str:
         if name not in known:
@@ -143,6 +158,21 @@ def select(file: str = "", model: str = "", identifier: str = "", routes: dict[s
         raise ValueError(f"The model {wanted} cannot identify languages; set ENGINE_LANGUAGE_MODEL to one that can, such as {DEFAULT_IDENTIFIER}")
     picked = dict.fromkeys([default, wanted, *routing.values()])
     return Selection(default, wanted, routing, {name: known[name] for name in picked})
+
+
+def _check_declarations(entry: dict) -> None:
+    """Checks what an entry declares a request may ask of its model.
+
+    :param entry: The entry.
+    :raises ValueError: When it declares a style its adapter cannot ask for, leaves `verbatim`
+        out, or declares a clip shorter than the shortest region.
+    """
+    modes = entry.get("transcript_modes", ["verbatim"])
+    possible = ADAPTER_MODES.get(entry["adapter"], ("verbatim",))
+    if not isinstance(modes, list) or "verbatim" not in modes or any(mode not in possible for mode in modes):
+        raise ValueError(f"The model {entry['name']} declares transcript_modes {modes}; its adapter writes {', '.join(possible)}, verbatim always among them")
+    if float(entry.get("clip_seconds", DEFAULT_CLIP_SECONDS)) < REGION_MIN_SECONDS:
+        raise ValueError(f"The model {entry['name']} declares clip_seconds below {REGION_MIN_SECONDS:g}")
 
 
 def _identifies(entry: dict) -> bool:
@@ -176,7 +206,25 @@ class Threads:
 
 
 def _build(entry: dict, model_dir: Path, threads: Threads, batch: int, transcribes: bool = True, identifies: bool = True) -> SpeechModel:
-    """Builds the model of an entry, without loading its weights.
+    """Builds the model of an entry, without loading its weights, with what the entry declares
+    a request may ask of it.
+
+    :param entry: The entry.
+    :param model_dir: Where weights are kept.
+    :param threads: The threads of the slots and of the analysis lanes.
+    :param batch: Pieces a model that groups them itself decodes together.
+    :param transcribes: Whether the model transcribes in this engine.
+    :param identifies: Whether the model identifies languages in this engine.
+    :returns: The model.
+    """
+    model = _adapter(entry, model_dir, threads, batch, transcribes, identifies)
+    model.transcript_modes = tuple(entry.get("transcript_modes", ["verbatim"]))
+    model.clip_seconds = float(entry.get("clip_seconds", DEFAULT_CLIP_SECONDS))
+    return model
+
+
+def _adapter(entry: dict, model_dir: Path, threads: Threads, batch: int, transcribes: bool = True, identifies: bool = True) -> SpeechModel:
+    """Builds the model of an entry with its adapter, without loading its weights.
 
     :param entry: The entry.
     :param model_dir: Where weights are kept.
@@ -280,6 +328,37 @@ class Catalogue:
         for language in sorted(self.supported()):
             shares[self.model_for(language).name].append(language)
         return shares
+
+    def options(self, languages: list[str] | tuple[str, ...]) -> dict:
+        """What a request may ask of the models that will transcribe it: those of its languages
+        that have one, or every model that transcribes here when it names none of them.
+
+        :param languages: The languages of the request.
+        :returns: `{"transcript_mode": [...], "region_max_seconds": {"min": ..., "max": ...}}`: the
+            styles every one of those models writes, and the bounds of the pieces they all take.
+        """
+        models = {model.name: model for model in (self.model_for(language.lower()) for language in languages) if model is not None}
+        if not models:
+            models = {name: self.models[name] for name, share in self.shares().items() if share}
+        return {
+            "transcript_mode": [mode for mode in TRANSCRIPT_MODES if all(mode in model.transcript_modes for model in models.values())],
+            "region_max_seconds": {"min": REGION_MIN_SECONDS, "max": min(model.clip_seconds for model in models.values())},
+        }
+
+    def check(self, languages: list[str] | tuple[str, ...], transcript_mode: str = "verbatim", region_max_seconds: float | None = None) -> None:
+        """Refuses the options a model that will transcribe the request cannot do.
+
+        :param languages: The languages of the request (see :meth:`options`).
+        :param transcript_mode: The style asked for.
+        :param region_max_seconds: The longest piece asked for, or None for the setting of the engine.
+        :raises EngineError: 422 `option_unsupported`, with what may be sent instead.
+        """
+        allowed = self.options(languages)
+        bounds = allowed["region_max_seconds"]
+        if transcript_mode not in allowed["transcript_mode"]:
+            raise EngineError(422, "option_unsupported", f"The model cannot write a {transcript_mode} transcript; it writes {', '.join(allowed['transcript_mode'])}", allowed=allowed)
+        if region_max_seconds is not None and not bounds["min"] <= region_max_seconds <= bounds["max"]:
+            raise EngineError(422, "option_unsupported", f"region_max_seconds must be between {bounds['min']:g} and {bounds['max']:g} for the model", allowed=allowed)
 
     def identifiable(self) -> tuple[str, ...]:
         """The languages the engine can tell apart on its own: the ones it transcribes that

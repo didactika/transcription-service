@@ -216,6 +216,14 @@ components:
             request: { uuid: 17938d41-e758-4182-820d-b869657cb73d, reference: batch-2026-12/item-0043, priority: high }
             media: { url: 'https://media.example.org/audio/lesson-02.m4a' }
             options: { languages: [es, en], word_timestamps: true }
+        - name: cleanTranscript
+          summary: A clean transcript, to transcribe again a medium whose verbatim transcript looped
+          payload:
+            uuid: 3e8f1c2a-6b4d-4f7e-9a1c-5d2b8e0f4a63
+            fired_at: '2026-12-11T11:00:01.000Z'
+            request: { uuid: 0f3c2b8e-1d4a-4e6b-9a7c-3b5d8e2f1a60, reference: batch-2026-12/item-0042-clean, priority: normal }
+            media: { url: 'https://media.example.org/audio/lesson-01.m4a' }
+            options: { languages: [es], transcript_mode: clean }
         - name: mediaOnDemand
           summary: Without the address; it is asked for with media_requested when the turn comes
           payload:
@@ -460,7 +468,9 @@ components:
         (the engine, attempts run out, a result that does not fit in the events).
         `media_access_denied` means the address no longer gives access: the requester asks again
         with a new address and a new `request.uuid`. `language_unsupported` is used only when no
-        language found in the speech has a model.
+        language found in the speech has a model. `option_unsupported` means the model of the
+        engine cannot do the options of the order (a `clean` transcript of a model that writes
+        `verbatim` only); the requester asks again without them.
       tags: [{$ref: '#/components/tags/event'}]
       traits: [{$ref: '#/components/messageTraits/Signed'}]
       payload:
@@ -490,6 +500,12 @@ components:
             fired_at: '2026-12-11T09:20:00.150Z'
             request: { uuid: 1c6f4776-ed01-478a-a626-1cf7ecc1cb8c, reference: order-100003 }
             failure: { reason_code: media_host_not_allowed, message: The host media.example.net is not in the list of allowed hosts., retryable: false, attempts: 0, side: requester }
+        - name: optionUnsupported
+          payload:
+            uuid: 9c2e4a71-3f5b-4d8e-a6c0-2b7f1e9d5a48
+            fired_at: '2026-12-11T11:00:02.400Z'
+            request: { uuid: 0f3c2b8e-1d4a-4e6b-9a7c-3b5d8e2f1a60, reference: batch-2026-12/item-0042-clean }
+            failure: { reason_code: option_unsupported, message: The model cannot write a clean transcript; it writes verbatim, retryable: false, attempts: 1, side: requester }
     TranscriptionCanceled:
       name: transcription_canceled
       title: Transcription canceled
@@ -599,6 +615,17 @@ components:
         segmentation:
           type: object
           properties: { max_chars: {type: integer, minimum: 10, maximum: 1000}, max_seconds: {type: number, exclusiveMinimum: 0, maximum: 60} }
+        transcript_mode:
+          type: string
+          enum: [verbatim, clean]
+          default: verbatim
+          description: >-
+            The style of the transcript. `verbatim` keeps fillers, false starts and repetitions;
+            `clean` leaves them out. Only Cohere Transcribe 2.0 writes `clean`: asked of a model
+            that writes `verbatim` only, the request ends with `transcription_failed` and
+            `option_unsupported` before its medium is read, never transcribed verbatim in its
+            place. An order does not take `region_max_seconds` (only `POST /v1/transcriptions`
+            does): read tolerantly, it is dropped like any other field this version does not know.
     DetectedLanguage:
       type: object
       required: [language, speech_seconds, share, confidence]
@@ -670,7 +697,7 @@ components:
       type: object
       required: [reason_code, message, retryable, attempts, side]
       properties:
-        reason_code: { type: string, enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted] }
+        reason_code: { type: string, enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, option_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted] }
         message: { type: string }
         retryable: { type: boolean, description: 'Whether asking again, with a new address and a new `request.uuid`, can work.' }
         attempts: { type: integer, minimum: 0 }

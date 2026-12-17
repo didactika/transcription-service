@@ -202,9 +202,9 @@ def test_a_model_that_groups_pieces_itself_gets_them_all_at_once_in_the_order_of
     model = engine.catalogue.default
     transcribe = model.transcribe
 
-    def listen(pieces, language):
+    def listen(pieces, language, mode="verbatim"):
         calls.append([len(piece) for piece in pieces])
-        return transcribe(pieces, language)
+        return transcribe(pieces, language, mode)
 
     monkeypatch.setattr(model, "transcribe", listen)
     monkeypatch.setattr(engine, "plan", work_out(cores=2, memory=8 * 1024**3, share=0.8, slots=1, threads=1, batch=2))
@@ -251,3 +251,65 @@ def test_the_metrics_count_repetition_loops_found_recovered_and_cut(engine_url):
     assert "speech_engine_loops_found_total 3" in metrics
     assert "speech_engine_loops_recovered_total 2" in metrics
     assert "speech_engine_loops_cut_total 1" in metrics
+
+
+def test_the_options_of_a_request_are_checked_without_reading_any_medium(engine_url):
+    base, _engine = engine_url
+    assert call("POST", f"{base}/engine/v1/options", {"languages": ["es"], "transcript_mode": "clean", "region_max_seconds": 35})[0] == 204
+    status, refused = call("POST", f"{base}/engine/v1/options", {"languages": ["es"], "region_max_seconds": 40})
+    assert (status, refused["code"], refused["retryable"]) == (422, "option_unsupported", False)
+    assert refused["allowed"] == {"transcript_mode": ["verbatim", "clean"], "region_max_seconds": {"min": 1.0, "max": 35.0}}
+    assert call("POST", f"{base}/engine/v1/options", {"transcript_mode": "tidy"})[0] == 400
+    assert call("POST", f"{base}/engine/v1/options", {"region_max_seconds": "long"})[0] == 400
+
+
+def test_a_clean_transcript_is_asked_of_the_model_also_when_it_decodes_again(engine_url, media_server):
+    base, engine = engine_url
+    media_server.files["/clean.wav"] = wav(bilingual())
+    _status, prepared = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/clean.wav", "languages": ["es"], "transcript_mode": "clean"})
+    status, result = call("POST", f"{base}/engine/v1/media/{prepared['media_id']}/windows", {"regions": prepared["regions"], "transcript_mode": "clean"})
+    assert status == 200 and result["words"]
+    assert set(engine.catalogue.default.modes) == {"clean"}
+    call("POST", f"{base}/engine/v1/media/{prepared['media_id']}/windows", {"regions": prepared["regions"]})
+    assert engine.catalogue.default.modes[-1] == "verbatim"
+
+
+def test_regions_are_cut_no_longer_than_the_request_asks(engine_url, media_server):
+    base, _engine = engine_url
+    media_server.files["/long.wav"] = wav(np.concatenate([silence(0.5), tone(6, 0.5), silence(0.5)]))
+    lengths = lambda prepared: [region["end_ms"] - region["start_ms"] for region in prepared["regions"]]
+    _status, default = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/long.wav", "languages": ["es"]})
+    _status, short = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/long.wav", "languages": ["es"], "region_max_seconds": 2})
+    assert lengths(default) == [6000]
+    assert lengths(short) == [2000, 2000, 2000]
+    status, refused = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/long.wav", "languages": ["es"], "region_max_seconds": 36})
+    assert (status, refused["code"]) == (422, "option_unsupported")
+
+
+def test_a_model_configured_without_clean_refuses_it_and_says_what_it_writes(tmp_path: Path, media_server):
+    file = tmp_path / "models.json"
+    file.write_text(json.dumps({"default": "plain", "models": [
+        {"name": "plain", "adapter": "fake", "languages": ["en", "es"], "transcript_modes": ["verbatim"], "clip_seconds": 20},
+    ]}), encoding="utf-8")
+    config = EngineConfig(port=0, token=TOKEN, cache_dir=tmp_path / "cache", allow_private_networks=True)
+    plan = work_out(cores=2, memory=8 * 1024**3, share=0.8, slots=1, threads=1, batch=4, downloads=2)
+    engine = SpeechEngine(config, plan, Catalogue.load(str(file), tmp_path, 1), EnergyDetector())
+    ready = threading.Event()
+    ready.set()
+    server = serve(engine, ready)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        allowed = {"transcript_mode": ["verbatim"], "region_max_seconds": {"min": 1.0, "max": 20.0}}
+        status, refused = call("POST", f"{base}/engine/v1/options", {"languages": [], "transcript_mode": "clean"})
+        assert (status, refused["code"], refused["allowed"]) == (422, "option_unsupported", allowed)
+        media_server.files["/plain.wav"] = wav(tone(3, 0.5))
+        status, refused = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/plain.wav", "languages": ["es"], "transcript_mode": "clean"})
+        assert (status, refused["code"], refused["allowed"]) == (422, "option_unsupported", allowed)
+        _status, prepared = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/plain.wav", "languages": ["es"]})
+        status, refused = call("POST", f"{base}/engine/v1/media/{prepared['media_id']}/windows", {"regions": prepared["regions"], "transcript_mode": "clean"})
+        assert (status, refused["code"], refused["allowed"]) == (422, "option_unsupported", allowed)
+        assert engine.catalogue.default.modes == []
+        assert call("POST", f"{base}/engine/v1/media/{prepared['media_id']}/windows", {"regions": prepared["regions"]})[0] == 200
+    finally:
+        server.shutdown()

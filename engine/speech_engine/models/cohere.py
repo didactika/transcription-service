@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..protocols import Word
+from ..protocols import TranscriptMode, Word
 from .threads import single_inter_op, use_threads
 from .weights import fetch
 from .words import clean, spread
@@ -24,6 +24,8 @@ class CohereModel:
 
     identifies = True
     packs = False
+    transcript_modes: tuple[str, ...] = ("verbatim", "clean")
+    clip_seconds = 35.0
 
     def __init__(self, name: str, repository: str, revision: str, languages: tuple[str, ...], model_dir: Path, threads: int,
                  identify_threads: int = 0) -> None:
@@ -78,13 +80,14 @@ class CohereModel:
             probabilities = torch.softmax(logits[:, ids].float(), dim=-1)
         return [(codes[int(row.argmax())], float(row.max())) for row in probabilities]
 
-    def transcribe(self, pieces: list[np.ndarray], language: str) -> list[list[Word]]:
-        """See :class:`..protocols.SpeechModel`."""
+    def transcribe(self, pieces: list[np.ndarray], language: str, mode: TranscriptMode = "verbatim") -> list[list[Word]]:
+        """See :class:`..protocols.SpeechModel`. The style goes to the prompt of the decoder, which
+        the processor writes with `<|verbatim|>` or `<|clean|>`."""
         self.load()
         torch, processor, model, _tokens = self._bundle
         use_threads(torch, self.threads)
         with torch.inference_mode():
-            inputs = processor.apply_transcription_request(pieces, language=language).to(model.device, dtype=model.dtype)
+            inputs = processor.apply_transcription_request(pieces, language=language, transcript_mode=mode).to(model.device, dtype=model.dtype)
             outputs = model.generate(**inputs, return_alignment_logits=True)
             texts = processor.decode(outputs.sequences, skip_special_tokens=True)
             timed = processor.align_word_timestamps(texts, outputs.alignment_logits, inputs["attention_mask"],

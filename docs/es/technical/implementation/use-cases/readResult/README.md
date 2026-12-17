@@ -19,10 +19,10 @@ Diseño: [README](../../../design/use-cases/readResult/README.md)
 
 | Elemento | Tipo | Ubicación | Verificado |
 | --- | --- | --- | --- |
-| `TranscriptionsController.result` | controlador | `src/modules/requests/transcriptions.controller.ts:84` | sí |
-| `ResultQuerySchema` | esquema | `src/modules/requests/request.schemas.ts:117` | sí |
+| `TranscriptionsController.result` | controlador | `src/modules/requests/transcriptions.controller.ts:91` | sí |
+| `ResultQuerySchema` | esquema | `src/modules/requests/request.schemas.ts:139` | sí |
 | `RequestsService.result` | servicio | `src/modules/requests/requests.service.ts:239` | sí |
-| `RequestViews.result` (da `review`) | vista | `src/modules/requests/request.views.ts:48` | sí |
+| `RequestViews.result` (da `review`) | vista | `src/modules/requests/request.views.ts:59` | sí |
 | `SubtitleFormats` | formatos | `src/modules/assembly/subtitle-formats.ts:6` | sí |
 | `TranscriptParts.canonical` | formatos | `src/modules/assembly/transcript-parts.ts:23` | sí |
 

@@ -60,7 +60,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 
 | Step | Actor | System |
 | --- | --- | --- |
-| 1 | Publishes `transcribe_media` with `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) and `options`. | The `subscriber` takes it from `ORDER_QUEUE`; the inbox records its message id. |
+| 1 | Publishes `transcribe_media` with `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) and `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`; not `region_max_seconds`, which is dropped like any unknown field). | The `subscriber` takes it from `ORDER_QUEUE`; the inbox records its message id. |
 | 2 |  | Checks the signature and opens a sealed `media.url`, as `EVENT_SIGNATURE_CHECK` and `EVENT_ENCRYPTION_CHECK` say. |
 | 3 |  | Validates the order against its schema; fields it does not know are left out, at any level, and the defaults are filled. |
 | 4 |  | Records the order as an `ORDER_INTAKE` job, named by its `uuid`, with the orders that arrived with it in one statement, and acknowledges it once that is committed. |
@@ -98,6 +98,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 | E5 | 5 | Applying a kind of order fails. | Undoes only its own writes and applies its orders one by one; the one that fails is tried again later on its own job, counting the attempt, while the others are applied. | Step 5 |
 | E6 | E5 | An order runs out of `WORKER_MAX_ATTEMPTS`. | Fails its request with `retries_exhausted` (or, for a request never created, publishes `transcription_failed` alone) and raises `notification_generated` (`transcription_job_failed`). | End |
 | E7 | A5 | The `MEDIA_REQUEST_ATTEMPTS` questions ran out. | Rejects the request with `media_unreachable` and publishes `transcription_failed`. | End |
+| E8 | 6 | The model of the engine does not write the `transcript_mode` of the order. | The request is created; the engine refuses it before reading the medium with `option_unsupported` and `transcription_failed` is published without `allowed` ([Transcribe a medium](../transcribeMedium/README.md), E7). Without `transcript_mode` the order behaves as before. | End |
 | E8 | A4 | The address given may not be read. | Rejects the request waiting for it with `media_host_not_allowed` and publishes `transcription_failed`. | End |
 | E9 | 7 | The transcription is rejected or fails. | Publishes `transcription_failed` with `reason_code` and `side` (see UC-003). | End |
 
@@ -150,6 +151,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 | S15 | A10 | `review` in every part of `transcription_completed` | `tests/integration/transcriptions.spec.ts:159` |
 | S16 | Step 8 and A12 | Events sent once, signed; an event nobody listens to counted as published | `tests/integration/publisher.spec.ts:32`, `tests/integration/publisher.spec.ts:72` |
 | S17 | Step 9 | Every event the service publishes is as AsyncAPI describes it | `tests/contract/asyncapi.spec.ts:73` |
+| S18 | Step 1 and E8 | `transcript_mode` taken and stored; `region_max_seconds` dropped; an order without it stored as before; `clean` for a model without it ends with `option_unsupported` | `tests/unit/requests.spec.ts:164`, `tests/integration/transcript-options.spec.ts:142` |
 
 ## Specification
 

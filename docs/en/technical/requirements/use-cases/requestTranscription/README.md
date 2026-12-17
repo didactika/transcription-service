@@ -23,7 +23,7 @@ extends:
 | Field | Value |
 | --- | --- |
 | Actor | Requester |
-| Secondary actors | None: the medium is not opened here; the engine reads it later, in [Transcribe a medium](../transcribeMedium/README.md). |
+| Secondary actors | The speech engine, only to check options other than the defaults; the medium is not opened here: the engine reads it later, in [Transcribe a medium](../transcribeMedium/README.md). |
 | Package | Requests |
 | Goal | Have the speech of a medium at an HTTPS address turned into text. |
 | Type | Primary, essential |
@@ -60,8 +60,8 @@ An application has an audio or video file at an address and needs its text, with
 
 | Step | Actor | System |
 | --- | --- | --- |
-| 1 | Sends `POST /v1/transcriptions` with `media.url` and, optionally, `request.uuid`, `reference`, `priority`, `media.content_type`, `media.duration_seconds`, `options.languages`, `options.word_timestamps` and `options.segmentation`. | Checks the rate limit of the address, identifies the credential, checks the scope `transcriptions:write` and the rate limit of the identity. |
-| 2 |  | Validates the body against its schema, unknown fields refused, and fills the defaults: `priority` `normal`, no languages, no words, the segmentation of the service; language codes are lower-cased. |
+| 1 | Sends `POST /v1/transcriptions` with `media.url` and, optionally, `request.uuid`, `reference`, `priority`, `media.content_type`, `media.duration_seconds`, `options.languages`, `options.word_timestamps`, `options.segmentation`, `options.transcript_mode` and `options.region_max_seconds`. | Checks the rate limit of the address, identifies the credential, checks the scope `transcriptions:write` and the rate limit of the identity. |
+| 2 |  | Validates the body against its schema, unknown fields refused, and fills the defaults: `priority` `normal`, no languages, no words, the segmentation of the service, a `verbatim` transcript; language codes are lower-cased. When `transcript_mode` is not `verbatim` or `region_max_seconds` is given, asks the engine whether the models of the languages can do them (RN-023). |
 | 3 |  | Checks the address: HTTPS, no user or password, a host of `MEDIA_ALLOWED_HOSTS` when the list is set, not a private network. |
 | 4 |  | Takes the `request.uuid` given, or a new one, and finds no request and no tombstone with it. |
 | 5 |  | In one transaction stores the request in `queued`, waiting for `pipeline`, and queues `TRANSCRIPTION_PLAN` ahead of the orders of the bus, by its priority. |
@@ -75,6 +75,7 @@ An application has an audio or video file at an address and needs its text, with
 | --- | --- | --- | --- | --- |
 | A1 | 4 | The same requester already sent this `request.uuid`. | Answers `200` with the stored request as it is; creates no work and records nothing. | End |
 | A2 | 5 | The same requester sends the same `request.uuid` several times at once. | Exactly one call stores it and answers `201`; the others find it and answer `200`. | End |
+| A3 | 2 | The engine does not answer the check of the options. | Takes the request and logs it; the engine checks the options again before it reads the medium ([Transcribe a medium](../transcribeMedium/README.md), E7). | Step 3 |
 
 ## Exception flows
 
@@ -88,6 +89,7 @@ An application has an audio or video file at an address and needs its text, with
 | E6 | 3 | The address may not be read. | Answers `422 media_host_not_allowed`; nothing is stored. | End |
 | E7 | 4 | Another requester used this `request.uuid`, also when the caller holds `transcriptions:read_all`. | Answers `409 request_uuid_taken`. | End |
 | E8 | 4 | This `request.uuid` belonged to a request past its retention. | Answers `409 request_uuid_expired`; nothing is stored. | End |
+| E9 | 2 | The model of the engine cannot do the options: `clean` for a model that writes `verbatim` only, or a `region_max_seconds` outside its clip. | Answers `422 option_unsupported` with `allowed`, what may be sent instead; nothing is stored. | End |
 
 ## Business rules
 
@@ -95,6 +97,7 @@ An application has an audio or video file at an address and needs its text, with
 | --- | --- |
 | RN-001 | A repeated `request.uuid` creates no new work, also while the tombstone of its request is kept; one used by another requester is refused. |
 | RN-002 | Only HTTPS addresses without credentials, of an allowed host and outside private networks are read. |
+| RN-023 | An option is never ignored: what a model of the request cannot do is refused with `option_unsupported`; only the `422` of the API says what may be sent instead (`allowed`). |
 | RN-019 | The request waits for its turn in the pipeline; requests of the API go ahead of the orders of the bus. |
 
 ## Special requirements
@@ -124,7 +127,11 @@ An application has an audio or video file at an address and needs its text, with
 | S6 | E4 | `413` and `415` as problems | `tests/integration/api-edges.spec.ts:79` |
 | S7 | E1 and E3 | Identities counted apart; an address refused before any credential is checked | `tests/integration/rate-limits.spec.ts:36`, `tests/integration/rate-limits.spec.ts:41` |
 | S8 | E7 with `transcriptions:read_all` | `409` instead of the request of another requester | `tests/integration/api-edges.spec.ts:117` |
-| S9 | Step 2 | Defaults filled, language codes lower-cased | `tests/unit/requests.spec.ts:43`, `tests/unit/requests.spec.ts:51` |
+| S9 | Step 2 | Defaults filled, language codes lower-cased | `tests/unit/requests.spec.ts:47`, `tests/unit/requests.spec.ts:55` |
+| S10 | Step 2 | Style and longest piece taken; `verbatim` by default; values off the schema refused with `400` without asking the engine | `tests/unit/requests.spec.ts:155`, `tests/integration/transcript-options.spec.ts:119` |
+| S11 | Step 2, options the model can do | Checked with the engine, stored and shown in the request | `tests/integration/transcript-options.spec.ts:61` |
+| S12 | E9 | `422 option_unsupported` with `allowed` for a piece longer than the clip and for `clean` of a model without it; nothing stored | `tests/integration/transcript-options.spec.ts:97`, `tests/integration/transcript-options.spec.ts:106` |
+| S13 | A3 | Taken without the check; the engine refuses it before reading the medium | `tests/integration/transcript-options.spec.ts:125` |
 
 ## Specification
 

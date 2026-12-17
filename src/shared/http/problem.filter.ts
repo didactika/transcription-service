@@ -42,6 +42,7 @@ export class ProblemFilter implements ExceptionFilter {
                 status: problem.status,
                 code: problem.code,
                 ...(problem.detail ? { detail: problem.detail } : {}),
+                ...problem.extra,
             });
     }
 
@@ -51,8 +52,8 @@ export class ProblemFilter implements ExceptionFilter {
      * @param error - Whatever was thrown.
      * @returns The problem.
      */
-    private toProblem(error: unknown): { status: number; code: string; detail?: string } {
-        if (error instanceof ProblemError) return { status: error.status, code: error.code, detail: error.detail };
+    private toProblem(error: unknown): { status: number; code: string; detail?: string; extra?: Readonly<Record<string, unknown>> } {
+        if (error instanceof ProblemError) return { status: error.status, code: error.code, detail: error.detail, extra: error.extra };
 
         if (error instanceof ZodError) {
             const issue = error.issues[0];

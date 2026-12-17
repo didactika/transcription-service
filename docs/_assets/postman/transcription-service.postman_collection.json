@@ -53,10 +53,10 @@
                 "transcriptions"
               ]
             },
-            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+              "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -85,10 +85,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -105,7 +105,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:41.120Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
+              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:41.120Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
             },
             {
               "name": "201 queued",
@@ -127,10 +127,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -147,7 +147,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"queued\",\n  \"stage\": null,\n  \"waiting_for\": \"pipeline\",\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 0\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  },\n  \"language\": null,\n  \"languages\": [],\n  \"duration_seconds\": null,\n  \"speech_seconds\": null,\n  \"windows\": {\n    \"total\": 0,\n    \"done\": 0,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": null,\n  \"finished_at\": null\n}"
+              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"queued\",\n  \"stage\": null,\n  \"waiting_for\": \"pipeline\",\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 0\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": null,\n  \"languages\": [],\n  \"duration_seconds\": null,\n  \"speech_seconds\": null,\n  \"windows\": {\n    \"total\": 0,\n    \"done\": 0,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": null,\n  \"finished_at\": null\n}"
             },
             {
               "name": "400 invalid",
@@ -169,10 +169,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -211,10 +211,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -253,10 +253,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -295,10 +295,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -337,10 +337,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -379,10 +379,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -421,10 +421,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -463,10 +463,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -484,6 +484,90 @@
                 }
               ],
               "body": "{\n  \"type\": \"https://transcription.example.org/problems/media-host-not-allowed\",\n  \"title\": \"Unprocessable request\",\n  \"status\": 422,\n  \"detail\": \"The host media.example.net is not in the list of allowed hosts.\",\n  \"code\": \"media_host_not_allowed\"\n}"
+            },
+            {
+              "name": "422 mode",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/option-unsupported\",\n  \"title\": \"Unprocessable request\",\n  \"status\": 422,\n  \"detail\": \"The model cannot write a clean transcript; it writes verbatim.\",\n  \"code\": \"option_unsupported\",\n  \"allowed\": {\n    \"transcript_mode\": [\n      \"verbatim\"\n    ],\n    \"region_max_seconds\": {\n      \"min\": 1,\n      \"max\": 30\n    }\n  }\n}"
+            },
+            {
+              "name": "422 length",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/v1/transcriptions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "transcriptions"
+                  ]
+                },
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Content",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/problem+json"
+                }
+              ],
+              "body": "{\n  \"type\": \"https://transcription.example.org/problems/option-unsupported\",\n  \"title\": \"Unprocessable request\",\n  \"status\": 422,\n  \"detail\": \"region_max_seconds must be between 1 and 35 for the model.\",\n  \"code\": \"option_unsupported\",\n  \"allowed\": {\n    \"transcript_mode\": [\n      \"verbatim\",\n      \"clean\"\n    ],\n    \"region_max_seconds\": {\n      \"min\": 1,\n      \"max\": 35\n    }\n  }\n}"
             },
             {
               "name": "429 limited",
@@ -505,10 +589,10 @@
                     "transcriptions"
                   ]
                 },
-                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+                "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  }\n}",
+                  "raw": "{\n  \"request\": {\n    \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n    \"reference\": \"batch-2026-12/item-0042\",\n    \"priority\": \"normal\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\",\n    \"content_type\": \"audio/mp4\"\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  }\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -549,10 +633,43 @@
                 "transcriptions"
               ]
             },
-            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.\n\nScope: transcriptions:write.",
+            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-02.m4a\"\n  },\n  \"options\": {\n    \"languages\": [\n      \"es\",\n      \"en\"\n    ],\n    \"word_timestamps\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ask for a transcription (A clean transcript in pieces of at most 20 seconds, to transcribe again a medium whose verbatim transcript looped)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions"
+              ]
+            },
+            "description": "The same body as the order `transcribe_media`, without its envelope. Stores the request and queues its plan in one transaction. A repeated `request.uuid` answers `200` with the request that already exists and creates no new work; one used by another requester, or by a request past its retention, answers `409`, also to a requester with `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`. A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked with the speech engine: when its model cannot do it, the answer is `422` `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored. When the engine does not answer that check, the request is taken and the engine checks the options again before it reads the medium; the request then ends `rejected` with `option_unsupported` if they cannot be done.\n\nScope: transcriptions:write.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request\": {\n    \"uuid\": \"0f3c2b8e-1d4a-4e6b-9a7c-3b5d8e2f1a60\",\n    \"reference\": \"batch-2026-12/item-0042-clean\"\n  },\n  \"media\": {\n    \"url\": \"https://media.example.org/audio/lesson-01.m4a\"\n  },\n  \"options\": {\n    \"languages\": [\n      \"es\"\n    ],\n    \"transcript_mode\": \"clean\",\n    \"region_max_seconds\": 20\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -670,7 +787,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"data\": [\n    {\n      \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n      \"reference\": \"batch-2026-12/item-0042\",\n      \"priority\": \"normal\",\n      \"source\": \"api\",\n      \"status\": \"completed\",\n      \"stage\": null,\n      \"waiting_for\": null,\n      \"media\": {\n        \"host\": \"media.example.org\",\n        \"content_type\": \"audio/mp4\",\n        \"requests\": 0,\n        \"attempt\": 1\n      },\n      \"options\": {\n        \"languages\": [],\n        \"word_timestamps\": false,\n        \"segmentation\": {}\n      },\n      \"language\": \"es\",\n      \"languages\": [\n        {\n          \"language\": \"es\",\n          \"speech_seconds\": 3120.4,\n          \"share\": 1,\n          \"confidence\": 0.97,\n          \"transcribed\": true\n        }\n      ],\n      \"duration_seconds\": 3605.2,\n      \"speech_seconds\": 3120.4,\n      \"windows\": {\n        \"total\": 6,\n        \"done\": 6,\n        \"running\": 0\n      },\n      \"failure\": null,\n      \"history\": [\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-12-11T09:00:01.000Z\"\n        },\n        {\n          \"status\": \"completed\",\n          \"at\": \"2026-12-11T09:02:17.520Z\"\n        }\n      ],\n      \"created_at\": \"2026-12-11T09:00:01.000Z\",\n      \"started_at\": \"2026-12-11T09:00:41.120Z\",\n      \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 50,\n    \"total\": 1,\n    \"totalPages\": 1,\n    \"hasNext\": false,\n    \"hasPrev\": false\n  },\n  \"_links\": {\n    \"self\": {\n      \"href\": \"https://transcription.example.org/v1/transcriptions?reference=batch-2026-12%2Fitem-0042\"\n    },\n    \"first\": {\n      \"href\": \"https://transcription.example.org/v1/transcriptions?reference=batch-2026-12%2Fitem-0042&page=1&limit=50\"\n    },\n    \"last\": {\n      \"href\": \"https://transcription.example.org/v1/transcriptions?reference=batch-2026-12%2Fitem-0042&page=1&limit=50\"\n    }\n  }\n}"
+              "body": "{\n  \"data\": [\n    {\n      \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n      \"reference\": \"batch-2026-12/item-0042\",\n      \"priority\": \"normal\",\n      \"source\": \"api\",\n      \"status\": \"completed\",\n      \"stage\": null,\n      \"waiting_for\": null,\n      \"media\": {\n        \"host\": \"media.example.org\",\n        \"content_type\": \"audio/mp4\",\n        \"requests\": 0,\n        \"attempt\": 1\n      },\n      \"options\": {\n        \"languages\": [],\n        \"word_timestamps\": false,\n        \"segmentation\": {},\n        \"transcript_mode\": \"verbatim\"\n      },\n      \"language\": \"es\",\n      \"languages\": [\n        {\n          \"language\": \"es\",\n          \"speech_seconds\": 3120.4,\n          \"share\": 1,\n          \"confidence\": 0.97,\n          \"transcribed\": true\n        }\n      ],\n      \"duration_seconds\": 3605.2,\n      \"speech_seconds\": 3120.4,\n      \"windows\": {\n        \"total\": 6,\n        \"done\": 6,\n        \"running\": 0\n      },\n      \"failure\": null,\n      \"history\": [\n        {\n          \"status\": \"queued\",\n          \"at\": \"2026-12-11T09:00:01.000Z\"\n        },\n        {\n          \"status\": \"completed\",\n          \"at\": \"2026-12-11T09:02:17.520Z\"\n        }\n      ],\n      \"created_at\": \"2026-12-11T09:00:01.000Z\",\n      \"started_at\": \"2026-12-11T09:00:41.120Z\",\n      \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"pagination\": {\n    \"page\": 1,\n    \"limit\": 50,\n    \"total\": 1,\n    \"totalPages\": 1,\n    \"hasNext\": false,\n    \"hasPrev\": false\n  },\n  \"_links\": {\n    \"self\": {\n      \"href\": \"https://transcription.example.org/v1/transcriptions?reference=batch-2026-12%2Fitem-0042\"\n    },\n    \"first\": {\n      \"href\": \"https://transcription.example.org/v1/transcriptions?reference=batch-2026-12%2Fitem-0042&page=1&limit=50\"\n    },\n    \"last\": {\n      \"href\": \"https://transcription.example.org/v1/transcriptions?reference=batch-2026-12%2Fitem-0042&page=1&limit=50\"\n    }\n  }\n}"
             },
             {
               "name": "400 invalid",
@@ -974,7 +1091,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:41.120Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
+              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:41.120Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
             },
             {
               "name": "200 transcribing",
@@ -1010,7 +1127,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"2c4e6a8b-0d1f-4a3c-9e5b-7d9f1b3d5f70\",\n  \"reference\": \"order-100003\",\n  \"priority\": \"normal\",\n  \"source\": \"order\",\n  \"status\": \"transcribing\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"video/mp4\",\n    \"requests\": 1,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {}\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 2410.7,\n      \"share\": 1,\n      \"confidence\": 0.95,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 2702.4,\n  \"speech_seconds\": 2410.7,\n  \"windows\": {\n    \"total\": 5,\n    \"done\": 2,\n    \"running\": 2\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:10:00.000Z\"\n    },\n    {\n      \"status\": \"awaiting_media\",\n      \"at\": \"2026-12-11T09:12:00.000Z\",\n      \"reason\": \"media_requested\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:12:04.000Z\",\n      \"reason\": \"media_provided\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:12:50.000Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:13:02.000Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:10:00.000Z\",\n  \"started_at\": \"2026-12-11T09:13:02.000Z\",\n  \"finished_at\": null\n}"
+              "body": "{\n  \"uuid\": \"2c4e6a8b-0d1f-4a3c-9e5b-7d9f1b3d5f70\",\n  \"reference\": \"order-100003\",\n  \"priority\": \"normal\",\n  \"source\": \"order\",\n  \"status\": \"transcribing\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"video/mp4\",\n    \"requests\": 1,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {},\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 2410.7,\n      \"share\": 1,\n      \"confidence\": 0.95,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 2702.4,\n  \"speech_seconds\": 2410.7,\n  \"windows\": {\n    \"total\": 5,\n    \"done\": 2,\n    \"running\": 2\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:10:00.000Z\"\n    },\n    {\n      \"status\": \"awaiting_media\",\n      \"at\": \"2026-12-11T09:12:00.000Z\",\n      \"reason\": \"media_requested\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:12:04.000Z\",\n      \"reason\": \"media_provided\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:12:50.000Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:13:02.000Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:10:00.000Z\",\n  \"started_at\": \"2026-12-11T09:13:02.000Z\",\n  \"finished_at\": null\n}"
             },
             {
               "name": "200 rejected",
@@ -1046,7 +1163,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"8b2e3d4c-5f60-4b7c-9d8e-0f1a2b3c4d5e\",\n  \"reference\": \"order-100004\",\n  \"priority\": \"normal\",\n  \"source\": \"order\",\n  \"status\": \"rejected\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": null,\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {}\n  },\n  \"language\": null,\n  \"languages\": [],\n  \"duration_seconds\": null,\n  \"speech_seconds\": null,\n  \"windows\": {\n    \"total\": 0,\n    \"done\": 0,\n    \"running\": 0\n  },\n  \"failure\": {\n    \"reason_code\": \"media_access_denied\",\n    \"message\": \"The address no longer gives access\",\n    \"retryable\": true,\n    \"attempts\": 1,\n    \"side\": \"requester\"\n  },\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:05.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:05.100Z\"\n    },\n    {\n      \"status\": \"rejected\",\n      \"at\": \"2026-12-11T09:00:07.300Z\",\n      \"reason\": \"media_access_denied\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:05.000Z\",\n  \"started_at\": null,\n  \"finished_at\": \"2026-12-11T09:00:07.300Z\"\n}"
+              "body": "{\n  \"uuid\": \"8b2e3d4c-5f60-4b7c-9d8e-0f1a2b3c4d5e\",\n  \"reference\": \"order-100004\",\n  \"priority\": \"normal\",\n  \"source\": \"order\",\n  \"status\": \"rejected\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": null,\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {},\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": null,\n  \"languages\": [],\n  \"duration_seconds\": null,\n  \"speech_seconds\": null,\n  \"windows\": {\n    \"total\": 0,\n    \"done\": 0,\n    \"running\": 0\n  },\n  \"failure\": {\n    \"reason_code\": \"media_access_denied\",\n    \"message\": \"The address no longer gives access\",\n    \"retryable\": true,\n    \"attempts\": 1,\n    \"side\": \"requester\"\n  },\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:05.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:05.100Z\"\n    },\n    {\n      \"status\": \"rejected\",\n      \"at\": \"2026-12-11T09:00:07.300Z\",\n      \"reason\": \"media_access_denied\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:05.000Z\",\n  \"started_at\": null,\n  \"finished_at\": \"2026-12-11T09:00:07.300Z\"\n}"
             },
             {
               "name": "200 failed",
@@ -1082,7 +1199,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\n  \"reference\": \"order-100001\",\n  \"priority\": \"normal\",\n  \"source\": \"order\",\n  \"status\": \"failed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": null,\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {}\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 612.3,\n      \"share\": 1,\n      \"confidence\": 0.96,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 700.1,\n  \"speech_seconds\": 612.3,\n  \"windows\": {\n    \"total\": 2,\n    \"done\": 1,\n    \"running\": 0\n  },\n  \"failure\": {\n    \"reason_code\": \"engine_unavailable\",\n    \"message\": \"The transcription could not be completed after several attempts.\",\n    \"retryable\": true,\n    \"attempts\": 10,\n    \"side\": \"service\"\n  },\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:05.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:05.100Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:20.000Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:21.000Z\"\n    },\n    {\n      \"status\": \"failed\",\n      \"at\": \"2026-12-11T09:40:07.300Z\",\n      \"reason\": \"engine_unavailable\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:05.000Z\",\n  \"started_at\": \"2026-12-11T09:00:21.000Z\",\n  \"finished_at\": \"2026-12-11T09:40:07.300Z\"\n}"
+              "body": "{\n  \"uuid\": \"7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\n  \"reference\": \"order-100001\",\n  \"priority\": \"normal\",\n  \"source\": \"order\",\n  \"status\": \"failed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": null,\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {},\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 612.3,\n      \"share\": 1,\n      \"confidence\": 0.96,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 700.1,\n  \"speech_seconds\": 612.3,\n  \"windows\": {\n    \"total\": 2,\n    \"done\": 1,\n    \"running\": 0\n  },\n  \"failure\": {\n    \"reason_code\": \"engine_unavailable\",\n    \"message\": \"The transcription could not be completed after several attempts.\",\n    \"retryable\": true,\n    \"attempts\": 10,\n    \"side\": \"service\"\n  },\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:05.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:05.100Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:20.000Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:21.000Z\"\n    },\n    {\n      \"status\": \"failed\",\n      \"at\": \"2026-12-11T09:40:07.300Z\",\n      \"reason\": \"engine_unavailable\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:05.000Z\",\n  \"started_at\": \"2026-12-11T09:00:21.000Z\",\n  \"finished_at\": \"2026-12-11T09:40:07.300Z\"\n}"
             },
             {
               "name": "400 invalid",
@@ -1326,7 +1443,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"ec786b8e-9100-44af-aea7-63057c93d17b\",\n  \"reference\": \"order-100002\",\n  \"priority\": \"low\",\n  \"source\": \"api\",\n  \"status\": \"canceled\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"video/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [\n      \"es\"\n    ],\n    \"word_timestamps\": false,\n    \"segmentation\": {}\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 1520.5,\n      \"share\": 1,\n      \"confidence\": 1,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 1804,\n  \"speech_seconds\": 1520.5,\n  \"windows\": {\n    \"total\": 3,\n    \"done\": 1,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:02:00.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:02:00.100Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:02:19.000Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:02:20.000Z\"\n    },\n    {\n      \"status\": \"canceled\",\n      \"at\": \"2026-12-11T09:03:10.000Z\",\n      \"reason\": \"canceled\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:02:00.000Z\",\n  \"started_at\": \"2026-12-11T09:02:21.000Z\",\n  \"finished_at\": \"2026-12-11T09:03:10.000Z\"\n}"
+              "body": "{\n  \"uuid\": \"ec786b8e-9100-44af-aea7-63057c93d17b\",\n  \"reference\": \"order-100002\",\n  \"priority\": \"low\",\n  \"source\": \"api\",\n  \"status\": \"canceled\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"video/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [\n      \"es\"\n    ],\n    \"word_timestamps\": false,\n    \"segmentation\": {},\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 1520.5,\n      \"share\": 1,\n      \"confidence\": 1,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 1804,\n  \"speech_seconds\": 1520.5,\n  \"windows\": {\n    \"total\": 3,\n    \"done\": 1,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:02:00.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:02:00.100Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:02:19.000Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:02:20.000Z\"\n    },\n    {\n      \"status\": \"canceled\",\n      \"at\": \"2026-12-11T09:03:10.000Z\",\n      \"reason\": \"canceled\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:02:00.000Z\",\n  \"started_at\": \"2026-12-11T09:02:21.000Z\",\n  \"finished_at\": \"2026-12-11T09:03:10.000Z\"\n}"
             },
             {
               "name": "202 completed",
@@ -1362,7 +1479,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    }\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:41.120Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
+              "body": "{\n  \"uuid\": \"5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11\",\n  \"reference\": \"batch-2026-12/item-0042\",\n  \"priority\": \"normal\",\n  \"source\": \"api\",\n  \"status\": \"completed\",\n  \"stage\": null,\n  \"waiting_for\": null,\n  \"media\": {\n    \"host\": \"media.example.org\",\n    \"content_type\": \"audio/mp4\",\n    \"requests\": 0,\n    \"attempt\": 1\n  },\n  \"options\": {\n    \"languages\": [],\n    \"word_timestamps\": false,\n    \"segmentation\": {\n      \"max_chars\": 84,\n      \"max_seconds\": 6\n    },\n    \"transcript_mode\": \"verbatim\"\n  },\n  \"language\": \"es\",\n  \"languages\": [\n    {\n      \"language\": \"es\",\n      \"speech_seconds\": 3120.4,\n      \"share\": 1,\n      \"confidence\": 0.97,\n      \"transcribed\": true\n    }\n  ],\n  \"duration_seconds\": 3605.2,\n  \"speech_seconds\": 3120.4,\n  \"windows\": {\n    \"total\": 6,\n    \"done\": 6,\n    \"running\": 0\n  },\n  \"failure\": null,\n  \"history\": [\n    {\n      \"status\": \"queued\",\n      \"at\": \"2026-12-11T09:00:01.000Z\"\n    },\n    {\n      \"status\": \"preparing\",\n      \"at\": \"2026-12-11T09:00:01.200Z\"\n    },\n    {\n      \"status\": \"prepared\",\n      \"at\": \"2026-12-11T09:00:39.800Z\"\n    },\n    {\n      \"status\": \"transcribing\",\n      \"at\": \"2026-12-11T09:00:41.120Z\"\n    },\n    {\n      \"status\": \"assembling\",\n      \"at\": \"2026-12-11T09:02:17.300Z\"\n    },\n    {\n      \"status\": \"completed\",\n      \"at\": \"2026-12-11T09:02:17.520Z\"\n    }\n  ],\n  \"created_at\": \"2026-12-11T09:00:01.000Z\",\n  \"started_at\": \"2026-12-11T09:00:41.120Z\",\n  \"finished_at\": \"2026-12-11T09:02:17.520Z\"\n}"
             },
             {
               "name": "400 invalid",

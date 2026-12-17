@@ -27,6 +27,7 @@ Todos los errores de la API son un cuerpo de tipo `application/problem+json`:
 | `status` | El estado HTTP |
 | `detail` | Una frase para una persona. Su redacción puede cambiar; no la compruebe desde un programa |
 | `code` | Un código estable. Compruebe este |
+| `allowed` | Solo con `option_unsupported`: qué puede enviarse en su lugar, `{transcript_mode: [...], region_max_seconds: {min, max}}` |
 
 Un error nunca lleva una traza de pila ni datos internos.
 
@@ -46,6 +47,7 @@ Un error nunca lleva una traza de pila ni datos internos.
 | 413 | `payload_too_large` | El cuerpo es mayor que `BODY_LIMIT_BYTES` | No | Envíe un cuerpo más pequeño |
 | 415 | `unsupported_media_type` | El cuerpo no se envía como `application/json` | No | Defina la cabecera `content-type` |
 | 422 | `media_host_not_allowed` | No está permitido leer la dirección del medio: no es HTTPS, lleva credenciales, es una dirección privada o su host no está en `MEDIA_ALLOWED_HOSTS` | No | Use una dirección permitida |
+| 422 | `option_unsupported` | El modelo del motor no admite las opciones: una transcripción `clean` en un modelo que solo escribe `verbatim`, o un `region_max_seconds` fuera del clip del modelo | No | Envíe uno de los valores de `allowed` |
 | 429 | `rate_limited` | Demasiadas peticiones desde esta identidad, o demasiadas autenticaciones fallidas desde esta dirección, en un minuto | Más tarde | Reduzca el ritmo y vuelva a intentarlo |
 | 500 | `internal_error` | El servicio falló de una forma que no tenía prevista | Más tarde | Vuelva a intentarlo; si persiste, los operadores deben leer el registro |
 | 503 | `engine_unavailable` | El motor de voz no responde en este momento. Solo en `GET /v1/languages` y `GET /v1/operations/engine` | Más tarde | Vuelva a intentarlo; puede que el motor esté cargando sus modelos |
@@ -76,7 +78,7 @@ Una transcripción rechazada o fallida lleva un objeto `failure`, en `GET /v1/tr
 | `attempts` | Cuántas veces se intentó el trabajo que falló |
 | `side` | Quién tiene que actuar: `requester` cuando el estado es `rejected`, `service` cuando es `failed` |
 
-Los seis primeros códigos de la tabla son del lado del solicitante (la dirección, el medio, sus idiomas) y dejan la transcripción `rejected`; los cuatro últimos son del lado del servicio y la dejan `failed`. El servicio nunca reinicia una transcripción rechazada o fallida. «Solicitar de nuevo» significa siempre una solicitud nueva con un `request.uuid` nuevo.
+Los siete primeros códigos de la tabla son del lado del solicitante (la dirección, el medio, sus idiomas, sus opciones) y dejan la transcripción `rejected`; los cuatro últimos son del lado del servicio y la dejan `failed`. El servicio nunca reinicia una transcripción rechazada o fallida. «Solicitar de nuevo» significa siempre una solicitud nueva con un `request.uuid` nuevo.
 
 | `reason_code` | Significado | Repetir la solicitud | Qué hacer |
 |---|---|---|---|
@@ -86,6 +88,7 @@ Los seis primeros códigos de la tabla son del lado del solicitante (la direcci�
 | `media_unsupported` | El archivo no tiene pista de audio, o ffmpeg no puede decodificarlo | No | Use otro archivo |
 | `media_too_long` | El medio dura más que `MAX_MEDIA_SECONDS` del motor, 12 horas por defecto | No | Divida el medio |
 | `language_unsupported` | El medio tiene habla y ninguno de los idiomas encontrados tiene modelo. Un idioma secundario sin modelo no hace fallar la solicitud: su habla queda fuera y figura con `transcribed: false` | No | Indique idiomas que el servicio transcribe, o añada un modelo para ese idioma |
+| `option_unsupported` | El modelo del motor no admite las opciones de la solicitud: una transcripción `clean` en un modelo que solo escribe `verbatim`, o (por la API, cuando el motor no pudo comprobarlo antes) un `region_max_seconds` fuera de su clip. El motor la rechaza antes de leer el medio | No | Solicite de nuevo sin la opción, o con un valor que el modelo admita |
 | `engine_unavailable` | El motor no respondió durante más de las seis horas que puede esperar un trabajo, o falló hasta que un trabajo agotó sus intentos | Sí | Solicite de nuevo más tarde. Los operadores recibieron `notification_generated` |
 | `engine_rejected` | El motor rechazó por no válida la llamada del servicio: `400`, o `422` que no puede reintentarse con un código que no es ninguno de estos | No | Avise a los operadores: puede que el plano de control y el motor no coincidan |
 | `event_too_large` | El resultado no puede dividirse en eventos de `EVENT_MAX_BYTES`. Falla una vez y no se reintenta | No | Pida a los operadores que aumenten `EVENT_MAX_BYTES` |
@@ -119,6 +122,7 @@ Estos códigos solo aparecen en los registros y en la tabla `operations.engine_c
 | `loading` | El motor no ha terminado de cargar sus modelos |
 | `unauthorized` | Falta el token de la llamada o no es correcto; se responde con `401` |
 | `invalid_request` | La llamada no es válida; se responde con `400` |
+| `option_unsupported` | Un modelo de la solicitud no admite sus opciones; se responde con `422` y `allowed`. La API lo convierte en su propio `422 option_unsupported`; un trabajo termina la solicitud con él |
 | `client_gone` | Quien llamó colgó, así que el motor detuvo el trabajo: se detienen ffprobe y ffmpeg, se elimina el audio a medio escribir y se liberan los carriles. Se cuenta en `speech_engine_abandoned_total`, no como fallo |
 
 ## Órdenes que no pueden procesarse

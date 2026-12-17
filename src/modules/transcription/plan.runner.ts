@@ -9,6 +9,7 @@ import { MediaRequests } from "./media-requests";
 import { EngineOutcomes } from "./engine-outcomes";
 import { RequestEndedError } from "./request-ended.error";
 import SkipReasons from "./skip-reasons";
+import EngineCallOptions from "../engine/engine-call-options";
 import type { RequestOptions } from "../../types/requests/requests.types";
 import type { TranscriptLanguageBody } from "../../types/events/event.types";
 import type { RequestJobDetails } from "../../types/queue/process-details.types";
@@ -72,7 +73,7 @@ export class PlanRunner implements ProcessRunner {
                 onStart: async () => {
                     if (!await this.ledger.readingStarted(request.uuid, false)) throw new RequestEndedError("request_ended");
                 },
-            });
+            }, EngineCallOptions.of(options));
         } catch (error) {
             return await this.failed(process, { ...request, status: RequestStatus.PREPARING }, error);
         }

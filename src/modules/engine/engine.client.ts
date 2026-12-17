@@ -9,7 +9,7 @@ import EngineCallKeys from "./engine-call-keys";
 import { EngineError } from "./engine.error";
 import { EngineGate } from "./engine-gate";
 import type { PreparedMedium } from "../../types/transcription/transcription.types";
-import type { EngineCapacity, EngineRegion, RawAnswer, TranscribedWindow } from "../../types/engine/engine.types";
+import type { AllowedOptions, EngineCapacity, EngineOptions, EngineRegion, RawAnswer, TranscribedWindow } from "../../types/engine/engine.types";
 import type { EngineCallBefore, EngineCallHooks } from "../../types/engine/engine-error.types";
 
 /** Answers that mean the engine is not there now (a restart, a rollout), not that a call failed. */
@@ -23,6 +23,9 @@ const OUTAGE_RETRY_MS = 5000;
 
 /** How long a job waits before asking again while the engine refuses the token of the service. */
 const UNAUTHORIZED_RETRY_MS = 60_000;
+
+/** How long the API waits for the engine to check the options of a request. */
+const OPTIONS_TIMEOUT_MS = 10_000;
 
 /**
  * The client of the speech engine (`engine/v1`). Every call is written to
@@ -119,13 +122,14 @@ export class EngineClient {
      * @param languages - Languages expected: one fixes it, several narrow the choice, none leaves it open.
      * @param requestUuid - The request the medium belongs to, which names the call.
      * @param hooks - What the job does once the call has its lane.
+     * @param options - The options of the request: the engine checks them before it reads the medium, and cuts regions no longer than `region_max_seconds`.
      * @returns The medium as the engine prepared it.
      */
-    public async prepare(url: string, languages: readonly string[], requestUuid: string, hooks: EngineCallHooks = {}): Promise<PreparedMedium> {
+    public async prepare(url: string, languages: readonly string[], requestUuid: string, hooks: EngineCallHooks = {}, options: EngineOptions = {}): Promise<PreparedMedium> {
         const work = async (): Promise<PreparedMedium> => {
             await hooks.onStart?.();
 
-            return await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages }, EngineCallKeys.prepare(requestUuid));
+            return await this.call<PreparedMedium>("prepare", "POST", "/engine/v1/media", { url, languages, ...EngineClient.given(options) }, EngineCallKeys.prepare(requestUuid));
         };
 
         await this.refreshCapacity();
@@ -140,14 +144,29 @@ export class EngineClient {
      * @param regions - The regions, each with its language.
      * @param callKey - The key of the call: {@link EngineCallKeys.transcribe}.
      * @param hooks - What the job does once the call has its slot.
+     * @param options - The options of the request; only `transcript_mode` matters here.
      * @returns The timed words and the model of each language.
      */
-    public async transcribe(mediaId: string, regions: readonly EngineRegion[], callKey: string, hooks: EngineCallHooks = {}): Promise<TranscribedWindow> {
+    public async transcribe(mediaId: string, regions: readonly EngineRegion[], callKey: string, hooks: EngineCallHooks = {}, options: EngineOptions = {}): Promise<TranscribedWindow> {
+        const mode = options.transcript_mode && options.transcript_mode !== "verbatim" ? { transcript_mode: options.transcript_mode } : {};
+
         return await this.inSlot(async () => {
             await hooks.onStart?.();
 
-            return await this.call<TranscribedWindow>("transcribe", "POST", `/engine/v1/media/${encodeURIComponent(mediaId)}/windows`, { regions }, callKey);
+            return await this.call<TranscribedWindow>("transcribe", "POST", `/engine/v1/media/${encodeURIComponent(mediaId)}/windows`, { regions, ...mode }, callKey);
         });
+    }
+
+    /**
+     * Asks the engine whether its models can do the options of a request, without
+     * reading any medium. Not written to `engine_call`: it does no work.
+     *
+     * @param languages - The languages of the request, which pick the models.
+     * @param options - The options.
+     * @throws EngineError `rejected` with code `option_unsupported` and what is {@link AllowedOptions | allowed} when a model cannot do them, or `unavailable` when the engine does not answer.
+     */
+    public async checkOptions(languages: readonly string[], options: EngineOptions): Promise<void> {
+        await this.call<null>("options", "POST", "/engine/v1/options", { languages, ...EngineClient.given(options) }, null, OPTIONS_TIMEOUT_MS);
     }
 
     /**
@@ -270,13 +289,13 @@ export class EngineClient {
         return (typeof code === "string" && OUTAGE_CODES.has(code)) || (caught instanceof Error && caught.message === "socket hang up");
     }
 
-    private async call<T>(operation: string, method: string, path: string, body: unknown, key: string | null): Promise<T> {
+    private async call<T>(operation: string, method: string, path: string, body: unknown, key: string | null, timeoutMs = this.timeoutMs): Promise<T> {
         const started = Date.now();
         const before = key ? await this.begin(key, operation, path) : undefined;
         let outage = false;
 
         try {
-            const answer = await this.send(method, path, body);
+            const answer = await this.send(method, path, body, timeoutMs);
 
             outage = OUTAGE_STATUSES.has(answer.status);
 
@@ -314,7 +333,7 @@ export class EngineClient {
     }
 
     private errorOf(answer: RawAnswer): EngineError {
-        const body = (answer.body ?? {}) as { code?: string; message?: string; retryable?: boolean };
+        const body = (answer.body ?? {}) as { code?: string; message?: string; retryable?: boolean; allowed?: AllowedOptions };
         const code = body.code ?? `engine_${answer.status}`;
         const message = body.message ?? `The engine answered ${answer.status}`;
 
@@ -327,12 +346,12 @@ export class EngineClient {
         }
 
         if (answer.status === 404 && code === "media_not_found") return new EngineError("gone", code, message, true);
-        if (answer.status >= 400 && answer.status < 500) return new EngineError("rejected", code, message, body.retryable === true);
+        if (answer.status >= 400 && answer.status < 500) return new EngineError("rejected", code, message, body.retryable === true, undefined, false, body.allowed);
 
         return new EngineError("unavailable", code, message, true);
     }
 
-    private send(method: string, path: string, body?: unknown): Promise<RawAnswer> {
+    private send(method: string, path: string, body: unknown, timeoutMs: number): Promise<RawAnswer> {
         const url = new URL(path, this.base);
         const payload = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
         const transport = url.protocol === "https:" ? https : http;
@@ -345,7 +364,7 @@ export class EngineClient {
                     accept: "application/json",
                     ...(payload ? { "content-type": "application/json", "content-length": String(payload.length) } : {}),
                 },
-                timeout: this.timeoutMs,
+                timeout: timeoutMs,
             }, (response) => {
                 const chunks: Buffer[] = [];
 
@@ -363,11 +382,25 @@ export class EngineClient {
 
             const deadline = setTimeout(() => request.destroy(new Error(`The engine did not finish within ${this.deadlineMs} ms`)), this.deadlineMs);
 
-            request.on("timeout", () => request.destroy(new Error(`The engine did not answer within ${this.timeoutMs} ms`)));
+            request.on("timeout", () => request.destroy(new Error(`The engine did not answer within ${timeoutMs} ms`)));
             request.on("error", reject);
             request.on("close", () => clearTimeout(deadline));
             request.end(payload);
         });
+    }
+
+    /**
+     * The options a call sends: only those the request set, so that a request
+     * without them is sent as before.
+     *
+     * @param options - The options of the request.
+     * @returns The members to add to the body.
+     */
+    private static given(options: EngineOptions): EngineOptions {
+        return {
+            ...(options.transcript_mode && options.transcript_mode !== "verbatim" ? { transcript_mode: options.transcript_mode } : {}),
+            ...(options.region_max_seconds !== undefined ? { region_max_seconds: options.region_max_seconds } : {}),
+        };
     }
 
     private static parse(text: string): unknown {

@@ -8,11 +8,13 @@ export class ProblemError extends Error {
      * @param status - The HTTP status.
      * @param code - The stable, machine-readable code.
      * @param detail - What happened, for a person; never internal data.
+     * @param extra - Members the problem adds for a program, such as `allowed`.
      */
     public constructor(
         public readonly status: number,
         public readonly code: string,
         public readonly detail?: string,
+        public readonly extra?: Readonly<Record<string, unknown>>,
     ) {
         super(detail ?? code);
         this.name = "ProblemError";

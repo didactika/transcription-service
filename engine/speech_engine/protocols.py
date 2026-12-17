@@ -1,11 +1,14 @@
 """The contracts of the engine: what a speech model and a speech detector must offer."""
 
-from typing import Callable, Protocol
+from typing import Callable, Literal, Protocol
 
 import numpy as np
 
 Word = tuple[float, float, str]
 """A timed word: start and end in seconds, and its text."""
+
+TranscriptMode = Literal["verbatim", "clean"]
+"""The style of a transcript: `verbatim` keeps fillers, false starts and repetitions; `clean` leaves them out."""
 
 Cancelled = Callable[[], bool]
 """Tells whether whoever asked for a piece of work has gone away, so that the work stops."""
@@ -29,6 +32,12 @@ class SpeechModel(Protocol):
     packs: bool
     """Whether the model takes every piece of a language at once, in the order of the
     medium, and groups them itself, instead of batches of pieces of similar length."""
+    transcript_modes: tuple[str, ...]
+    """The transcript styles the model writes, as its entry of the catalogue declares them;
+    `verbatim` always among them."""
+    clip_seconds: float
+    """The longest piece of speech the model hears in one clip, as its entry of the catalogue
+    declares it: the most a request may set `region_max_seconds` to."""
 
     def load(self) -> None:
         """Loads the weights once; later calls do nothing."""
@@ -43,11 +52,12 @@ class SpeechModel(Protocol):
         """
         ...
 
-    def transcribe(self, pieces: list[np.ndarray], language: str) -> list[list[Word]]:
+    def transcribe(self, pieces: list[np.ndarray], language: str, mode: TranscriptMode = "verbatim") -> list[list[Word]]:
         """The timed words of each piece.
 
         :param pieces: 16 kHz mono float32 audio, one array per piece, all in `language`.
         :param language: Their language.
+        :param mode: The style of the transcript, one of `transcript_modes`.
         :returns: Per piece, (start, end, text) words with times in seconds from the start of the piece.
         """
         ...

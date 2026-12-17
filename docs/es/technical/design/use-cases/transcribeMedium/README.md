@@ -28,6 +28,8 @@ Análisis: [README](../../../analysis/use-cases/transcribeMedium/README.md)
 | `AssemblyRunner`, `SegmentBuilder`, `TranscriptParts` | ejecutor, dominio | `src/modules/transcription/assembly.runner.ts`, `src/modules/assembly/` |
 | `MediaReleaseRunner` | ejecutor | `src/modules/transcription/media-release.runner.ts` |
 | `EngineClient` | cliente | `src/modules/engine/engine.client.ts` |
+| `EngineCallOptions.of` (las opciones que llevan las llamadas: solo las indicadas) | opciones | `src/modules/engine/engine-call-options.ts` |
+| `Catalogue.check` (opciones que un modelo no admite: `422 option_unsupported`) | motor | `engine/speech_engine/catalogue.py` |
 | `SpeechEngine.prepare`, `transcribe`, `_without_loops` | motor | `engine/speech_engine/engine.py` |
 | `find_loops`, `split_point`, `without` | motor | `engine/speech_engine/loops.py` |
 | `media`, `vad`, `regions`, `catalogue`, `models`, `capacity`, `admission`, `server` | motor | `engine/speech_engine/` |

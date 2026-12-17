@@ -7,6 +7,7 @@ import { ResultQuerySchema, TranscriptionBodySchema, TranscriptionListQuerySchem
 import RequestViews from "./request.views";
 import type { Requester, TranscriptionView } from "../../types/requests/requests.types";
 import { RequestsService } from "./requests.service";
+import { OptionsCheck } from "./options-check";
 import type { Identity } from "../../types/auth/identity.types";
 import type { ReplyLike } from "../../types/http/http.types";
 import type { HalPage } from "../../types/http/hal.types";
@@ -22,11 +23,13 @@ export class TranscriptionsController {
         private readonly requests: RequestsService,
         private readonly audit: AuditService,
         private readonly hal: HalPages,
+        private readonly options: OptionsCheck,
     ) {}
 
     /**
      * Asks for a transcription. A repeated `request.uuid` answers 200 with the
-     * request that already exists and creates no new work.
+     * request that already exists and creates no new work. Options the models
+     * of the engine cannot do are refused first (see {@link OptionsCheck}).
      *
      * @param identity - Who asks.
      * @param body - The request, as in the order `transcribe_media`.
@@ -35,7 +38,11 @@ export class TranscriptionsController {
     @Post()
     @RequireScope("transcriptions:write")
     public async create(@CurrentIdentity() identity: Identity, @Body() body: unknown, @Res() reply: ReplyLike): Promise<void> {
-        const submission = await this.requests.submit(TranscriptionsController.requester(identity), TranscriptionBodySchema.parse(body));
+        const parsed = TranscriptionBodySchema.parse(body);
+
+        await this.options.verify(parsed.options);
+
+        const submission = await this.requests.submit(TranscriptionsController.requester(identity), parsed);
 
         if (submission.created) {
             this.audit.record({ subject: identity.subject, action: "request_transcription", target: "transcription", targetUuid: submission.request.uuid, result: "ok" });

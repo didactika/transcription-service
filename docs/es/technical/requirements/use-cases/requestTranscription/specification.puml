@@ -18,6 +18,7 @@ state "requestTranscription" as requestTranscription {
   Start --> Refused : E1-E3: Sistema responde 401, 403 o 429
   Identified --> Valid : Sistema valida el cuerpo y rellena los valores por defecto
   Identified --> Refused : E4-E5: Sistema responde 413, 415 o 400
+  Identified --> Refused : E9: Sistema responde 422 option_unsupported con allowed
   Valid --> Readable : Sistema comprueba la dirección
   Valid --> Refused : E6: Sistema responde 422 media_host_not_allowed
   Readable --> Free : Sistema no encuentra ninguna solicitud ni lápida con el request.uuid

@@ -11,7 +11,7 @@ import MediaAddress from "./media-address";
 import { RequestLedger } from "./request-ledger";
 import { TranscriptionCursorSchema } from "./request.schemas";
 import RequestViews from "./request.views";
-import type { RenderedResult, Requester, ResultQuery, Submission, ProvideMediaOrder, TranscribeMediaOrder, TranscriptionBody, TranscriptionListQuery, TranscriptionView } from "../../types/requests/requests.types";
+import type { RenderedResult, RequestOptions, Requester, ResultQuery, Submission, ProvideMediaOrder, TranscribeMediaOrder, TranscriptionBody, TranscriptionListQuery, TranscriptionView } from "../../types/requests/requests.types";
 import type { FailureInput } from "../../types/requests/failure.types";
 import type { GivenMedium } from "../../types/requests/request-progress.types";
 import type { PageSlice } from "../../types/http/hal.types";
@@ -292,7 +292,7 @@ export class RequestsService {
         return { request: existing, created: false };
     }
 
-    private columnsOf(requester: Requester, uuid: string, body: Pick<TranscriptionBody, "request" | "options"> & { media: { content_type?: string | undefined } }, host: string, url: string | null): Prisma.RequestCreateManyInput {
+    private columnsOf(requester: Requester, uuid: string, body: Pick<TranscriptionBody, "request"> & { options: RequestOptions; media: { content_type?: string | undefined } }, host: string, url: string | null): Prisma.RequestCreateManyInput {
         return {
             uuid,
             reference: body.request.reference ?? null,

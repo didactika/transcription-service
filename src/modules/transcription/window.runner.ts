@@ -9,8 +9,10 @@ import { EngineOutcomes } from "./engine-outcomes";
 import { MediaRequests } from "./media-requests";
 import { RequestEndedError } from "./request-ended.error";
 import SkipReasons from "./skip-reasons";
+import EngineCallOptions from "../engine/engine-call-options";
 import type { EngineCallHooks } from "../../types/engine/engine-error.types";
-import type { EngineRegion, TranscribedWindow } from "../../types/engine/engine.types";
+import type { EngineOptions, EngineRegion, TranscribedWindow } from "../../types/engine/engine.types";
+import type { RequestOptions } from "../../types/requests/requests.types";
 import type { TranscriptionWindowDetails } from "../../types/queue/process-details.types";
 import type { ProcessOutcome, ProcessRunner } from "../../types/queue/process-queue.types";
 import type { SpeechRegion } from "../../types/transcription/transcription.types";
@@ -138,15 +140,27 @@ export class WindowRunner implements ProcessRunner {
      *          new address has not come yet.
      */
     private async transcribe(request: Request, regions: readonly EngineRegion[], callKey: string, hooks: EngineCallHooks): Promise<TranscribedWindow | null> {
+        const options = WindowRunner.optionsOf(request);
+
         try {
-            return await this.engine.transcribe(request.mediaId!, regions, callKey, hooks);
+            return await this.engine.transcribe(request.mediaId!, regions, callKey, hooks, options);
         } catch (error) {
             if (!(error instanceof EngineError) || error.kind !== "gone") throw error;
 
             const mediaId = await this.readAgain(request);
 
-            return mediaId ? await this.engine.transcribe(mediaId, regions, callKey, hooks) : null;
+            return mediaId ? await this.engine.transcribe(mediaId, regions, callKey, hooks, options) : null;
         }
+    }
+
+    /**
+     * The options of a request that its calls to the engine carry.
+     *
+     * @param request - The request.
+     * @returns The options.
+     */
+    private static optionsOf(request: Request): EngineOptions {
+        return EngineCallOptions.of(request.options as unknown as RequestOptions);
     }
 
     /**
@@ -203,7 +217,7 @@ export class WindowRunner implements ProcessRunner {
             onStart: async () => {
                 if (!await this.ledger.readingStarted(request.uuid, true)) throw new RequestEndedError("request_ended");
             },
-        });
+        }, WindowRunner.optionsOf(request));
         const mediaId = await this.ledger.replaceMedium(request, prepared.media_id);
 
         if (!mediaId) throw new RequestEndedError("request_ended");

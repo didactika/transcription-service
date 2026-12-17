@@ -64,6 +64,8 @@ Guarda la solicitud y pone en cola su plan en una sola transacción. El cuerpo e
 | `options.word_timestamps` | No | Booleano | Conserva el tiempo de cada palabra. Valor predeterminado: `false` |
 | `options.segmentation.max_chars` | No | Número entero, de 10 a 1000 | Valor predeterminado: `SEGMENT_MAX_CHARS` |
 | `options.segmentation.max_seconds` | No | Número mayor que 0, hasta 60 | Valor predeterminado: `SEGMENT_MAX_SECONDS` |
+| `options.transcript_mode` | No | `verbatim`, `clean` | Estilo de la transcripción. `verbatim` (predeterminado) conserva muletillas, arranques en falso y repeticiones; `clean` los quita. Solo Cohere Transcribe 2.0 escribe `clean` |
+| `options.region_max_seconds` | No | Número mayor que 0, hasta 600 | Tramo de habla más largo que el motor entrega a su modelo de una vez. Valor predeterminado: `REGION_MAX_SECONDS` del motor (28). El modelo lo acota: de 1 a 35 para Cohere Transcribe 2.0, de 1 a 30 para los demás |
 
 ```json
 {
@@ -83,6 +85,22 @@ Guarda la solicitud y pone en cola su plan en una sola transacción. El cuerpo e
 | `413 payload_too_large` | El cuerpo supera `BODY_LIMIT_BYTES` |
 | `415 unsupported_media_type` | El cuerpo no es `application/json` |
 | `422 media_host_not_allowed` | No está permitido leer la dirección del medio |
+| `422 option_unsupported` | El modelo del motor no admite `transcript_mode` o `region_max_seconds`; `allowed` indica qué puede enviarse en su lugar. No se guarda nada |
+
+Un `transcript_mode` distinto de `verbatim`, o un `region_max_seconds`, se comprueba con el motor antes de guardar la transcripción. Si el modelo no lo admite, la respuesta indica qué admite, para los idiomas de la solicitud (todos los modelos del motor si la solicitud no indica ninguno):
+
+```json
+{
+  "type": "https://transcription.example.org/problems/option-unsupported",
+  "title": "Unprocessable request",
+  "status": 422,
+  "detail": "The model cannot write a clean transcript; it writes verbatim.",
+  "code": "option_unsupported",
+  "allowed": { "transcript_mode": ["verbatim"], "region_max_seconds": { "min": 1, "max": 30 } }
+}
+```
+
+Es la única respuesta que indica qué admite un modelo. Si el motor no responde a la comprobación, la transcripción se acepta y el motor vuelve a comprobar las opciones antes de leer el medio: si no las admite, la transcripción termina `rejected` con `option_unsupported`; nunca se transcribe con otras opciones.
 
 El mismo `request.uuid` pedido varias veces a la vez crea una sola transcripción: una respuesta es `201`, las demás del mismo solicitante `200` y las de otro solicitante `409`.
 
@@ -321,7 +339,8 @@ El motor tiene una interfaz propia, `engine/v1`, que solo usa el plano de contro
 |---|---|---|
 | `GET` | `/engine/v1/health` | `200` cuando el modelo principal y el modelo de idiomas están cargados; `503` mientras se cargan. No necesita token |
 | `GET` | `/engine/v1/capacity` | El plan y los modelos |
-| `POST` | `/engine/v1/media` | Prepara un medio: lee su audio y localiza sus regiones y sus idiomas |
-| `POST` | `/engine/v1/media/{id}/windows` | Transcribe regiones de un medio preparado; responde las palabras, el modelo de cada idioma y `review`, los tramos dejados fuera tras un bucle de repetición |
+| `POST` | `/engine/v1/options` | Comprueba las opciones de una solicitud, `{languages, transcript_mode, region_max_seconds}`, frente a los modelos de sus idiomas: `204`, o `422 option_unsupported` con `allowed` |
+| `POST` | `/engine/v1/media` | Prepara un medio: primero comprueba las opciones; después lee su audio y localiza sus regiones (no más largas que `region_max_seconds` si se indica) y sus idiomas |
+| `POST` | `/engine/v1/media/{id}/windows` | Transcribe regiones de un medio preparado en `transcript_mode` (`verbatim` si no se indica); responde las palabras, el modelo de cada idioma y `review`, los tramos dejados fuera tras un bucle de repetición |
 | `DELETE` | `/engine/v1/media/{id}` | Elimina el audio de un medio |
 | `GET` | `/metrics` | Contadores del motor desde su arranque, entre ellos los bucles de repetición encontrados, recuperados y cortados |

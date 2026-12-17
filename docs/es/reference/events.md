@@ -81,6 +81,9 @@ Deje fuera `media.url` para darla más tarde: la solicitud queda en cola y, cuan
 | `options.languages` | No | Lista de códigos de idioma | Vacía: detecta entre todos. Uno: se toma tal cual. Varios: la detección elige entre ellos |
 | `options.word_timestamps` | No | Booleano | Conserva el tiempo de cada palabra. Valor predeterminado: `false` |
 | `options.segmentation` | No | `max_chars`, `max_seconds` | Forma de los segmentos |
+| `options.transcript_mode` | No | `verbatim`, `clean` | Estilo de la transcripción. `verbatim` si no se indica. Un modelo que solo escribe `verbatim` termina la orden con `transcription_failed` y `option_unsupported`, antes de leer el medio |
+
+Una orden no admite `region_max_seconds`: solo lo admite `POST /v1/transcriptions`. Como cualquier campo que esta versión no conoce, se descarta.
 
 ```json
 {

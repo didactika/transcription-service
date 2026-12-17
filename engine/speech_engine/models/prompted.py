@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..protocols import Word
+from ..protocols import TranscriptMode, Word
 from .threads import single_inter_op, use_threads
 from .weights import fetch
 from .words import clean, spread
@@ -37,6 +37,8 @@ class PromptedModel:
 
     identifies = False
     packs = False
+    transcript_modes: tuple[str, ...] = ("verbatim",)
+    clip_seconds = 30.0
 
     def __init__(self, name: str, repository: str, revision: str, languages: tuple[str, ...], model_dir: Path, threads: int,
                  names: dict[str, str] | None = None) -> None:
@@ -79,8 +81,10 @@ class PromptedModel:
         """These models are not used to identify languages."""
         raise NotImplementedError(f"{self.name} does not identify languages")
 
-    def transcribe(self, pieces: list[np.ndarray], language: str) -> list[list[Word]]:
-        """See :class:`..protocols.SpeechModel`."""
+    def transcribe(self, pieces: list[np.ndarray], language: str, mode: TranscriptMode = "verbatim") -> list[list[Word]]:
+        """See :class:`..protocols.SpeechModel`. The model has no other style than `verbatim`."""
+        if mode != "verbatim":
+            raise ValueError(f"{self.name} writes verbatim transcripts only, not {mode}")
         self.load()
         torch, processor, model = self._bundle
         use_threads(torch, self.threads)

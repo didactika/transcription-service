@@ -19,13 +19,13 @@ Design: [README](../../../design/use-cases/followTranscription/README.md)
 
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
-| `TranscriptionsController.get` | controller | `src/modules/requests/transcriptions.controller.ts:70` | yes |
-| `TranscriptionsController.list` | controller | `src/modules/requests/transcriptions.controller.ts:57` | yes |
+| `TranscriptionsController.get` | controller | `src/modules/requests/transcriptions.controller.ts:77` | yes |
+| `TranscriptionsController.list` | controller | `src/modules/requests/transcriptions.controller.ts:64` | yes |
 | `RequestsService.get` | service | `src/modules/requests/requests.service.ts:182` | yes |
 | `RequestsService.list` | service | `src/modules/requests/requests.service.ts:198` | yes |
 | `RequestsService.visible` | service | `src/modules/requests/requests.service.ts:338` | yes |
-| `TranscriptionListQuerySchema` | schema | `src/modules/requests/request.schemas.ts:104` | yes |
-| `TranscriptionCursorSchema` | schema | `src/modules/requests/request.schemas.ts:110` | yes |
+| `TranscriptionListQuerySchema` | schema | `src/modules/requests/request.schemas.ts:126` | yes |
+| `TranscriptionCursorSchema` | schema | `src/modules/requests/request.schemas.ts:132` | yes |
 | `PageQuerySchema` | schema | `src/shared/http/page-query.schema.ts:13` | yes |
 | `RequestViews.transcription` | view | `src/modules/requests/request.views.ts:16` | yes |
 

@@ -19,13 +19,13 @@ Diseño: [README](../../../design/use-cases/followTranscription/README.md)
 
 | Elemento | Tipo | Ubicación | Verificado |
 | --- | --- | --- | --- |
-| `TranscriptionsController.get` | controlador | `src/modules/requests/transcriptions.controller.ts:70` | sí |
-| `TranscriptionsController.list` | controlador | `src/modules/requests/transcriptions.controller.ts:57` | sí |
+| `TranscriptionsController.get` | controlador | `src/modules/requests/transcriptions.controller.ts:77` | sí |
+| `TranscriptionsController.list` | controlador | `src/modules/requests/transcriptions.controller.ts:64` | sí |
 | `RequestsService.get` | servicio | `src/modules/requests/requests.service.ts:182` | sí |
 | `RequestsService.list` | servicio | `src/modules/requests/requests.service.ts:198` | sí |
 | `RequestsService.visible` | servicio | `src/modules/requests/requests.service.ts:338` | sí |
-| `TranscriptionListQuerySchema` | esquema | `src/modules/requests/request.schemas.ts:104` | sí |
-| `TranscriptionCursorSchema` | esquema | `src/modules/requests/request.schemas.ts:110` | sí |
+| `TranscriptionListQuerySchema` | esquema | `src/modules/requests/request.schemas.ts:126` | sí |
+| `TranscriptionCursorSchema` | esquema | `src/modules/requests/request.schemas.ts:132` | sí |
 | `PageQuerySchema` | esquema | `src/shared/http/page-query.schema.ts:13` | sí |
 | `RequestViews.transcription` | vista | `src/modules/requests/request.views.ts:16` | sí |
 

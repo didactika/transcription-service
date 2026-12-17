@@ -62,6 +62,8 @@ describe("the OpenAPI contract", () => {
         await call("POST", list, list, reader, body);
         await call("POST", list, list, admin, { media: {} });
         await call("POST", list, list, admin, { media: { url: "https://media.example.net/a.mp4" } });
+        await call("POST", list, list, admin, { media: { url: "https://media.example.org/lesson.mp4" }, options: { region_max_seconds: 40 } });
+        await call("POST", list, list, admin, { request: { uuid: "0f3c2b8e-1d4a-4e6b-9a7c-3b5d8e2f1a60" }, media: { url: "https://media.example.org/lesson.mp4" }, options: { languages: ["es"], transcript_mode: "clean", region_max_seconds: 20 } });
 
         const created = await call("POST", list, list, admin, body);
         const uuid = (created.body as { uuid: string }).uuid;
@@ -101,6 +103,7 @@ describe("the OpenAPI contract", () => {
         const problems = answers.flatMap((answer) => contract.check(answer));
 
         expect(answers.map((answer) => `${answer.method} ${answer.route} ${answer.status}`)).toContain("GET /v1/transcriptions/{uuid}/result 410");
+        expect(answers.find((answer) => answer.status === 422 && (answer.body as { code?: string }).code === "option_unsupported")?.body).toMatchObject({ allowed: { transcript_mode: ["verbatim", "clean"], region_max_seconds: { min: 1, max: 35 } } });
         expect(problems).toEqual([]);
     });
 

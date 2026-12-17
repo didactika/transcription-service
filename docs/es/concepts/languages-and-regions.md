@@ -10,7 +10,7 @@ Una grabación puede contener más de un idioma: una clase en español con citas
 
 El motor lee primero el audio como sonido mono a 16 kHz. Después, un *detector de actividad de voz*, un modelo pequeño que distingue el habla del silencio, de la música y del ruido, marca dónde habla alguien. El motor usa Silero VAD para ello.
 
-Cada intervalo de habla continua es una *región*. El detector cierra una región ante un silencio de medio segundo o más, mantiene 0.2 segundos de margen alrededor del habla y nunca crea una región de más de `REGION_MAX_SECONDS` (28 segundos por defecto), porque ese es el tramo más largo que un modelo de voz admite de una vez.
+Cada intervalo de habla continua es una *región*. El detector cierra una región ante un silencio de medio segundo o más, mantiene 0.2 segundos de margen alrededor del habla y nunca crea una región de más de `REGION_MAX_SECONDS` (28 segundos por defecto), porque ese es el tramo más largo que un modelo de voz admite de una vez. Una solicitud por la API puede fijar otra longitud con `options.region_max_seconds`, dentro del clip del modelo: de 1 a 35 segundos para Cohere Transcribe 2.0, de 1 a 30 para los demás.
 
 Todo lo que queda fuera de las regiones se ignora: el silencio, la música y los aplausos no se envían a los modelos. Un medio sin ninguna región se completa con un resultado vacío; no es un fallo.
 

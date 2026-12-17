@@ -14,7 +14,7 @@ from .config import EngineConfig
 from .errors import EngineError, client_gone
 from .loops import find_loops, split_point, without
 from .media import SAMPLE_RATE, AddressGuard, extract_pcm, origin_of
-from .protocols import Cancelled, SpeechDetector, SpeechModel, Word, never_cancelled
+from .protocols import Cancelled, SpeechDetector, SpeechModel, TranscriptMode, Word, never_cancelled
 from .regions import Region, smooth, summary
 
 
@@ -69,8 +69,12 @@ class SpeechEngine:
         self.downloads = Slots(plan.downloads)
         self.counters = Counters()
 
-    def prepare(self, url: str, languages: list[str], cancelled: Cancelled = never_cancelled) -> dict:
+    def prepare(self, url: str, languages: list[str], cancelled: Cancelled = never_cancelled, transcript_mode: TranscriptMode = "verbatim",
+                region_max_seconds: float | None = None) -> dict:
         """Reads the audio of a medium, finds its speech and the language of each region.
+
+        The options of the request are checked first, against the models of the languages
+        expected, so that a request a model cannot do is refused before its medium is read.
 
         The work stops as soon as the caller goes away: while reading the medium, while
         waiting for its analysis and before each step of it; whatever was written is deleted.
@@ -78,11 +82,15 @@ class SpeechEngine:
         :param url: Where the medium is; HTTPS, readable for a while.
         :param languages: Languages expected: one fixes it, several narrow the choice, none leaves it open.
         :param cancelled: Tells whether the caller went away.
+        :param transcript_mode: The style its windows will be transcribed in, checked here.
+        :param region_max_seconds: The longest region to cut, or None for `REGION_MAX_SECONDS`.
         :returns: The medium identifier, its length, its regions and its languages.
-        :raises EngineError: When the medium cannot be read or the engine is full, or 499
-            `client_gone` when the caller went away.
+        :raises EngineError: 422 `option_unsupported` when a model cannot do the options; when the
+            medium cannot be read or the engine is full, or 499 `client_gone` when the caller went away.
         """
         expected = tuple(dict.fromkeys(language.lower() for language in languages))
+        self.catalogue.check(expected, transcript_mode, region_max_seconds)
+        longest = region_max_seconds if region_max_seconds is not None else self.config.region_max_seconds
         begun = time.monotonic()
         try:
             with self.downloads.take():
@@ -98,7 +106,7 @@ class SpeechEngine:
                     admitted = time.monotonic()
                     self._stop_if(cancelled)
                     media = CachedMedia(media_id, path, duration)
-                    regions = [Region(start, end) for start, end in self.detector.regions(media.pcm_map(), self.config.region_max_seconds)]
+                    regions = [Region(start, end) for start, end in self.detector.regions(media.pcm_map(), longest)]
                     found = time.monotonic()
                     self._identify(media, regions, expected, cancelled)
                     media.regions = regions
@@ -125,7 +133,7 @@ class SpeechEngine:
             "languages": summary(regions, self.catalogue.supported()),
         }
 
-    def transcribe(self, media_id: str, regions: list[dict], cancelled: Cancelled = never_cancelled) -> dict:
+    def transcribe(self, media_id: str, regions: list[dict], cancelled: Cancelled = never_cancelled, transcript_mode: TranscriptMode = "verbatim") -> dict:
         """Transcribes regions of a prepared medium, each with the model of its language:
         in batches of regions of similar length, or all at once in the order of the medium
         for a model that groups them itself. The work stops between batches once the
@@ -134,11 +142,13 @@ class SpeechEngine:
         :param media_id: The medium.
         :param regions: Regions with `start_ms`, `end_ms` and `language`.
         :param cancelled: Tells whether the caller went away.
+        :param transcript_mode: The style of the transcript, which every model of the regions must write.
         :returns: The timed words, with times in milliseconds from the start of the medium,
             the model that transcribed each language and, in `review`, the stretches whose
             words were left out because the model looped on them (see :meth:`_without_loops`).
-        :raises EngineError: When the medium is unknown, a language has no model or the engine
-            is full, or 499 `client_gone` when the caller went away.
+        :raises EngineError: When the medium is unknown, a language has no model, a model cannot
+            write the style (422 `option_unsupported`) or the engine is full, or 499 `client_gone`
+            when the caller went away.
         """
         begun = time.monotonic()
         media = self.cache.get(media_id)
@@ -150,6 +160,7 @@ class SpeechEngine:
             if self.catalogue.model_for(language) is None:
                 raise EngineError(422, "language_unsupported", f"No model transcribes {language or 'an unknown language'}")
             groups.setdefault(language, []).append(region)
+        self.catalogue.check(tuple(groups), transcript_mode)
         try:
             with self.slots.take():
                 started = time.monotonic()
@@ -163,8 +174,8 @@ class SpeechEngine:
                         self._stop_if(cancelled)
                         batch = ordered[index:index + size]
                         pieces = [media.samples(MediaCache.seconds_to_samples(one["start_ms"]), MediaCache.seconds_to_samples(one["end_ms"])) for one in batch]
-                        for region, piece, found in zip(batch, pieces, model.transcribe(pieces, language)):
-                            found, cut = self._without_loops(model, language, piece, found, region["start_ms"], cancelled)
+                        for region, piece, found in zip(batch, pieces, model.transcribe(pieces, language, transcript_mode)):
+                            found, cut = self._without_loops(model, language, piece, found, region["start_ms"], cancelled, transcript_mode)
                             for start, end, text in found:
                                 words.append({"start_ms": region["start_ms"] + round(start * 1000), "end_ms": region["start_ms"] + round(end * 1000), "text": text, "language": language})
                             for start, end in cut:
@@ -200,7 +211,7 @@ class SpeechEngine:
             raise client_gone()
 
     def _without_loops(self, model: SpeechModel, language: str, piece: np.ndarray, words: list[Word], offset_ms: int,
-                       cancelled: Cancelled = never_cancelled) -> tuple[list[Word], list[tuple[float, float]]]:
+                       cancelled: Cancelled = never_cancelled, mode: TranscriptMode = "verbatim") -> tuple[list[Word], list[tuple[float, float]]]:
         """The words of a piece without repetition loops.
 
         A loop comes from where the decoder stands, and decoding the same piece again gives
@@ -217,6 +228,7 @@ class SpeechEngine:
         :param words: The words the model wrote for it, timed from its start.
         :param offset_ms: Where the piece starts in the medium, for the log.
         :param cancelled: Tells whether the caller went away; looked at before decoding again.
+        :param mode: The style of the transcript; the parts are decoded in the same one.
         :returns: The words to keep and the (start, end) seconds of every stretch left out.
         :raises EngineError: 499 `client_gone` when the caller went away.
         """
@@ -229,9 +241,9 @@ class SpeechEngine:
         at = split_point(words, loops, seconds)
         cut = int(at * SAMPLE_RATE)
         head, tail = piece[:cut], piece[cut:]
-        again = list(model.transcribe([head], language)[0]) if len(head) else []
+        again = list(model.transcribe([head], language, mode)[0]) if len(head) else []
         if len(tail):
-            again += [(start + at, end + at, text) for start, end, text in model.transcribe([tail], language)[0]]
+            again += [(start + at, end + at, text) for start, end, text in model.transcribe([tail], language, mode)[0]]
         where = f"{offset_ms / 1000 + words[loops[0][0]][0]:.1f} s"
         if not find_loops(again, self.config.loop_repeats):
             self.counters.add(loops_recovered=len(loops))

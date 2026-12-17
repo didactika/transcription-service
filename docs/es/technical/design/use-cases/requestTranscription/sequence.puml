@@ -8,6 +8,8 @@ participant "AuthGuard" as G
 participant "TranscriptionsController" as C
 participant "RequestsService" as S
 participant "MediaAddress" as M
+participant "OptionsCheck" as O
+participant "Motor de voz" as E
 participant "RequestLedger" as L
 database "PostgreSQL" as D
 
@@ -19,6 +21,16 @@ G -> C : identidad
 C -> C : TranscriptionBodySchema.parse(body)
 alt cuerpo fuera del esquema
   C --> R : 400 invalid_request
+end
+alt transcript_mode no es verbatim, o se indica region_max_seconds
+  C -> O : verify(options)
+  O -> E : POST /engine/v1/options {languages, transcript_mode, region_max_seconds}
+  alt el modelo no las admite
+    E --> O : 422 option_unsupported, allowed
+    O --> R : 422 option_unsupported con allowed
+  else el motor no responde
+    O -> O : lo anota; el motor vuelve a comprobarlas al preparar
+  end
 end
 C -> S : submit(requester, body)
 S -> M : check(url)
