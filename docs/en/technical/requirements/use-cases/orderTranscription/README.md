@@ -60,7 +60,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 
 | Step | Actor | System |
 | --- | --- | --- |
-| 1 | Publishes `transcribe_media` with `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) and `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`; not `region_max_seconds`, which is dropped like any unknown field). | The `subscriber` takes it from `ORDER_QUEUE`; the inbox records its message id. |
+| 1 | Publishes `transcribe_media` with `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) and `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`, `region_max_seconds`). | The `subscriber` takes it from `ORDER_QUEUE`; the inbox records its message id. |
 | 2 |  | Checks the signature and opens a sealed `media.url`, as `EVENT_SIGNATURE_CHECK` and `EVENT_ENCRYPTION_CHECK` say. |
 | 3 |  | Validates the order against its schema; fields it does not know are left out, at any level, and the defaults are filled. |
 | 4 |  | Records the order as an `ORDER_INTAKE` job, named by its `uuid`, with the orders that arrived with it in one statement, and acknowledges it once that is committed. |
@@ -151,7 +151,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 | S15 | A10 | `review` in every part of `transcription_completed` | `tests/integration/transcriptions.spec.ts:159` |
 | S16 | Step 8 and A12 | Events sent once, signed; an event nobody listens to counted as published | `tests/integration/publisher.spec.ts:32`, `tests/integration/publisher.spec.ts:72` |
 | S17 | Step 9 | Every event the service publishes is as AsyncAPI describes it | `tests/contract/asyncapi.spec.ts:73` |
-| S18 | Step 1 and E8 | `transcript_mode` taken and stored; `region_max_seconds` dropped; an order without it stored as before; `clean` for a model without it ends with `option_unsupported` | `tests/unit/requests.spec.ts:164`, `tests/integration/transcript-options.spec.ts:142` |
+| S18 | Step 1 and E8 | `transcript_mode` and `region_max_seconds` taken and stored; an order without them stored as before; `clean`, or a region longer than the model takes, ends with `option_unsupported` | `tests/unit/requests.spec.ts:164`, `tests/integration/transcript-options.spec.ts:142`, `tests/integration/transcript-options.spec.ts:163` |
 
 ## Specification
 

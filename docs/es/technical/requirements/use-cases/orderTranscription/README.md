@@ -60,7 +60,7 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 
 | Paso | Actor | Sistema |
 | --- | --- | --- |
-| 1 | Publica `transcribe_media` con `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) y `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`; no `region_max_seconds`, que se descarta como cualquier campo desconocido). | El `subscriber` la toma de `ORDER_QUEUE`; la bandeja de entrada anota su identificador de mensaje. |
+| 1 | Publica `transcribe_media` con `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) y `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`, `region_max_seconds`). | El `subscriber` la toma de `ORDER_QUEUE`; la bandeja de entrada anota su identificador de mensaje. |
 | 2 |  | Comprueba la firma y abre un `media.url` sellado, según digan `EVENT_SIGNATURE_CHECK` y `EVENT_ENCRYPTION_CHECK`. |
 | 3 |  | Valida la orden con su esquema; los campos que no conoce se dejan fuera, en cualquier nivel, y se rellenan los valores por defecto. |
 | 4 |  | Anota la orden como un trabajo `ORDER_INTAKE`, identificado por su `uuid`, junto con las órdenes que llegaron con ella en una sola sentencia, y la confirma una vez hecho el commit. |
@@ -151,7 +151,7 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 | S15 | A10 | `review` en cada parte de `transcription_completed` | `tests/integration/transcriptions.spec.ts:159` |
 | S16 | Paso 8 y A12 | Eventos enviados una vez, firmados; un evento que nadie escucha se cuenta como publicado | `tests/integration/publisher.spec.ts:32`, `tests/integration/publisher.spec.ts:72` |
 | S17 | Paso 9 | Cada evento que publica el servicio es como lo describe AsyncAPI | `tests/contract/asyncapi.spec.ts:73` |
-| S18 | Paso 1 y E8 | `transcript_mode` admitido y guardado; `region_max_seconds` descartado; una orden sin él se guarda igual que antes; `clean` en un modelo sin él termina con `option_unsupported` | `tests/unit/requests.spec.ts:164`, `tests/integration/transcript-options.spec.ts:142` |
+| S18 | Paso 1 y E8 | `transcript_mode` y `region_max_seconds` admitidos y guardados; una orden sin ellos se guarda igual que antes; `clean`, o un tramo más largo del que admite el modelo, termina con `option_unsupported` | `tests/unit/requests.spec.ts:164`, `tests/integration/transcript-options.spec.ts:142`, `tests/integration/transcript-options.spec.ts:163` |
 
 ## Especificación
 

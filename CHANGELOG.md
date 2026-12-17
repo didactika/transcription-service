@@ -8,6 +8,9 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Added
 
+- The `transcribe_media` order also takes `options.region_max_seconds`, with the same bounds as the
+  API; a value the model cannot take ends the request with `transcription_failed` and
+  `option_unsupported`. An order without it is transcribed as before.
 - `options.transcript_mode` in `POST /v1/transcriptions` and in the order `transcribe_media`:
   `verbatim` (default) keeps fillers, false starts and repetitions; `clean` leaves them out.
   Only Cohere Transcribe 2.0 writes `clean` (its processor takes `transcript_mode`); the engine

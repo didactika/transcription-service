@@ -83,7 +83,7 @@ Leave `media.url` out to give it later: the request is queued and, when its turn
 | `options.segmentation` | No | `max_chars`, `max_seconds` | Shape of the segments |
 | `options.transcript_mode` | No | `verbatim`, `clean` | Style of the transcript. `verbatim` when left out. A model that writes `verbatim` only ends the order with `transcription_failed` and `option_unsupported`, before its medium is read |
 
-An order does not take `region_max_seconds`: only `POST /v1/transcriptions` does. Like any field this version does not know, it is dropped.
+An order takes `region_max_seconds` too, with the same bounds as `POST /v1/transcriptions`; a value the model cannot take ends the request with `transcription_failed` and `option_unsupported`.
 
 ```json
 {

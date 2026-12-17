@@ -74,7 +74,7 @@ Ambas sirven para transcribir de nuevo un medio cuya transcripción cayó en un 
 }
 ```
 
-Una opción que el modelo no admite nunca se ignora: el servicio responde `422 option_unsupported`, y `allowed` indica qué puede enviarse en su lugar. Las órdenes admiten `transcript_mode`, pero no `region_max_seconds`.
+Una opción que el modelo no admite nunca se ignora: el servicio responde `422 option_unsupported`, y `allowed` indica qué puede enviarse en su lugar. Las órdenes admiten también las dos opciones; un valor que el modelo no admite termina la solicitud con `transcription_failed` y `option_unsupported`, sin `allowed`.
 
 ## La dirección del medio
 
