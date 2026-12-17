@@ -139,6 +139,27 @@ describe("the style of a transcript and the length of its regions", () => {
         expect(posts(/\/windows$/)).toHaveLength(0);
     });
 
+    it("cuts the regions of an order at the length it asks for, and fails one the model cannot take with option_unsupported", async () => {
+        const requests = app.get(RequestsService);
+        const longer = randomUUID();
+        const tooLong = randomUUID();
+
+        await requests.submitOrders([order(longer, { region_max_seconds: 30 }), order(tooLong, { region_max_seconds: 40 })]);
+        await drainQueue(app);
+
+        const prisma = app.get(PrismaService);
+
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: longer } })).toMatchObject({ status: "COMPLETED", options: { region_max_seconds: 30 } });
+        expect(posts(/^\/engine\/v1\/media$/).some((one) => one.body!.region_max_seconds === 30)).toBe(true);
+
+        const failed = (await outboxEvents(app)).filter((one) => one.name === "transcription_failed").map((one) => one.payload as Json);
+
+        expect(failed).toHaveLength(1);
+        expect(failed[0]).toMatchObject({ request: { uuid: tooLong }, failure: { reason_code: "option_unsupported", side: "requester" } });
+        expect(failed[0]!.failure).not.toHaveProperty("allowed");
+        expect(await prisma.request.findUniqueOrThrow({ where: { uuid: tooLong } })).toMatchObject({ status: "REJECTED" });
+    });
+
     it("transcribes an order in the style it asks for, and fails one the model cannot write with option_unsupported", async () => {
         const requests = app.get(RequestsService);
         const clean = randomUUID();

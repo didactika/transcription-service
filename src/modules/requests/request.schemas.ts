@@ -86,15 +86,16 @@ const EnvelopeSchema = z.object({
 });
 
 /**
- * The options of an order: those of the API but `region_max_seconds`, which
- * an order does not take, read tolerantly. An order without `transcript_mode`
- * is stored as before, without it, and is transcribed `verbatim`.
+ * The options of an order: the same as those of the API, read tolerantly. An
+ * order without `transcript_mode` or `region_max_seconds` is stored as before,
+ * without them, and is transcribed `verbatim` with the regions of the engine.
  */
 const OrderOptionsSchema = z.object({
     languages: z.array(LanguageCodeSchema).max(16).default([]),
     word_timestamps: z.boolean().default(false),
     segmentation: z.object(SEGMENTATION_SHAPE).default({}),
     transcript_mode: TranscriptModeSchema.optional(),
+    region_max_seconds: RegionMaxSecondsSchema.optional(),
 });
 
 /**

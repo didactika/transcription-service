@@ -74,7 +74,7 @@ Both are useful to transcribe again a medium whose transcript fell into a repeti
 }
 ```
 
-An option the model cannot do is never ignored: the service answers `422 option_unsupported`, and `allowed` says what may be sent instead. Orders take `transcript_mode` but not `region_max_seconds`.
+An option the model cannot do is never ignored: the service answers `422 option_unsupported`, and `allowed` says what may be sent instead. Orders take both options too; a value the model cannot take ends the request with `transcription_failed` and `option_unsupported`, without `allowed`.
 
 ## The address of the medium
 

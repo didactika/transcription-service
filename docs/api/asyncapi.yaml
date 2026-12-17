@@ -615,6 +615,15 @@ components:
         segmentation:
           type: object
           properties: { max_chars: {type: integer, minimum: 10, maximum: 1000}, max_seconds: {type: number, exclusiveMinimum: 0, maximum: 60} }
+        region_max_seconds:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 600
+          description: >-
+            The longest stretch of speech given to the model at once, in seconds, instead of the
+            `REGION_MAX_SECONDS` of the engine. The model bounds it by what it hears in one clip
+            (1 to 35 for Cohere Transcribe 2.0, 1 to 30 for the others); outside that, the request
+            ends with `transcription_failed` and `option_unsupported` before its medium is read.
         transcript_mode:
           type: string
           enum: [verbatim, clean]
@@ -624,8 +633,7 @@ components:
             `clean` leaves them out. Only Cohere Transcribe 2.0 writes `clean`: asked of a model
             that writes `verbatim` only, the request ends with `transcription_failed` and
             `option_unsupported` before its medium is read, never transcribed verbatim in its
-            place. An order does not take `region_max_seconds` (only `POST /v1/transcriptions`
-            does): read tolerantly, it is dropped like any other field this version does not know.
+            place.
     DetectedLanguage:
       type: object
       required: [language, speech_seconds, share, confidence]

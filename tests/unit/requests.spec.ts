@@ -162,7 +162,7 @@ describe("the options of a transcript", () => {
     });
 
     it("takes a style in an order but not a longest region, and leaves an order without them as it was", () => {
-        expect(TranscribeMediaOrderSchema.parse({ ...order, options: { transcript_mode: "clean", region_max_seconds: 20 } }).options).toEqual({ languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "clean" });
+        expect(TranscribeMediaOrderSchema.parse({ ...order, options: { transcript_mode: "clean", region_max_seconds: 20 } }).options).toEqual({ languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "clean", region_max_seconds: 20 });
         expect(TranscribeMediaOrderSchema.parse({ ...order, options: { languages: ["es"] } }).options).toEqual({ languages: ["es"], word_timestamps: false, segmentation: {} });
         expect(TranscribeMediaOrderSchema.parse(order).options).toEqual({ languages: [], word_timestamps: false, segmentation: {} });
         expect(TranscribeMediaOrderSchema.safeParse({ ...order, options: { transcript_mode: "tidy" } }).success).toBe(false);

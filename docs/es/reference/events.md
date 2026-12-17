@@ -83,7 +83,7 @@ Deje fuera `media.url` para darla más tarde: la solicitud queda en cola y, cuan
 | `options.segmentation` | No | `max_chars`, `max_seconds` | Forma de los segmentos |
 | `options.transcript_mode` | No | `verbatim`, `clean` | Estilo de la transcripción. `verbatim` si no se indica. Un modelo que solo escribe `verbatim` termina la orden con `transcription_failed` y `option_unsupported`, antes de leer el medio |
 
-Una orden no admite `region_max_seconds`: solo lo admite `POST /v1/transcriptions`. Como cualquier campo que esta versión no conoce, se descarta.
+Una orden admite también `region_max_seconds`, con los mismos límites que `POST /v1/transcriptions`; un valor que el modelo no admite termina la solicitud con `transcription_failed` y `option_unsupported`.
 
 ```json
 {
