@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..protocols import Word
+from ..protocols import TranscriptMode, Word
 from .weights import fetch
 from .words import clean, from_tokens, spread
 
@@ -23,6 +23,8 @@ class OnnxAsrModel:
 
     identifies = False
     packs = False
+    transcript_modes: tuple[str, ...] = ("verbatim",)
+    clip_seconds = 30.0
 
     def __init__(self, name: str, repository: str, revision: str, languages: tuple[str, ...], model_dir: Path, threads: int,
                  model: str, quantization: str | None = None, takes_language: bool = False) -> None:
@@ -73,8 +75,10 @@ class OnnxAsrModel:
         """These models do not say which language they hear."""
         raise NotImplementedError(f"{self.name} does not identify languages")
 
-    def transcribe(self, pieces: list[np.ndarray], language: str) -> list[list[Word]]:
-        """See :class:`..protocols.SpeechModel`."""
+    def transcribe(self, pieces: list[np.ndarray], language: str, mode: TranscriptMode = "verbatim") -> list[list[Word]]:
+        """See :class:`..protocols.SpeechModel`. The model has no other style than `verbatim`."""
+        if mode != "verbatim":
+            raise ValueError(f"{self.name} writes verbatim transcripts only, not {mode}")
         self.load()
         options = {"language": language} if self.takes_language else {}
         found = self._bundle.recognize([piece.astype("float32") for piece in pieces], sample_rate=SAMPLE_RATE, **options)

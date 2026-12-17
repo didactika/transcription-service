@@ -250,3 +250,71 @@ def test_a_prompted_model_is_told_the_language_by_its_name_and_its_words_are_spr
     assert results[1] == [] and model.identifies is False
     with pytest.raises(NotImplementedError):
         model.identify([seconds(1)], ("es",))
+
+
+def test_cohere_asks_its_processor_for_the_style_of_the_transcript():
+    from speech_engine.models.cohere import CohereModel
+
+    seen = []
+
+    class Inputs(dict):
+        def to(self, device, dtype):
+            return self
+
+    class Processor:
+        def apply_transcription_request(self, pieces, language, transcript_mode):
+            seen.append((len(pieces), language, transcript_mode))
+            return Inputs(attention_mask=None, audio_chunk_index=[(index, None) for index in range(len(pieces))])
+
+        def decode(self, sequences, skip_special_tokens):
+            return ["hola a todos" for _ in sequences]
+
+        def align_word_timestamps(self, texts, logits, mask, language, audio_chunk_index):
+            return [{"chunks": [{"text": "hola", "timestamp": (0.0, 0.4)}, {"text": "todos", "timestamp": (0.5, 0.9)}]} for _ in texts]
+
+    class Outputs:
+        sequences = [0, 1]
+        alignment_logits = None
+
+    class Model:
+        device, dtype = "cpu", "float32"
+
+        def generate(self, **inputs):
+            assert inputs["return_alignment_logits"] is True
+            return Outputs()
+
+    class Quiet:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    torch = types.SimpleNamespace(get_num_threads=lambda: 1, set_num_threads=lambda threads: None, inference_mode=Quiet)
+    model = CohereModel("cohere-transcribe-2.0-nano", "example/cohere", "1" * 40, ("es",), Path("."), threads=2)
+    model._bundle = (torch, Processor(), Model(), {"es": 1})
+    assert model.transcribe([seconds(1), seconds(1)], "es") == [[(0.0, 0.4, "hola"), (0.5, 0.9, "todos")]] * 2
+    model.transcribe([seconds(1)], "es", "clean")
+    assert seen == [(2, "es", "verbatim"), (1, "es", "clean")]
+
+
+@pytest.mark.parametrize("adapter", ["whisper", "onnx_asr", "prompted"])
+def test_a_model_without_a_clean_style_never_writes_verbatim_in_its_place(adapter: str):
+    from speech_engine.models.onnx_asr import OnnxAsrModel
+    from speech_engine.models.prompted import PromptedModel
+    from speech_engine.models.whisper import WhisperModel
+
+    kind = {"whisper": WhisperModel, "onnx_asr": OnnxAsrModel, "prompted": PromptedModel}[adapter]
+    model = kind.__new__(kind)
+    model.name = adapter
+    with pytest.raises(ValueError, match="verbatim transcripts only"):
+        model.transcribe([seconds(1)], "es", "clean")
+
+
+def test_the_fake_model_leaves_out_repeated_words_in_a_clean_transcript():
+    from speech_engine.models.fake import FakeModel
+
+    model = FakeModel(script=("so", "so", "the", "plan", "plan", "works"))
+    assert [text for _start, _end, text in model.transcribe([seconds(6)], "en")[0]] == ["so", "so", "the", "plan", "plan", "works"]
+    assert [text for _start, _end, text in model.transcribe([seconds(6)], "en", "clean")[0]] == ["so", "the", "plan", "works"]
+    assert model.modes == ["verbatim", "clean"]

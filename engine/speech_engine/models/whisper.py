@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..protocols import Word
+from ..protocols import TranscriptMode, Word
 from .weights import fetch
 from .words import clean
 
@@ -38,6 +38,8 @@ class WhisperModel:
 
     identifies = True
     packs = True
+    transcript_modes: tuple[str, ...] = ("verbatim",)
+    clip_seconds = 30.0
 
     def __init__(self, name: str, repository: str, revision: str, languages: tuple[str, ...], model_dir: Path, threads: int, slots: int,
                  compute_type: str = "int8", beam_size: int = 1, batch_size: int = 8) -> None:
@@ -98,8 +100,10 @@ class WhisperModel:
                 answers[index] = (best[0], best[1] / (sum(score for _code, score in ranked) or 1.0))
         return answers
 
-    def transcribe(self, pieces: list[np.ndarray], language: str) -> list[list[Word]]:
-        """See :class:`..protocols.SpeechModel`."""
+    def transcribe(self, pieces: list[np.ndarray], language: str, mode: TranscriptMode = "verbatim") -> list[list[Word]]:
+        """See :class:`..protocols.SpeechModel`. The model has no other style than `verbatim`."""
+        if mode != "verbatim":
+            raise ValueError(f"{self.name} writes verbatim transcripts only, not {mode}")
         self.load()
         _model, pipeline = self._bundle
         offsets, clips, position = [], [], 0

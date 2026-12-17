@@ -13,6 +13,21 @@ the languages of an hour of audio; Whisper tiny, 234 MiB for the same lane, in 2
 
 `ENGINE_MODEL` picks one of these by name. A catalogue file (`MODELS_FILE`) has the same
 shape and replaces this list, for a model that is not here.
+
+Each entry also declares what a request may ask of the model. The engine checks a request
+against it and refuses what the model cannot do; it never ignores an option.
+
+- `transcript_modes`: the transcript styles it writes. `verbatim` keeps fillers, false starts
+  and repetitions; `clean` leaves them out. Only Cohere Transcribe 2.0 writes both: its
+  processor puts the style in the prompt of the decoder (`<|verbatim|>` or `<|clean|>`).
+  Whisper, Parakeet, Canary and Rumble have no such switch and write `verbatim` only.
+- `clip_seconds`: the longest piece of speech the model hears in one clip, which bounds the
+  `region_max_seconds` of a request. Cohere Transcribe 2.0 takes 35 s (`max_audio_clip_s` of
+  the feature extractor in its `processor_config.json`; past it the processor cuts the audio
+  into chunks); Whisper hears clips of 30 s. Parakeet, Canary and Rumble are given 30 s, the
+  longest piece the engine has been measured with for them, not a limit of their own.
+
+An entry that leaves them out writes `verbatim` only and takes pieces of up to 30 s.
 """
 
 COHERE_LANGUAGES = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
@@ -43,6 +58,7 @@ def _whisper(size: str, repository: str, revision: str, memory_mb: int, slot_mem
     entry = {
         "name": f"whisper-{size}", "adapter": "whisper", "repository": repository, "revision": revision, "languages": WHISPER_LANGUAGES,
         "compute_type": "int8", "beam_size": 1, "memory_mb": memory_mb, "slot_memory_mb": slot_memory_mb,
+        "transcript_modes": ["verbatim"], "clip_seconds": 30,
     }
     return {**entry, "analysis_memory_mb": analysis_memory_mb} if analysis_memory_mb else entry
 
@@ -53,7 +69,7 @@ LIBRARY = {
         {
             "name": "cohere-transcribe-2.0-nano", "adapter": "cohere", "repository": "CohereLabs/cohere-transcribe-2.0-nano",
             "revision": "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8", "languages": COHERE_LANGUAGES, "memory_mb": 2048, "slot_memory_mb": 1280,
-            "analysis_memory_mb": 768,
+            "analysis_memory_mb": 768, "transcript_modes": ["verbatim", "clean"], "clip_seconds": 35,
         },
         _whisper("tiny", "Systran/faster-whisper-tiny", "d90ca5fe260221311c53c58e660288d3deb8d356", 192, 256, 256),
         _whisper("base", "Systran/faster-whisper-base", "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66", 384, 384),
@@ -64,21 +80,21 @@ LIBRARY = {
         {
             "name": "parakeet-tdt-0.6b-v3", "adapter": "onnx-asr", "model": "nemo-parakeet-tdt-0.6b-v3",
             "repository": "istupakov/parakeet-tdt-0.6b-v3-onnx", "revision": "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
-            "languages": EUROPEAN_LANGUAGES, "memory_mb": 2816, "slot_memory_mb": 640,
+            "languages": EUROPEAN_LANGUAGES, "memory_mb": 2816, "slot_memory_mb": 640, "transcript_modes": ["verbatim"], "clip_seconds": 30,
         },
         {
             "name": "parakeet-tdt-0.6b-v3-int8", "adapter": "onnx-asr", "model": "nemo-parakeet-tdt-0.6b-v3", "quantization": "int8",
             "repository": "istupakov/parakeet-tdt-0.6b-v3-onnx", "revision": "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
-            "languages": EUROPEAN_LANGUAGES, "memory_mb": 2048, "slot_memory_mb": 640,
+            "languages": EUROPEAN_LANGUAGES, "memory_mb": 2048, "slot_memory_mb": 640, "transcript_modes": ["verbatim"], "clip_seconds": 30,
         },
         {
             "name": "canary-1b-v2-int8", "adapter": "onnx-asr", "model": "nemo-canary-1b-v2", "quantization": "int8", "takes_language": True,
             "repository": "istupakov/canary-1b-v2-onnx", "revision": "5ebc1520cef7b6b318b3526ad17adbfe00bc1bfc",
-            "languages": EUROPEAN_LANGUAGES, "memory_mb": 2304, "slot_memory_mb": 768,
+            "languages": EUROPEAN_LANGUAGES, "memory_mb": 2304, "slot_memory_mb": 768, "transcript_modes": ["verbatim"], "clip_seconds": 30,
         },
         {
             "name": "rumble-2-flash", "adapter": "prompted", "repository": "Reson8/Rumble-2-Flash",
-            "revision": "95bd5f9133a2398e5e48a98c089fe48e122bde97", "languages": RUMBLE_LANGUAGES, "memory_mb": 2560, "slot_memory_mb": 1024,
+            "revision": "95bd5f9133a2398e5e48a98c089fe48e122bde97", "languages": RUMBLE_LANGUAGES, "memory_mb": 2560, "slot_memory_mb": 1024, "transcript_modes": ["verbatim"], "clip_seconds": 30,
         },
     ],
     "routing": {},
@@ -86,6 +102,7 @@ LIBRARY = {
 
 FAKE_LIBRARY = {
     "default": "fake",
-    "models": [{"name": "fake", "adapter": "fake", "languages": ["en", "es", "fr", "pt", "it"], "memory_mb": 0, "slot_memory_mb": 0}],
+    "models": [{"name": "fake", "adapter": "fake", "languages": ["en", "es", "fr", "pt", "it"], "memory_mb": 0, "slot_memory_mb": 0,
+                "transcript_modes": ["verbatim", "clean"], "clip_seconds": 35}],
     "routing": {},
 }

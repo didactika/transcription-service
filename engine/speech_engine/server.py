@@ -8,8 +8,13 @@ client closes the connection is abandoned at once, and what it held is freed.
 |---|---|
 | `GET /engine/v1/health` | 200 once the default model is loaded |
 | `GET /engine/v1/capacity` | Slots, free slots, threads and the threads of every part against the cores, batch size, memory budget, models |
-| `POST /engine/v1/media` | Prepare a medium: `{url, languages}` |
-| `POST /engine/v1/media/{id}/windows` | Transcribe regions: `{regions: [{start_ms, end_ms, language}]}`; answers `{words, models, review}` |
+| `POST /engine/v1/options` | Check the options of a request: `{languages, transcript_mode, region_max_seconds}`; 204, or 422 `option_unsupported` with `allowed` |
+| `POST /engine/v1/media` | Prepare a medium: `{url, languages, transcript_mode?, region_max_seconds?}` |
+| `POST /engine/v1/media/{id}/windows` | Transcribe regions: `{regions: [{start_ms, end_ms, language}], transcript_mode?}`; answers `{words, models, review}` |
+
+The options are optional: `transcript_mode` is `verbatim` and `region_max_seconds` the setting of
+the engine when they are left out. A model that cannot do what is asked is never ignored: the
+call is refused with 422 `option_unsupported`, which says in `allowed` what may be sent instead.
 | `DELETE /engine/v1/media/{id}` | Release a medium |
 | `GET /metrics` | Counters in the Prometheus format |
 """
@@ -23,6 +28,7 @@ import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .catalogue import TRANSCRIPT_MODES
 from .engine import SpeechEngine
 from .errors import EngineError
 
@@ -63,18 +69,20 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
                 return self._send(401, {"code": "unauthorized", "message": "A valid engine token is required"})
             try:
                 body = self._body()
+                if self.path == "/engine/v1/options":
+                    engine.catalogue.check(_languages(body), _transcript_mode(body), _region_max_seconds(body))
+                    return self._send(204, None)
                 if self.path == "/engine/v1/media":
                     url = body.get("url")
-                    languages = body.get("languages") or []
-                    if not isinstance(url, str) or not isinstance(languages, list) or not all(isinstance(one, str) for one in languages):
+                    if not isinstance(url, str):
                         raise EngineError(400, "invalid_request", "url is required and languages must be a list of codes")
-                    return self._send(200, engine.prepare(url, languages, self._client_gone))
+                    return self._send(200, engine.prepare(url, _languages(body), self._client_gone, _transcript_mode(body), _region_max_seconds(body)))
                 match = MEDIA_ROUTE.match(self.path)
                 if match and match.group(2):
                     regions = body.get("regions")
                     if not isinstance(regions, list) or not regions or not all(_valid_region(one) for one in regions):
                         raise EngineError(400, "invalid_request", "regions must be a non-empty list of {start_ms, end_ms, language}")
-                    return self._send(200, engine.transcribe(match.group(1), regions, self._client_gone))
+                    return self._send(200, engine.transcribe(match.group(1), regions, self._client_gone, _transcript_mode(body)))
                 self._send(404, {"code": "not_found", "message": "No such route"})
             except EngineError as error:
                 self._send_error(error)
@@ -170,7 +178,8 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
 
         def _send_error(self, error: EngineError) -> None:
             extra = {"Retry-After": "2"} if error.status == 429 else {}
-            self._send(error.status, {"code": error.code, "message": error.message, "retryable": error.retryable}, extra)
+            allowed = {"allowed": error.allowed} if error.allowed is not None else {}
+            self._send(error.status, {"code": error.code, "message": error.message, "retryable": error.retryable, **allowed}, extra)
 
         def _send(self, status: int, body: object, headers: dict | None = None) -> None:
             data = b"" if body is None else json.dumps(body).encode("utf-8")
@@ -194,6 +203,47 @@ def make_handler(engine: SpeechEngine, ready: threading.Event) -> type[BaseHTTPR
             self.wfile.write(data)
 
     return Handler
+
+
+def _languages(body: dict) -> list[str]:
+    """The `languages` of a body.
+
+    :param body: The body.
+    :returns: The codes; empty when they are left out.
+    :raises EngineError: 400 when they are not a list of codes.
+    """
+    languages = body.get("languages") or []
+    if not isinstance(languages, list) or not all(isinstance(one, str) for one in languages):
+        raise EngineError(400, "invalid_request", "url is required and languages must be a list of codes")
+    return languages
+
+
+def _transcript_mode(body: dict) -> str:
+    """The `transcript_mode` of a body.
+
+    :param body: The body.
+    :returns: The style; `verbatim` when it is left out.
+    :raises EngineError: 400 when it is not one of the styles.
+    """
+    mode = body.get("transcript_mode", "verbatim")
+    if mode not in TRANSCRIPT_MODES:
+        raise EngineError(400, "invalid_request", f"transcript_mode must be one of {', '.join(TRANSCRIPT_MODES)}")
+    return mode
+
+
+def _region_max_seconds(body: dict) -> float | None:
+    """The `region_max_seconds` of a body.
+
+    :param body: The body.
+    :returns: The seconds, or None when it is left out.
+    :raises EngineError: 400 when it is not a number.
+    """
+    seconds = body.get("region_max_seconds")
+    if seconds is None:
+        return None
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        raise EngineError(400, "invalid_request", "region_max_seconds must be a number of seconds")
+    return float(seconds)
 
 
 def _valid_region(region: object) -> bool:

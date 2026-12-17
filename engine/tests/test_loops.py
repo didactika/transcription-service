@@ -60,10 +60,13 @@ class LoopingModel:
     languages = ("es",)
     identifies = False
     packs = False
+    transcript_modes = ("verbatim", "clean")
+    clip_seconds = 35.0
 
     def __init__(self, again_loops: bool) -> None:
         self.again_loops = again_loops
         self.calls: list[float] = []
+        self.modes: list[str] = []
 
     def load(self) -> None:
         """Nothing to load."""
@@ -71,7 +74,8 @@ class LoopingModel:
     def identify(self, pieces, candidates):
         return [("es", 1.0) for _piece in pieces]
 
-    def transcribe(self, pieces, language):
+    def transcribe(self, pieces, language, mode="verbatim"):
+        self.modes.append(mode)
         results = []
         for piece in pieces:
             seconds = len(piece) / SAMPLE_RATE
@@ -135,3 +139,20 @@ def test_the_threshold_is_read_from_the_environment(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("ENGINE_LOOP_REPEATS", "1")
     with pytest.raises(ValueError, match="ENGINE_LOOP_REPEATS"):
         EngineConfig.from_environment()
+
+
+@pytest.mark.parametrize("mode", ["verbatim", "clean"])
+def test_a_loop_is_decoded_again_in_the_style_of_the_transcript(tmp_path: Path, mode: str):
+    model = LoopingModel(again_loops=False)
+    engine, media_id = make_engine(tmp_path, model)
+    answer = engine.transcribe(media_id, [{"start_ms": 5000, "end_ms": 17000, "language": "es"}], transcript_mode=mode)
+    assert model.calls == [12.0, 2.0, 10.0] and model.modes == [mode] * 3
+    assert answer["review"] == [] and engine.counters.loops_recovered == 1
+
+
+def test_a_loop_that_comes_back_in_a_clean_transcript_is_still_left_out_for_review(tmp_path: Path):
+    model = LoopingModel(again_loops=True)
+    engine, media_id = make_engine(tmp_path, model)
+    answer = engine.transcribe(media_id, [{"start_ms": 5000, "end_ms": 17000, "language": "es"}], transcript_mode="clean")
+    assert [word["text"] for word in answer["words"]] == ["hola", "a", "todos", "fin"]
+    assert answer["review"] == [{"start_ms": 7000, "end_ms": 14450, "reason": "repetition"}]
