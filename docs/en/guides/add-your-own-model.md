@@ -71,6 +71,10 @@ What is set in the environment always wins over what the file says.
 | `memory_mb` | No | Memory the weights take once loaded, in mebibytes. Default 2048 |
 | `slot_memory_mb` | No | Memory each simultaneous transcription takes at its peak, with batches of 8, in mebibytes. Default 768 |
 | `analysis_memory_mb` | No | Memory an analysis lane takes when this model identifies the languages, in mebibytes. Default: `slot_memory_mb` |
+| `transcript_modes` | No | The transcript styles the model writes, among `verbatim` and `clean`; `verbatim` always among them. Only the `cohere` adapter can ask for `clean`, and only Cohere Transcribe 2.0 has it: the engine stops at start-up when another adapter declares it. Default `["verbatim"]` |
+| `clip_seconds` | No | The longest piece of speech the model hears in one clip, in seconds, at least 1: the most a request may set `region_max_seconds` to. For Cohere Transcribe it is `max_audio_clip_s` in the `processor_config.json` of the model (35 for 2.0); Whisper hears 30. Default 30 |
+
+A request that asks for a style or a length a model of its languages cannot do is refused with `option_unsupported`; the engine never transcribes it with other options.
 
 Pin the revision to a commit so that every deployment runs exactly the same weights, and so that a change in the repository cannot change your results without you knowing.
 

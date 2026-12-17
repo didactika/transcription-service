@@ -10,7 +10,7 @@ A recording may hold more than one language: a lesson in Spanish with quotations
 
 The engine first reads the audio as 16 kHz mono sound. A *voice activity detector*, a small model that tells speech from silence, music and noise, then marks where somebody speaks. The engine uses Silero VAD for this.
 
-Each stretch of continuous speech is a *region*. The detector closes a region at a silence of half a second or more, keeps 0.2 seconds of margin around the speech, and never makes a region longer than `REGION_MAX_SECONDS` (28 seconds by default), because that is the longest piece a speech model takes in one go.
+Each stretch of continuous speech is a *region*. The detector closes a region at a silence of half a second or more, keeps 0.2 seconds of margin around the speech, and never makes a region longer than `REGION_MAX_SECONDS` (28 seconds by default), because that is the longest piece a speech model takes in one go. A request through the API may set another length with `options.region_max_seconds`, within the clip of the model: 1 to 35 seconds for Cohere Transcribe 2.0, 1 to 30 for the others.
 
 Everything outside the regions is ignored: silence, music and applause are not sent to the models. A medium with no region at all completes with an empty result; it is not a failure.
 

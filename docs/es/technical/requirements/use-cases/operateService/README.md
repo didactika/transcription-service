@@ -121,9 +121,9 @@ Ninguno.
 | S9 | A1 | Solicitud fallida y `notification_generated` cuando uno de sus trabajos termina en `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S10 | A1 | Un trabajo que sigue pidiendo que se reintente se rinde en el techo de intentos | `tests/integration/worker.spec.ts:94` |
 | S11 | A2 | Solo la alerta cuando falla un trabajo sin solicitud | `tests/integration/worker.spec.ts:85` |
-| S12 | A3 | Espera a un operador y avisa cuando el motor rechaza el token; avisa pasado el margen | `tests/unit/requests.spec.ts:127`, `tests/unit/requests.spec.ts:134` |
+| S12 | A3 | Espera a un operador y avisa cuando el motor rechaza el token; avisa pasado el margen | `tests/unit/requests.spec.ts:14`, `tests/unit/requests.spec.ts:14` |
 | S13 | E2, salud | `429` tal como lo lista el contrato; las comprobaciones de salud nunca se limitan | `tests/integration/rate-limits.spec.ts:51` |
-| S14 | Todos | Cada ruta del servicio está en el contrato, y ninguna otra | `tests/contract/openapi.spec.ts:107` |
+| S14 | Todos | Cada ruta del servicio está en el contrato, y ninguna otra | `tests/contract/openapi.spec.ts:10` |
 
 ## Especificación
 

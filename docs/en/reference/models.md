@@ -17,6 +17,8 @@ This page describes every model the engine knows without a catalogue file. The n
 | Memory per transcription | `slot_memory_mb` of the catalogue: memory each simultaneous transcription takes at its peak. Also a planning figure; the one of Cohere Transcribe was measured in the engine ([Efficiency of the engine](page:studies/engine-efficiency)) |
 | Tells languages | Whether the model can be the language model |
 | Times words | Whether the model gives the start and end of each word |
+| Transcript styles | `transcript_modes` of the catalogue: `verbatim`, and `clean` for Cohere Transcribe 2.0 only |
+| Longest piece | `clip_seconds` of the catalogue: the most a request may set `region_max_seconds` to. 35 s for Cohere Transcribe 2.0 (`max_audio_clip_s` of its feature extractor), 30 s for Whisper (its clip). Parakeet, Canary and Rumble are given 30 s, the longest piece the engine was measured with, not a limit of their own |
 | Measured | What the study measured for this model |
 
 The measured figures come from one study, with these conditions:

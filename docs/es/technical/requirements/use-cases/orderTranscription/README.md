@@ -60,7 +60,7 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 
 | Paso | Actor | Sistema |
 | --- | --- | --- |
-| 1 | Publica `transcribe_media` con `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) y `options`. | El `subscriber` la toma de `ORDER_QUEUE`; la bandeja de entrada anota su identificador de mensaje. |
+| 1 | Publica `transcribe_media` con `uuid`, `fired_at`, `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`) y `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`; no `region_max_seconds`, que se descarta como cualquier campo desconocido). | El `subscriber` la toma de `ORDER_QUEUE`; la bandeja de entrada anota su identificador de mensaje. |
 | 2 |  | Comprueba la firma y abre un `media.url` sellado, según digan `EVENT_SIGNATURE_CHECK` y `EVENT_ENCRYPTION_CHECK`. |
 | 3 |  | Valida la orden con su esquema; los campos que no conoce se dejan fuera, en cualquier nivel, y se rellenan los valores por defecto. |
 | 4 |  | Anota la orden como un trabajo `ORDER_INTAKE`, identificado por su `uuid`, junto con las órdenes que llegaron con ella en una sola sentencia, y la confirma una vez hecho el commit. |
@@ -98,6 +98,7 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 | E5 | 5 | Falla la aplicación de un tipo de orden. | Deshace solo sus propias escrituras y aplica sus órdenes una a una; la que falla se vuelve a intentar más tarde en su propio trabajo, contando el intento, mientras las demás se aplican. | Paso 5 |
 | E6 | E5 | Una orden agota `WORKER_MAX_ATTEMPTS`. | Hace fallar su solicitud con `retries_exhausted` (o, para una solicitud que nunca se creó, publica solo `transcription_failed`) y lanza `notification_generated` (`transcription_job_failed`). | Fin |
 | E7 | A5 | Se agotaron las `MEDIA_REQUEST_ATTEMPTS` peticiones. | Rechaza la solicitud con `media_unreachable` y publica `transcription_failed`. | Fin |
+| E8 | 6 | El modelo del motor no escribe el `transcript_mode` de la orden. | La solicitud se crea; el motor la rechaza antes de leer el medio con `option_unsupported` y se publica `transcription_failed` sin `allowed` ([Transcribir un medio](../transcribeMedium/README.md), E7). Sin `transcript_mode`, la orden se comporta como antes. | Fin |
 | E8 | A4 | La dirección dada no se puede leer. | Rechaza la solicitud que la esperaba con `media_host_not_allowed` y publica `transcription_failed`. | Fin |
 | E9 | 7 | La transcripción se rechaza o falla. | Publica `transcription_failed` con `reason_code` y `side` (ver UC-003). | Fin |
 
@@ -150,6 +151,7 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 | S15 | A10 | `review` en cada parte de `transcription_completed` | `tests/integration/transcriptions.spec.ts:159` |
 | S16 | Paso 8 y A12 | Eventos enviados una vez, firmados; un evento que nadie escucha se cuenta como publicado | `tests/integration/publisher.spec.ts:32`, `tests/integration/publisher.spec.ts:72` |
 | S17 | Paso 9 | Cada evento que publica el servicio es como lo describe AsyncAPI | `tests/contract/asyncapi.spec.ts:73` |
+| S18 | Paso 1 y E8 | `transcript_mode` admitido y guardado; `region_max_seconds` descartado; una orden sin él se guarda igual que antes; `clean` en un modelo sin él termina con `option_unsupported` | `tests/unit/requests.spec.ts:164`, `tests/integration/transcript-options.spec.ts:142` |
 
 ## Especificación
 

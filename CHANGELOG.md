@@ -8,6 +8,28 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Added
 
+- `options.transcript_mode` in `POST /v1/transcriptions` and in the order `transcribe_media`:
+  `verbatim` (default) keeps fillers, false starts and repetitions; `clean` leaves them out.
+  Only Cohere Transcribe 2.0 writes `clean` (its processor takes `transcript_mode`); the engine
+  passes it to the model for every piece, also when it decodes a looping piece again.
+- `options.region_max_seconds` in `POST /v1/transcriptions` only: the longest region of speech
+  the engine cuts for that request, instead of its `REGION_MAX_SECONDS`. The schema takes a
+  number above 0 and up to 600; the model bounds it to its clip: 1 to 35 s for Cohere
+  Transcribe 2.0 (`max_audio_clip_s` of its feature extractor), 1 to 30 s for the others.
+  An order does not take it; like any unknown field of an order, it is dropped.
+- `422 option_unsupported`: options the model of the engine cannot do are refused before
+  anything is stored, with `allowed` (`{transcript_mode: [...], region_max_seconds: {min, max}}`)
+  and a plain `detail`. `allowed` appears in no other answer or event. When the engine does not
+  answer the check, the request is taken and the engine refuses the options before it reads
+  the medium; an order the model cannot do ends with `transcription_failed` and the failure
+  code `option_unsupported` (`side: requester`, no `allowed`). No option is ever ignored.
+- Engine: every model of the catalogue declares `transcript_modes` and `clip_seconds`; an entry
+  that declares a style its adapter cannot ask for stops the engine at start-up. New route
+  `POST /engine/v1/options` checks the options of a request against the models of its
+  languages; `POST /engine/v1/media` takes `transcript_mode` and `region_max_seconds`, and
+  `POST /engine/v1/media/{id}/windows` takes `transcript_mode`. Without them, every call
+  behaves as before.
+
 - Engine: repetition loops of the speech model are found and handled. A run where the same
   word, or the same group of up to four words, repeats at least `ENGINE_LOOP_REPEATS` times
   (10 by default; `0` turns it off) is a loop; words are compared without case, accents or

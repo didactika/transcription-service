@@ -23,7 +23,7 @@ extends:
 | Campo | Valor |
 | --- | --- |
 | Actor | Requester |
-| Actores secundarios | Ninguno: aquí no se abre el medio; el motor lo lee más tarde, en [Transcribir un medio](../transcribeMedium/README.md). |
+| Actores secundarios | El motor de voz, solo para comprobar opciones distintas de las predeterminadas; aquí no se abre el medio: el motor lo lee más tarde, en [Transcribir un medio](../transcribeMedium/README.md). |
 | Paquete | Requests |
 | Objetivo | Convertir en texto el habla de un medio situado en una dirección HTTPS. |
 | Tipo | Principal, esencial |
@@ -60,8 +60,8 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 
 | Paso | Actor | Sistema |
 | --- | --- | --- |
-| 1 | Envía `POST /v1/transcriptions` con `media.url` y, si quiere, `request.uuid`, `reference`, `priority`, `media.content_type`, `media.duration_seconds`, `options.languages`, `options.word_timestamps` y `options.segmentation`. | Comprueba el límite de peticiones de la dirección, identifica la credencial y comprueba el permiso `transcriptions:write` y el límite de peticiones de la identidad. |
-| 2 |  | Valida el cuerpo con su esquema, rechazando los campos desconocidos, y rellena los valores por defecto: `priority` `normal`, sin idiomas, sin palabras, la segmentación del servicio; los códigos de idioma se pasan a minúsculas. |
+| 1 | Envía `POST /v1/transcriptions` con `media.url` y, si quiere, `request.uuid`, `reference`, `priority`, `media.content_type`, `media.duration_seconds`, `options.languages`, `options.word_timestamps`, `options.segmentation`, `options.transcript_mode` y `options.region_max_seconds`. | Comprueba el límite de peticiones de la dirección, identifica la credencial y comprueba el permiso `transcriptions:write` y el límite de peticiones de la identidad. |
+| 2 |  | Valida el cuerpo con su esquema, rechazando los campos desconocidos, y rellena los valores por defecto: `priority` `normal`, sin idiomas, sin palabras, la segmentación del servicio, una transcripción `verbatim`; los códigos de idioma se pasan a minúsculas. Si `transcript_mode` no es `verbatim` o se indica `region_max_seconds`, pregunta al motor si los modelos de los idiomas los admiten (RN-023). |
 | 3 |  | Comprueba la dirección: HTTPS, sin usuario ni contraseña, un host de `MEDIA_ALLOWED_HOSTS` cuando la lista está definida, fuera de redes privadas. |
 | 4 |  | Toma el `request.uuid` recibido, o uno nuevo, y no encuentra ninguna solicitud ni ninguna lápida con él. |
 | 5 |  | En una sola transacción guarda la solicitud en `queued`, esperando `pipeline`, y encola `TRANSCRIPTION_PLAN` por delante de las órdenes del bus, según su prioridad. |
@@ -75,6 +75,7 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 | --- | --- | --- | --- | --- |
 | A1 | 4 | El mismo solicitante ya envió este `request.uuid`. | Responde `200` con la solicitud guardada tal como está; no crea trabajo ni anota nada. | Fin |
 | A2 | 5 | El mismo solicitante envía el mismo `request.uuid` varias veces a la vez. | Exactamente una llamada la guarda y responde `201`; las demás la encuentran y responden `200`. | Fin |
+| A3 | 2 | El motor no responde a la comprobación de las opciones. | Acepta la solicitud y lo anota en el registro; el motor vuelve a comprobar las opciones antes de leer el medio ([Transcribir un medio](../transcribeMedium/README.md), E7). | Paso 3 |
 
 ## Flujos de excepción
 
@@ -88,6 +89,7 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 | E6 | 3 | La dirección no se puede leer. | Responde `422 media_host_not_allowed`; no se guarda nada. | Fin |
 | E7 | 4 | Otro solicitante usó este `request.uuid`, también cuando quien llama tiene `transcriptions:read_all`. | Responde `409 request_uuid_taken`. | Fin |
 | E8 | 4 | Este `request.uuid` perteneció a una solicitud pasada su retención. | Responde `409 request_uuid_expired`; no se guarda nada. | Fin |
+| E9 | 2 | El modelo del motor no admite las opciones: `clean` en un modelo que solo escribe `verbatim`, o un `region_max_seconds` fuera de su clip. | Responde `422 option_unsupported` con `allowed`, lo que puede enviarse en su lugar; no se guarda nada. | Fin |
 
 ## Reglas de negocio
 
@@ -95,6 +97,7 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 | --- | --- |
 | RN-001 | Un `request.uuid` repetido no crea trabajo nuevo, tampoco mientras se conserva la lápida de su solicitud; uno usado por otro solicitante se rechaza. |
 | RN-002 | Solo se leen direcciones HTTPS sin credenciales, de un host permitido y fuera de redes privadas. |
+| RN-023 | Una opción nunca se ignora: lo que un modelo de la solicitud no admite se rechaza con `option_unsupported`; solo la respuesta `422` de la API indica qué puede enviarse en su lugar (`allowed`). |
 | RN-019 | La solicitud espera su turno en la tubería; las solicitudes de la API van por delante de las órdenes del bus. |
 
 ## Requisitos especiales
@@ -124,7 +127,11 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 | S6 | E4 | `413` y `415` como problemas | `tests/integration/api-edges.spec.ts:79` |
 | S7 | E1 y E3 | Identidades contadas por separado; una dirección rechazada antes de comprobar ninguna credencial | `tests/integration/rate-limits.spec.ts:36`, `tests/integration/rate-limits.spec.ts:41` |
 | S8 | E7 con `transcriptions:read_all` | `409` en lugar de la solicitud de otro solicitante | `tests/integration/api-edges.spec.ts:117` |
-| S9 | Paso 2 | Valores por defecto rellenados, códigos de idioma en minúsculas | `tests/unit/requests.spec.ts:43`, `tests/unit/requests.spec.ts:51` |
+| S9 | Paso 2 | Valores por defecto rellenados, códigos de idioma en minúsculas | `tests/unit/requests.spec.ts:47`, `tests/unit/requests.spec.ts:55` |
+| S10 | Paso 2 | Estilo y tramo más largo aceptados; `verbatim` por defecto; valores no válidos rechazados con `400` sin preguntar al motor | `tests/unit/requests.spec.ts:155`, `tests/integration/transcript-options.spec.ts:119` |
+| S11 | Paso 2, opciones admitidas | Comprobadas con el motor, guardadas y mostradas en la solicitud | `tests/integration/transcript-options.spec.ts:61` |
+| S12 | E9 | `422 option_unsupported` con `allowed` para un tramo más largo que el clip y para `clean` en un modelo sin él; nada guardado | `tests/integration/transcript-options.spec.ts:97`, `tests/integration/transcript-options.spec.ts:106` |
+| S13 | A3 | Aceptada sin comprobar; el motor la rechaza antes de leer el medio | `tests/integration/transcript-options.spec.ts:125` |
 
 ## Especificación
 

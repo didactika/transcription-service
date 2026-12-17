@@ -19,7 +19,7 @@ Diseño: [README](../../../design/use-cases/cancelTranscription/README.md)
 
 | Elemento | Tipo | Ubicación | Verificado |
 | --- | --- | --- | --- |
-| `TranscriptionsController.cancel` | controlador | `src/modules/requests/transcriptions.controller.ts:100` | sí |
+| `TranscriptionsController.cancel` | controlador | `src/modules/requests/transcriptions.controller.ts:107` | sí |
 | `RequestsService.cancel` | servicio | `src/modules/requests/requests.service.ts:168` | sí |
 | `RequestsService.owned` | servicio | `src/modules/requests/requests.service.ts:330` | sí |
 | `RequestsService.cancelOrders` | servicio | `src/modules/requests/requests.service.ts:118` | sí |
@@ -27,7 +27,7 @@ Diseño: [README](../../../design/use-cases/cancelTranscription/README.md)
 | `RequestLedger.closeWork` | registro | `src/modules/requests/request-ledger.ts:629` | sí |
 | `SkipReasons.of` | dominio | `src/modules/transcription/skip-reasons.ts:12` | sí |
 | `RequestEndedError` | dominio | `src/modules/transcription/request-ended.error.ts:4` | sí |
-| `CancelTranscriptionOrderSchema` | esquema | `src/modules/requests/request.schemas.ts:99` | sí |
+| `CancelTranscriptionOrderSchema` | esquema | `src/modules/requests/request.schemas.ts:121` | sí |
 
 ## Pruebas
 

@@ -20,7 +20,7 @@ alt orden sin dirección
   PL --> W : notYet; el plan vuelve a mirar más tarde
 else con dirección
   PL -> L : startPreparing: PREPARING (waiting_lane)
-  PL -> EC : prepare(url, languages)
+  PL -> EC : prepare(url, languages, options)
   EC -> D : engine_call started; stage reading
   EC -> E : POST /engine/v1/media
   alt motor lleno, ausente o que rechaza el token
@@ -36,7 +36,7 @@ else con dirección
 end
 loop cada ventana, en cualquier orden, en cualquier worker, según se reparten los huecos
   W -> WI : TRANSCRIPTION_WINDOW n
-  WI -> EC : transcribe(media_id, regions)
+  WI -> EC : transcribe(media_id, regions, transcript_mode)
   EC -> L : windowStarted: ventana RUNNING; la primera pasa\nla solicitud a TRANSCRIBING y guarda transcription_started
   EC -> E : POST /engine/v1/media/{id}/windows
   E -> E : cada idioma a su modelo, por lotes

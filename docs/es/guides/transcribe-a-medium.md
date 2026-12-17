@@ -52,8 +52,29 @@ La respuesta es `201 Created`, con la transcripción en el estado `queued`. Su `
 | `options.word_timestamps` | No | `true` o `false` (por defecto) | Conservar el tiempo de cada palabra, para leerlo más tarde |
 | `options.segmentation.max_chars` | No | De 10 a 1000 | Segmento más largo, en caracteres. Por defecto, `SEGMENT_MAX_CHARS` (84) |
 | `options.segmentation.max_seconds` | No | Mayor que 0, hasta 60 | Segmento más largo, en segundos. Por defecto, `SEGMENT_MAX_SECONDS` (6) |
+| `options.transcript_mode` | No | `verbatim` (por defecto) o `clean` | Estilo de la transcripción: vea más abajo |
+| `options.region_max_seconds` | No | Mayor que 0; el modelo admite de 1 a 35 (Cohere Transcribe 2.0) o de 1 a 30 (los demás) | Tramo de habla más largo que se entrega al modelo de una vez: vea más abajo |
 
 El cuerpo se comprueba de forma estricta: un campo que no está en esta tabla responde `400 invalid_request`.
+
+## Una transcripción limpia y la longitud de los tramos
+
+Dos opciones cambian cómo se transcribe el habla, no la forma del resultado:
+
+- `transcript_mode`: `verbatim`, el valor por defecto, escribe lo que se dice, con muletillas, arranques en falso y repeticiones. `clean` los quita. Solo Cohere Transcribe 2.0, el modelo del servicio por defecto, escribe `clean`.
+- `region_max_seconds`: el motor corta el habla en tramos de como máximo `REGION_MAX_SECONDS` (28 segundos) y entrega al modelo un tramo cada vez. Esta opción fija esa longitud para una transcripción. El modelo la acota según lo que escucha en un clip: de 1 a 35 segundos para Cohere Transcribe 2.0, de 1 a 30 para Whisper y los demás modelos.
+
+Ambas sirven para transcribir de nuevo un medio cuya transcripción cayó en un bucle de repetición (un tramo indicado en `transcript.review` con `reason: repetition`): una transcripción `clean`, en tramos más cortos o más largos, da al modelo otro comienzo.
+
+```json
+{
+  "request": { "reference": "batch-2026-12/item-0042-clean" },
+  "media": { "url": "https://media.example.org/audio/lesson-01.m4a" },
+  "options": { "languages": ["es"], "transcript_mode": "clean", "region_max_seconds": 20 }
+}
+```
+
+Una opción que el modelo no admite nunca se ignora: el servicio responde `422 option_unsupported`, y `allowed` indica qué puede enviarse en su lugar. Las órdenes admiten `transcript_mode`, pero no `region_max_seconds`.
 
 ## La dirección del medio
 

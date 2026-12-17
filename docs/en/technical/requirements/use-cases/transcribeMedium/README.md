@@ -61,14 +61,14 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | Step | Actor | System |
 | --- | --- | --- |
 | 1 |  | The `worker` claims the plan of a queued request with an address while the prepared reserve and the pipeline have room, one per claim, the first in the order of the queue. |
-| 2 |  | Moves the request to `preparing`, waiting for a lane of the engine (`waiting_lane`); when the call has its lane, writes the call `started` and the stage `reading`, and asks the engine to prepare the medium. |
-| 3 | The media host serves the medium. | The engine checks the address again, has ffmpeg read only its audio into its cache as one channel at 16 kHz, and finds the regions of speech. |
+| 2 |  | Moves the request to `preparing`, waiting for a lane of the engine (`waiting_lane`); when the call has its lane, writes the call `started` and the stage `reading`, and asks the engine to prepare the medium with the options of the request (`transcript_mode`, `region_max_seconds`). |
+| 3 | The media host serves the medium. | The engine first checks that the models of the expected languages can do the options; it checks the address again, has ffmpeg read only its audio into its cache as one channel at 16 kHz, and finds the regions of speech, none longer than `region_max_seconds` or, without it, `REGION_MAX_SECONDS`. |
 | 4 |  | The engine tells the language of each region from its first `LANGUAGE_SAMPLE_SECONDS` with the model that identifies languages, and answers the medium, its regions and its languages with their shares. |
 | 5 |  | Keeps the languages that have a model and cuts their regions into windows of about `WINDOW_SECONDS`, always between regions. |
 | 6 |  | In one transaction moves the request to `prepared`, stores the windows, queues one `TRANSCRIPTION_WINDOW` job per window and publishes `language_detected`. |
 | 7 |  | Claims windows on any worker, as many at once as the engine has slots, shared between the requests that have windows. |
 | 8 |  | When the call of a window has its slot, marks the window `RUNNING`; the first one moves the request to `transcribing` and publishes `transcription_started`. |
-| 9 |  | The engine groups the regions of the window by language and sends each group to the model of its language, in batches. |
+| 9 |  | The engine groups the regions of the window by language and sends each group to the model of its language, in batches, in the `transcript_mode` of the request. |
 | 10 |  | The engine looks for repetition loops in the words of each piece, finds none, and answers the words with their times, the model of each language and an empty `review`. |
 | 11 |  | Stores the words, the models and the `review` of the window; the last window to finish moves the request to `assembling` and queues `TRANSCRIPTION_ASSEMBLY` in the same transaction. |
 | 12 |  | Joins the words in time order into segments of at most `SEGMENT_MAX_CHARS` and `SEGMENT_MAX_SECONDS` that never mix two languages, gathers the `review` of every window in time order, computes the fingerprint and cuts the result into events of `EVENT_MAX_BYTES`. |
@@ -104,6 +104,7 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | E4 | A14 | The job runs out of `WORKER_MAX_ATTEMPTS`. | Fails the job and ends the request with the code the job kept (`engine_unavailable`, `media_unreachable`), otherwise `retries_exhausted`, and raises `notification_generated` (`transcription_job_failed`). | End |
 | E5 | A5, A6, A7 | A job keeps waiting for more than six hours. | Fails the job and the request with `engine_unavailable` and raises `notification_generated`. | End |
 | E6 | 12 | The result cannot be cut into events of `EVENT_MAX_BYTES`. | Fails the request once with `event_too_large` (`side: service`). | End |
+| E7 | 3, 9 | A model of the request cannot do its options (`422 option_unsupported`): an order with `clean` for a model that writes `verbatim` only, or a request of the API the engine could not check first. | Rejects the request with `option_unsupported` (`side: requester`) before the medium is read and publishes `transcription_failed`, without `allowed`. Never transcribes it with other options. | End |
 
 ## Business rules
 
@@ -118,6 +119,7 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | RN-018 | `rejected` when only the requester can act, `failed` when the service could not finish; `failure.side` says which. |
 | RN-019 | At most `WORKER_PIPELINE_REQUESTS` requests are worked on at once; one queued request is let in per claimed plan. |
 | RN-020 | A repetition loop is a run of the same word, or group of up to four words, at least `ENGINE_LOOP_REPEATS` times; `0` turns the search off. |
+| RN-023 | An option is never ignored: what a model of the request cannot do is refused with `option_unsupported`, and a piece with a loop is decoded again in the same `transcript_mode`. |
 | RN-021 | A piece with a loop is decoded again in two parts; what loops again is left out and reported with `reason: repetition`. |
 | RN-022 | A stretch left out never fails the request; the transcript and `transcription_completed` list it in `review`. |
 | RN-023 | The medium of an order is asked for only when its turn comes; an address that stops opening the medium asks for a new one. |
@@ -148,28 +150,32 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | S2 | Main flow, statuses | `stage` and `waiting_for` at every step | `tests/integration/request-lifecycle.spec.ts:59` |
 | S3 | Steps 4, 5 and 12 | Each region in its language; segments in one language each | `engine/tests/test_server.py:64`, `tests/integration/transcriptions.spec.ts:119`, `tests/unit/domain.spec.ts:45` |
 | S4 | Step 5 | Windows cut between regions, of about the target length | `tests/unit/domain.spec.ts:12` |
-| S5 | Step 10 | A piece without loops is decoded once | `engine/tests/test_loops.py:118` |
+| S5 | Step 10 | A piece without loops is decoded once | `engine/tests/test_loops.py:97` |
 | S6 | A1 | The medium asked for only when the turn comes, transcribed once given | `tests/integration/transcriptions.spec.ts:271` |
 | S7 | A2 | One expected language taken without identifying | `engine/tests/test_server.py:75` |
 | S8 | A3 | No speech: completed with no segments | `tests/integration/transcriptions.spec.ts:200`, `tests/unit/domain.spec.ts:28` |
 | S9 | A4 and E2 | A secondary language left out; a medium with no supported language rejected | `tests/integration/transcriptions.spec.ts:140`, `tests/unit/domain.spec.ts:21` |
 | S10 | A5 and A8 | Waits while the engine is full; prepares the medium again when the engine lost it | `tests/integration/transcriptions.spec.ts:228`, `engine/tests/test_server.py:116` |
 | S11 | A8 | A lost medium read again once for all the windows | `tests/integration/transcriptions.spec.ts:458` |
-| S12 | A6 | Waits for an engine that is not there, without attempts or failed calls; alert past the grace | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:134` |
+| S12 | A6 | Waits for an engine that is not there, without attempts or failed calls; alert past the grace | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:14` |
 | S13 | A7 | Waits for an operator while the token is refused | `tests/integration/request-lifecycle.spec.ts:124` |
 | S14 | A9 | A new address asked for when the engine lost the medium of a window and the address expired | `tests/integration/transcriptions.spec.ts:480` |
-| S15 | A10 | A loop that does not come back once the piece is split is recovered | `engine/tests/test_loops.py:99` |
-| S16 | A11 | A loop that comes back is left out and its stretch given for review; stored, in the result and in the event | `engine/tests/test_loops.py:109`, `tests/integration/transcriptions.spec.ts:159` |
-| S17 | A10, A12 and RN-020 | What makes a loop: twenty repetitions do, eight do not; groups, case, accents; `0` finds none; the threshold read from the environment | `engine/tests/test_loops.py:24`, `engine/tests/test_loops.py:30`, `engine/tests/test_loops.py:35`, `engine/tests/test_loops.py:42`, `engine/tests/test_loops.py:49`, `engine/tests/test_loops.py:130` |
+| S15 | A10 | A loop that does not come back once the piece is split is recovered | `engine/tests/test_loops.py:107` |
+| S16 | A11 | A loop that comes back is left out and its stretch given for review; stored, in the result and in the event | `engine/tests/test_loops.py:117`, `tests/integration/transcriptions.spec.ts:159` |
+| S17 | A10, A12 and RN-020 | What makes a loop: twenty repetitions do, eight do not; groups, case, accents; `0` finds none; the threshold read from the environment | `engine/tests/test_loops.py:24`, `engine/tests/test_loops.py:30`, `engine/tests/test_loops.py:35`, `engine/tests/test_loops.py:42`, `engine/tests/test_loops.py:49`, `engine/tests/test_loops.py:138` |
 | S18 | A13 | Empty `review` from an engine that does not report it | `tests/integration/transcriptions.spec.ts:185` |
 | S19 | A10 and A11, counters | Loops found, recovered and cut at `/metrics` | `engine/tests/test_server.py:247` |
 | S20 | A14 and E1 | Fails at once when the address no longer gives access; retries when the medium cannot be reached for now | `tests/integration/transcriptions.spec.ts:215` |
 | S21 | A14 | Gives up on a call past its deadline and keeps its row retrying | `tests/unit/engine-outage.spec.ts:101` |
-| S22 | E3 | `engine_rejected` for a call the engine refuses as not valid | `tests/unit/requests.spec.ts:123` |
+| S22 | E3 | `engine_rejected` for a call the engine refuses as not valid | `tests/unit/requests.spec.ts:21` |
 | S23 | E4 | Request failed and `notification_generated` when a job ends in `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S24 | E5 | A process waiting past the ceiling fails | `tests/unit/worker-limits.spec.ts:74` |
 | S25 | E6 | `event_too_large` once, as a fault of the service | `tests/integration/request-lifecycle.spec.ts:137` |
 | S26 | Step 1 and RN-019 | Queued requests let in one per claim while the reserve and the pipeline have room | `tests/integration/transcriptions.spec.ts:297` |
+| S27 | Steps 2, 3 and 9 | The options reach the preparation, every window and the reading again of a lost medium; without them the calls are as before | `tests/integration/transcript-options.spec.ts:61`, `tests/integration/transcript-options.spec.ts:80`, `tests/integration/transcript-options.spec.ts:47` |
+| S28 | Steps 3 and 9 in the engine | Regions no longer than asked; `clean` asked of the Cohere processor and of the model also when it decodes again | `engine/tests/test_server.py:277`, `engine/tests/test_server.py:266`, `engine/tests/test_models.py:255` |
+| S29 | A10 and A11 with `clean` | A loop decoded again in the same style; one that comes back left out for review | `engine/tests/test_loops.py:145`, `engine/tests/test_loops.py:153` |
+| S30 | E7 | A model without `clean` refuses it at the check, at the preparation and in a window; no other model writes `verbatim` in its place | `engine/tests/test_server.py:289`, `engine/tests/test_models.py:302`, `engine/tests/test_catalogue.py:184`, `tests/unit/requests.spec.ts:185` |
 | S27 | Step 7 | Slots shared between requests | `tests/integration/window-scheduling.spec.ts:93` |
 | S28 | A15 | A medium prepared for a request canceled meanwhile is released | `tests/integration/request-lifecycle.spec.ts:91` |
 

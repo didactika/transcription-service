@@ -12,6 +12,9 @@ package "requests, contracts, operations (HTTP)" {
     result()
     cancel()
   }
+  class OptionsCheck {
+    verify()
+  }
   class EngineInfoController {
     languages()
     capacity()
@@ -155,6 +158,7 @@ package "worker, queue, cliente del motor" {
   class EngineClient {
     prepare()
     transcribe()
+    checkOptions()
     release()
     capacity()
   }
@@ -192,10 +196,14 @@ package "speech_engine (Python)" {
   class Catalogue {
     model_for()
     supported()
+    options()
+    check()
   }
 }
 
 TranscriptionsController --> RequestsService
+TranscriptionsController --> OptionsCheck
+OptionsCheck --> EngineClient
 EngineInfoController --> EngineClient
 EngineInfoController --> EngineScheduling
 OperationsController --> OperationsService

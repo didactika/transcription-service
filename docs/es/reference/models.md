@@ -17,6 +17,8 @@ Esta página describe todos los modelos que el motor conoce sin un archivo de ca
 | Memoria por transcripción | `slot_memory_mb` del catálogo: memoria que ocupa cada transcripción simultánea en su pico. También es una cifra de planificación; la de Cohere Transcribe se midió en el motor ([Eficiencia del motor](page:studies/engine-efficiency)) |
 | Identifica idiomas | Si el modelo puede ser el modelo de idiomas |
 | Marca tiempos de palabra | Si el modelo da el inicio y el final de cada palabra |
+| Estilos de transcripción | `transcript_modes` del catálogo: `verbatim`, y `clean` solo para Cohere Transcribe 2.0 |
+| Tramo más largo | `clip_seconds` del catálogo: el máximo que una solicitud puede dar a `region_max_seconds`. 35 s para Cohere Transcribe 2.0 (`max_audio_clip_s` de su extractor de características), 30 s para Whisper (su clip). Parakeet, Canary y Rumble reciben 30 s, el tramo más largo con el que se midió el motor, no un límite propio |
 | Medido | Lo que midió el estudio para este modelo |
 
 Las cifras medidas proceden de un único estudio, en estas condiciones:

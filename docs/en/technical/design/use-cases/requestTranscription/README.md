@@ -24,6 +24,9 @@ Analysis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 | `TranscriptionBodySchema` | schema | `src/modules/requests/request.schemas.ts` |
 | `RequestsService.submit`, `store`, `repeated` | service | `src/modules/requests/requests.service.ts` |
 | `MediaAddress.check` | validation | `src/modules/requests/media-address.ts` |
+| `OptionsCheck.verify` | validation | `src/modules/requests/options-check.ts` |
+| `EngineClient.checkOptions` | client | `src/modules/engine/engine.client.ts` |
+| `Catalogue.check` (`POST /engine/v1/options`) | engine | `engine/speech_engine/catalogue.py` |
 | `RequestLedger.open` | ledger | `src/modules/requests/request-ledger.ts` |
 | `QueuePriority.plan` | queue order | `src/modules/requests/queue-priority.ts` |
 | `AuditService.record` | audit | `src/modules/audit/audit.service.ts` |
@@ -37,7 +40,7 @@ Analysis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 
 | Operation | Input | Output | Errors |
 | --- | --- | --- | --- |
-| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`) | `201` new or `200` repeated, with the request | `400 invalid_request` schema, `401 unauthorized`, `403 insufficient_scope`, `409 request_uuid_taken` or `request_uuid_expired`, `413 payload_too_large`, `415 unsupported_media_type`, `422 media_host_not_allowed`, `429 rate_limited` |
+| `POST /v1/transcriptions` | `request` (`uuid`, `reference`, `priority`), `media` (`url`, `content_type`, `duration_seconds`), `options` (`languages`, `word_timestamps`, `segmentation`, `transcript_mode`, `region_max_seconds`) | `201` new or `200` repeated, with the request | `400 invalid_request` schema, `401 unauthorized`, `403 insufficient_scope`, `409 request_uuid_taken` or `request_uuid_expired`, `413 payload_too_large`, `415 unsupported_media_type`, `422 media_host_not_allowed`, `422 option_unsupported` with `allowed`, `429 rate_limited` |
 
 ## Data touched
 

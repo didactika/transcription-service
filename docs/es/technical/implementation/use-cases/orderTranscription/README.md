@@ -29,8 +29,8 @@ Diseño: [README](../../../design/use-cases/orderTranscription/README.md)
 | `OrderIntakeRunner.apply` | ejecutor | `src/modules/requests/order-intake.runner.ts:92` | sí |
 | `OrderIntakeFailures.settle` | ejecutor | `src/modules/requests/order-intake-failures.ts:30` | sí |
 | `inSavepoint` | base de datos | `src/database/savepoint.ts:16` | sí |
-| `TranscribeMediaOrderSchema` | esquema | `src/modules/requests/request.schemas.ts:86` | sí |
-| `ProvideMediaOrderSchema` | esquema | `src/modules/requests/request.schemas.ts:93` | sí |
+| `TranscribeMediaOrderSchema` | esquema | `src/modules/requests/request.schemas.ts:108` | sí |
+| `ProvideMediaOrderSchema` | esquema | `src/modules/requests/request.schemas.ts:115` | sí |
 | `RequestsService.submitOrders` | servicio | `src/modules/requests/requests.service.ts:78` | sí |
 | `RequestsService.provideMedia` | servicio | `src/modules/requests/requests.service.ts:135` | sí |
 | `RequestLedger.openFailed` | registro | `src/modules/requests/request-ledger.ts:115` | sí |
@@ -75,6 +75,6 @@ Diseño: [README](../../../design/use-cases/orderTranscription/README.md)
 | counts a fact nobody listens to as published, instead of sending it again for ever | S16, A12 | `tests/integration/publisher.spec.ts:72` |
 | describes every event the service publishes, as it publishes it | S17 | `tests/contract/asyncapi.spec.ts:73` |
 | takes every order example as the subscriber reads it | paso 3 | `tests/contract/asyncapi.spec.ts:67` |
-| needs request.uuid and the envelope in an order | E2 | `tests/unit/requests.spec.ts:56` |
+| needs request.uuid and the envelope in an order | E2 | `tests/unit/requests.spec.ts:14` |
 | stops the consumer before it writes the orders in hand, then the metrics, once however often it is stopped | paso 4 | `tests/unit/order-subscriber.spec.ts:9` |
 | records a copy without NUL or halves of surrogate pairs, and leaves a clean message as it came | E2 | `tests/unit/storable-inbox.spec.ts:22` |

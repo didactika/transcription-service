@@ -18,6 +18,7 @@ state "requestTranscription" as requestTranscription {
   Start --> Refused : E1-E3: System answers 401, 403 or 429
   Identified --> Valid : System validates the body and fills the defaults
   Identified --> Refused : E4-E5: System answers 413, 415 or 400
+  Identified --> Refused : E9: System answers 422 option_unsupported with allowed
   Valid --> Readable : System checks the address
   Valid --> Refused : E6: System answers 422 media_host_not_allowed
   Readable --> Free : System finds no request and no tombstone with the request.uuid

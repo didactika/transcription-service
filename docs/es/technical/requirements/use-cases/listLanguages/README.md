@@ -94,8 +94,8 @@ Ninguno.
 | ID | Camino | Resultado esperado | Cubierto por |
 | --- | --- | --- | --- |
 | S1 | Flujo principal | Los idiomas del motor, cada uno con su modelo | `tests/integration/transcriptions.spec.ts:675` |
-| S2 | Paso 2 | Cada modelo responde por los idiomas que transcribe en este motor | `engine/tests/test_catalogue.py:97` |
-| S3 | Paso 2, rutas | Un idioma enviado a otro modelo | `engine/tests/test_catalogue.py:42` |
+| S2 | Paso 2 | Cada modelo responde por los idiomas que transcribe en este motor | `engine/tests/test_catalogue.py:99` |
+| S3 | Paso 2, rutas | Un idioma enviado a otro modelo | `engine/tests/test_catalogue.py:44` |
 | S4 | E2 | `503 engine_unavailable` | sin cubrir |
 
 ## Especificación

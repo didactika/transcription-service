@@ -71,6 +71,10 @@ Lo que se define en el entorno prevalece siempre sobre lo que dice el archivo.
 | `memory_mb` | No | Memoria que ocupan los pesos una vez cargados, en mebibytes. Por defecto, 2048 |
 | `slot_memory_mb` | No | Memoria que ocupa cada transcripción simultánea en su pico, con lotes de 8, en mebibytes. Por defecto, 768 |
 | `analysis_memory_mb` | No | Memoria que ocupa un carril de análisis cuando este modelo identifica los idiomas, en mebibytes. Por defecto, `slot_memory_mb` |
+| `transcript_modes` | No | Los estilos de transcripción que escribe el modelo, entre `verbatim` y `clean`; `verbatim` siempre entre ellos. Solo el adaptador `cohere` puede pedir `clean`, y solo Cohere Transcribe 2.0 lo tiene: el motor se detiene al arrancar si otro adaptador lo declara. Por defecto, `["verbatim"]` |
+| `clip_seconds` | No | El tramo de habla más largo que el modelo escucha en un clip, en segundos, como mínimo 1: el máximo que una solicitud puede dar a `region_max_seconds`. Para Cohere Transcribe es `max_audio_clip_s` en el `processor_config.json` del modelo (35 para la 2.0); Whisper escucha 30. Por defecto, 30 |
+
+Una solicitud que pide un estilo o una longitud que un modelo de sus idiomas no admite se rechaza con `option_unsupported`; el motor nunca la transcribe con otras opciones.
 
 Fije la revisión a un commit para que todos los despliegues ejecuten exactamente los mismos pesos, y para que un cambio en el repositorio no pueda alterar sus resultados sin que usted lo sepa.
 

@@ -54,6 +54,12 @@ paths:
         request that already exists and creates no new work; one used by another requester, or
         by a request past its retention, answers `409`, also to a requester with
         `transcriptions:read_all`. Asked several times at once, exactly one answer is `201`.
+        A `transcript_mode` other than `verbatim`, or a `region_max_seconds`, is first checked
+        with the speech engine: when its model cannot do it, the answer is `422`
+        `option_unsupported` with `allowed`, what may be sent instead, and nothing is stored.
+        When the engine does not answer that check, the request is taken and the engine checks
+        the options again before it reads the medium; the request then ends `rejected` with
+        `option_unsupported` if they cannot be done.
       security: [{bearer: ['transcriptions:write']}]
       requestBody:
         required: true
@@ -66,12 +72,18 @@ paths:
                 value:
                   request: { uuid: 5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11, reference: batch-2026-12/item-0042, priority: normal }
                   media: { url: 'https://media.example.org/audio/lesson-01.m4a', content_type: audio/mp4 }
-                  options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
+                  options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6}, transcript_mode: verbatim }
               expected:
                 summary: Two languages expected; detection chooses only between them
                 value:
                   media: { url: 'https://media.example.org/audio/lesson-02.m4a' }
                   options: { languages: [es, en], word_timestamps: true }
+              clean:
+                summary: A clean transcript in pieces of at most 20 seconds, to transcribe again a medium whose verbatim transcript looped
+                value:
+                  request: { uuid: 0f3c2b8e-1d4a-4e6b-9a7c-3b5d8e2f1a60, reference: batch-2026-12/item-0042-clean }
+                  media: { url: 'https://media.example.org/audio/lesson-01.m4a' }
+                  options: { languages: [es], transcript_mode: clean, region_max_seconds: 20 }
       responses:
         '201':
           description: The request, queued.
@@ -111,7 +123,10 @@ paths:
                     detail: This request.uuid belonged to a transcription past its retention; ask with a new one.
                     code: request_uuid_expired
         '422':
-          description: The address of the medium may not be read.
+          description: >-
+            The address of the medium may not be read (`media_host_not_allowed`…), or the model of
+            the engine cannot do the options (`option_unsupported`): `allowed` then says what may
+            be sent instead for the languages of the request. `allowed` appears nowhere else.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -123,6 +138,24 @@ paths:
                     status: 422
                     detail: The host media.example.net is not in the list of allowed hosts.
                     code: media_host_not_allowed
+                mode:
+                  summary: A clean transcript asked of a model that writes verbatim only
+                  value:
+                    type: 'https://transcription.example.org/problems/option-unsupported'
+                    title: Unprocessable request
+                    status: 422
+                    detail: The model cannot write a clean transcript; it writes verbatim.
+                    code: option_unsupported
+                    allowed: { transcript_mode: [verbatim], region_max_seconds: {min: 1, max: 30} }
+                length:
+                  summary: Regions longer than the clip of the model
+                  value:
+                    type: 'https://transcription.example.org/problems/option-unsupported'
+                    title: Unprocessable request
+                    status: 422
+                    detail: region_max_seconds must be between 1 and 35 for the model.
+                    code: option_unsupported
+                    allowed: { transcript_mode: [verbatim, clean], region_max_seconds: {min: 1, max: 35} }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -169,7 +202,7 @@ paths:
                         stage: null
                         waiting_for: null
                         media: { host: media.example.org, content_type: audio/mp4, requests: 0, attempt: 1 }
-                        options: { languages: [], word_timestamps: false, segmentation: {} }
+                        options: { languages: [], word_timestamps: false, segmentation: {}, transcript_mode: verbatim }
                         language: es
                         languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97, transcribed: true}]
                         duration_seconds: 3605.2
@@ -670,7 +703,7 @@ components:
         stage: null
         waiting_for: pipeline
         media: { host: media.example.org, content_type: audio/mp4, requests: 0, attempt: 0 }
-        options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
+        options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6}, transcript_mode: verbatim }
         language: null
         languages: []
         duration_seconds: null
@@ -691,7 +724,7 @@ components:
         stage: null
         waiting_for: null
         media: { host: media.example.org, content_type: audio/mp4, requests: 0, attempt: 1 }
-        options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6} }
+        options: { languages: [], word_timestamps: false, segmentation: {max_chars: 84, max_seconds: 6}, transcript_mode: verbatim }
         language: es
         languages: [{language: es, speech_seconds: 3120.4, share: 1, confidence: 0.97, transcribed: true}]
         duration_seconds: 3605.2
@@ -718,7 +751,7 @@ components:
         stage: null
         waiting_for: null
         media: { host: media.example.org, content_type: video/mp4, requests: 1, attempt: 1 }
-        options: { languages: [], word_timestamps: false, segmentation: {} }
+        options: { languages: [], word_timestamps: false, segmentation: {}, transcript_mode: verbatim }
         language: es
         languages: [{language: es, speech_seconds: 2410.7, share: 1, confidence: 0.95, transcribed: true}]
         duration_seconds: 2702.4
@@ -744,7 +777,7 @@ components:
         stage: null
         waiting_for: null
         media: { host: media.example.org, content_type: null, requests: 0, attempt: 1 }
-        options: { languages: [], word_timestamps: false, segmentation: {} }
+        options: { languages: [], word_timestamps: false, segmentation: {}, transcript_mode: verbatim }
         language: null
         languages: []
         duration_seconds: null
@@ -768,7 +801,7 @@ components:
         stage: null
         waiting_for: null
         media: { host: media.example.org, content_type: null, requests: 0, attempt: 1 }
-        options: { languages: [], word_timestamps: false, segmentation: {} }
+        options: { languages: [], word_timestamps: false, segmentation: {}, transcript_mode: verbatim }
         language: es
         languages: [{language: es, speech_seconds: 612.3, share: 1, confidence: 0.96, transcribed: true}]
         duration_seconds: 700.1
@@ -794,7 +827,7 @@ components:
         stage: null
         waiting_for: null
         media: { host: media.example.org, content_type: video/mp4, requests: 0, attempt: 1 }
-        options: { languages: [es], word_timestamps: false, segmentation: {} }
+        options: { languages: [es], word_timestamps: false, segmentation: {}, transcript_mode: verbatim }
         language: es
         languages: [{language: es, speech_seconds: 1520.5, share: 1, confidence: 1, transcribed: true}]
         duration_seconds: 1804
@@ -954,6 +987,36 @@ components:
         status: { type: integer }
         detail: { type: string }
         code: { type: string, description: Stable machine-readable code. }
+        allowed: { $ref: '#/components/schemas/AllowedOptions' }
+    AllowedOptions:
+      type: object
+      required: [transcript_mode, region_max_seconds]
+      additionalProperties: false
+      description: >-
+        Only in a `422 option_unsupported` of `POST /v1/transcriptions`: the options the models
+        that would transcribe the request can do, for its languages (every model of the engine
+        when it names none). The service shows them nowhere else.
+      properties:
+        transcript_mode:
+          type: array
+          items: { $ref: '#/components/schemas/TranscriptMode' }
+          description: The transcript styles every one of those models writes.
+        region_max_seconds:
+          type: object
+          required: [min, max]
+          additionalProperties: false
+          description: The bounds of `region_max_seconds`; `max` is the longest clip every one of those models takes.
+          properties:
+            min: { type: number }
+            max: { type: number }
+    TranscriptMode:
+      type: string
+      enum: [verbatim, clean]
+      description: >-
+        The style of the transcript. `verbatim` keeps fillers, false starts and repetitions; `clean`
+        leaves them out. Only Cohere Transcribe 2.0 writes `clean`; every other model writes
+        `verbatim` only, and a request for `clean` is refused with `option_unsupported`, never
+        transcribed verbatim in its place.
     Health:
       type: object
       required: [status]
@@ -997,7 +1060,7 @@ components:
         token of the service. `window_slot`: a slot of the engine for one of its windows.
     HistoryReason:
       type: string
-      enum: [media_requested, media_provided, media_expired, canceled, canceled_before_arrival, media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted]
+      enum: [media_requested, media_provided, media_expired, canceled, canceled_before_arrival, media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, option_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted]
       description: Why the request moved to the status of the step, when it matters.
     TranscriptionCreate:
       type: object
@@ -1042,6 +1105,20 @@ components:
           properties:
             max_chars: { type: integer, minimum: 10, maximum: 1000 }
             max_seconds: { type: number, exclusiveMinimum: 0, maximum: 60 }
+        transcript_mode:
+          allOf: [{ $ref: '#/components/schemas/TranscriptMode' }]
+          default: verbatim
+          description: The style of the transcript; `verbatim` when left out, and in the view of a request that did not set it.
+        region_max_seconds:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 600
+          description: >-
+            The longest region of speech the engine cuts and gives its model in one piece; the
+            `REGION_MAX_SECONDS` of the engine (28 by default) when left out, and then absent from
+            the view. The model bounds it: from 1 to 35 seconds for Cohere Transcribe 2.0 (the
+            `max_audio_clip_s` of its feature extractor), from 1 to 30 for Whisper and the other
+            models. Past those bounds the request is refused with `option_unsupported`.
     TranscriptLanguage:
       type: object
       required: [language, speech_seconds, share, confidence, transcribed]
@@ -1057,7 +1134,7 @@ components:
       properties:
         reason_code:
           type: string
-          enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted]
+          enum: [media_unreachable, media_access_denied, media_host_not_allowed, media_unsupported, media_too_long, language_unsupported, option_unsupported, engine_unavailable, engine_rejected, event_too_large, retries_exhausted]
         message: { type: string }
         retryable: { type: boolean, description: 'Whether asking again, with a new address and a new `request.uuid`, can work.' }
         attempts: { type: integer, minimum: 0 }

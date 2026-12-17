@@ -52,8 +52,29 @@ The answer is `201 Created` with the transcription in the status `queued`. Its `
 | `options.word_timestamps` | No | `true` or `false` (default) | Keep the time of every word, to read it later |
 | `options.segmentation.max_chars` | No | 10 to 1000 | Longest segment, in characters. Default `SEGMENT_MAX_CHARS` (84) |
 | `options.segmentation.max_seconds` | No | Above 0, up to 60 | Longest segment, in seconds. Default `SEGMENT_MAX_SECONDS` (6) |
+| `options.transcript_mode` | No | `verbatim` (default) or `clean` | Style of the transcript: see below |
+| `options.region_max_seconds` | No | Above 0; the model takes 1 to 35 (Cohere Transcribe 2.0) or 1 to 30 (the others) | Longest piece of speech given to the model at once: see below |
 
 The body is checked strictly: a field that is not in this table answers `400 invalid_request`.
+
+## A clean transcript and the length of the pieces
+
+Two options change how the speech is transcribed, not how the result is shaped:
+
+- `transcript_mode`: `verbatim`, the default, writes what is said, with fillers, false starts and repetitions. `clean` leaves them out. Only Cohere Transcribe 2.0, the model of the service by default, writes `clean`.
+- `region_max_seconds`: the engine cuts the speech into pieces of at most `REGION_MAX_SECONDS` (28 seconds) and gives the model one piece at a time. This option sets that length for one transcription. The model bounds it by what it hears in one clip: from 1 to 35 seconds for Cohere Transcribe 2.0, from 1 to 30 for Whisper and the other models.
+
+Both are useful to transcribe again a medium whose transcript fell into a repetition loop (a stretch listed in `transcript.review` with `reason: repetition`): a `clean` transcript, in shorter or longer pieces, gives the model another start.
+
+```json
+{
+  "request": { "reference": "batch-2026-12/item-0042-clean" },
+  "media": { "url": "https://media.example.org/audio/lesson-01.m4a" },
+  "options": { "languages": ["es"], "transcript_mode": "clean", "region_max_seconds": 20 }
+}
+```
+
+An option the model cannot do is never ignored: the service answers `422 option_unsupported`, and `allowed` says what may be sent instead. Orders take `transcript_mode` but not `region_max_seconds`.
 
 ## The address of the medium
 

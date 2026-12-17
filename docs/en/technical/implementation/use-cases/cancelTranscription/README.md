@@ -19,7 +19,7 @@ Design: [README](../../../design/use-cases/cancelTranscription/README.md)
 
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
-| `TranscriptionsController.cancel` | controller | `src/modules/requests/transcriptions.controller.ts:100` | yes |
+| `TranscriptionsController.cancel` | controller | `src/modules/requests/transcriptions.controller.ts:107` | yes |
 | `RequestsService.cancel` | service | `src/modules/requests/requests.service.ts:168` | yes |
 | `RequestsService.owned` | service | `src/modules/requests/requests.service.ts:330` | yes |
 | `RequestsService.cancelOrders` | service | `src/modules/requests/requests.service.ts:118` | yes |
@@ -27,7 +27,7 @@ Design: [README](../../../design/use-cases/cancelTranscription/README.md)
 | `RequestLedger.closeWork` | ledger | `src/modules/requests/request-ledger.ts:629` | yes |
 | `SkipReasons.of` | domain | `src/modules/transcription/skip-reasons.ts:12` | yes |
 | `RequestEndedError` | domain | `src/modules/transcription/request-ended.error.ts:4` | yes |
-| `CancelTranscriptionOrderSchema` | schema | `src/modules/requests/request.schemas.ts:99` | yes |
+| `CancelTranscriptionOrderSchema` | schema | `src/modules/requests/request.schemas.ts:121` | yes |
 
 ## Tests
 

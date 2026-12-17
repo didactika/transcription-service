@@ -27,6 +27,7 @@ Every error of the API is a body of type `application/problem+json`:
 | `status` | The HTTP status |
 | `detail` | A sentence for a person. Its wording may change; do not test it in a program |
 | `code` | A stable code. Test this one |
+| `allowed` | Only with `option_unsupported`: what may be sent instead, `{transcript_mode: [...], region_max_seconds: {min, max}}` |
 
 An error never carries a stack trace or internal data.
 
@@ -46,6 +47,7 @@ An error never carries a stack trace or internal data.
 | 413 | `payload_too_large` | The body is larger than `BODY_LIMIT_BYTES` | No | Send a smaller body |
 | 415 | `unsupported_media_type` | The body is not sent as `application/json` | No | Set the `content-type` header |
 | 422 | `media_host_not_allowed` | The address of the medium may not be read: not HTTPS, credentials in it, a private address, or a host that is not in `MEDIA_ALLOWED_HOSTS` | No | Use an allowed address |
+| 422 | `option_unsupported` | The model of the engine cannot do the options: a `clean` transcript of a model that writes `verbatim` only, or a `region_max_seconds` outside the clip of the model | No | Send one of the values of `allowed` |
 | 429 | `rate_limited` | Too many requests from this identity, or too many failed authentications from this address, in a minute | Later | Slow down and try again |
 | 500 | `internal_error` | The service failed in a way it did not foresee | Later | Try again; if it persists, the operators should read the log |
 | 503 | `engine_unavailable` | The speech engine does not answer now. Only on `GET /v1/languages` and `GET /v1/operations/engine` | Later | Try again; the engine may be loading its models |
@@ -76,7 +78,7 @@ A rejected or failed transcription carries a `failure` object, in `GET /v1/trans
 | `attempts` | How many times the failing job was tried |
 | `side` | Who has to act: `requester` when the status is `rejected`, `service` when it is `failed` |
 
-The first six codes below are on the side of the requester (the address, the medium, its languages) and leave the transcription `rejected`; the last four are on the side of the service and leave it `failed`. The service never restarts a rejected or failed transcription. "Ask again" always means a new request with a new `request.uuid`.
+The first seven codes below are on the side of the requester (the address, the medium, its languages, its options) and leave the transcription `rejected`; the last four are on the side of the service and leave it `failed`. The service never restarts a rejected or failed transcription. "Ask again" always means a new request with a new `request.uuid`.
 
 | `reason_code` | Meaning | Ask again? | What to do |
 |---|---|---|---|
@@ -86,6 +88,7 @@ The first six codes below are on the side of the requester (the address, the med
 | `media_unsupported` | The file has no audio track, or ffmpeg cannot decode it | No | Use another file |
 | `media_too_long` | The medium is longer than `MAX_MEDIA_SECONDS` of the engine, 12 hours by default | No | Split the medium |
 | `language_unsupported` | The medium has speech and no language found in it has a model. A secondary language without a model does not fail the request: its speech is left out and it is listed with `transcribed: false` | No | State languages the service transcribes, or add a model for the language |
+| `option_unsupported` | The model of the engine cannot do the options of the request: a `clean` transcript of a model that writes `verbatim` only, or (through the API, when the engine could not check it first) a `region_max_seconds` outside its clip. The engine refuses it before it reads the medium | No | Ask again without the option, or with a value the model takes |
 | `engine_unavailable` | The engine did not answer for longer than the six hours a job may wait, or it failed until a job ran out of attempts | Yes | Ask again later. The operators received `notification_generated` |
 | `engine_rejected` | The engine refused the call of the service as not valid: `400`, or `422` that may not be retried with a code that is not one of these | No | Tell the operators: the control plane and the engine may not agree |
 | `event_too_large` | The result cannot be cut into events of `EVENT_MAX_BYTES`. Failed once, not tried again | No | Ask the operators to raise `EVENT_MAX_BYTES` |
@@ -119,6 +122,7 @@ These codes appear only in logs and in the table `operations.engine_call`. A req
 | `loading` | The engine has not finished loading its models |
 | `unauthorized` | The token of the call is missing or wrong; answered with `401` |
 | `invalid_request` | The call is not valid; answered with `400` |
+| `option_unsupported` | A model of the request cannot do its options; answered with `422` and `allowed`. The API turns it into its own `422 option_unsupported`; a job ends the request with it |
 | `client_gone` | The caller hung up, so the engine stopped the work: ffprobe and ffmpeg are stopped, the partial audio is deleted and the lanes are freed. Counted in `speech_engine_abandoned_total`, not as a failure |
 
 ## Orders that cannot be processed

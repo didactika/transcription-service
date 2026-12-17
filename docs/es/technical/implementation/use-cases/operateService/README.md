@@ -29,7 +29,7 @@ Diseño: [README](../../../design/use-cases/operateService/README.md)
 | `MediaRequests.sweep` | medios | `src/modules/transcription/media-requests.ts:95` | sí |
 | `EngineAlerts` | alertas | `src/modules/transcription/engine-alerts.ts:16` | sí |
 | `ProcessQueueService` | cola | `src/modules/queue/process-queue.service.ts:25` | sí |
-| Contadores y `/metrics` del motor | motor | `engine/speech_engine/engine.py:22`, `engine/speech_engine/server.py:149` | sí |
+| Contadores y `/metrics` del motor | motor | `engine/speech_engine/engine.py:22`, `engine/speech_engine/server.py:157` | sí |
 
 ## Pruebas
 
@@ -47,7 +47,7 @@ Diseño: [README](../../../design/use-cases/operateService/README.md)
 | fails the request and publishes notification_generated when one of its jobs ends in FAILED | S9, A1, RN-012 | `tests/integration/worker.spec.ts:61` |
 | gives up on a job that keeps asking to be tried again once it reaches the attempt ceiling | S10, A1 | `tests/integration/worker.spec.ts:94` |
 | only raises the alert when a job that belongs to no request fails | S11, A2 | `tests/integration/worker.spec.ts:85` |
-| waits for an operator, and raises an alert, when the engine refuses the token | S12, A3 | `tests/unit/requests.spec.ts:127` |
-| waits while the engine is not there, keeping when this job first found it away, and alerts past the grace | S12, A3 | `tests/unit/requests.spec.ts:134` |
+| waits for an operator, and raises an alert, when the engine refuses the token | S12, A3 | `tests/unit/requests.spec.ts:14` |
+| waits while the engine is not there, keeping when this job first found it away, and alerts past the grace | S12, A3 | `tests/unit/requests.spec.ts:14` |
 | answers 429 as the problem the contract lists, and never limits the health checks | S13, E2 | `tests/integration/rate-limits.spec.ts:51` |
-| has every route of the service and no route the service lacks | S14 | `tests/contract/openapi.spec.ts:107` |
+| has every route of the service and no route the service lacks | S14 | `tests/contract/openapi.spec.ts:10` |

@@ -121,9 +121,9 @@ None.
 | S9 | A1 | Request failed and `notification_generated` when one of its jobs ends in `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S10 | A1 | A job that keeps asking to be tried again gives up at the attempt ceiling | `tests/integration/worker.spec.ts:94` |
 | S11 | A2 | Only the alert when a job of no request fails | `tests/integration/worker.spec.ts:85` |
-| S12 | A3 | Waits for an operator and alerts when the engine refuses the token; alerts past the grace | `tests/unit/requests.spec.ts:127`, `tests/unit/requests.spec.ts:134` |
+| S12 | A3 | Waits for an operator and alerts when the engine refuses the token; alerts past the grace | `tests/unit/requests.spec.ts:14`, `tests/unit/requests.spec.ts:14` |
 | S13 | E2, health | `429` as the contract lists it; the health checks never limited | `tests/integration/rate-limits.spec.ts:51` |
-| S14 | All | Every route of the service is in the contract, and no other | `tests/contract/openapi.spec.ts:107` |
+| S14 | All | Every route of the service is in the contract, and no other | `tests/contract/openapi.spec.ts:10` |
 
 ## Specification
 

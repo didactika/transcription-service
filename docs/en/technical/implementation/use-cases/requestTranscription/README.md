@@ -19,14 +19,16 @@ Design: [README](../../../design/use-cases/requestTranscription/README.md)
 
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
-| `TranscriptionsController.create` | controller | `src/modules/requests/transcriptions.controller.ts:37` | yes |
+| `TranscriptionsController.create` | controller | `src/modules/requests/transcriptions.controller.ts:40` | yes |
 | `AuthGuard.canActivate` | security | `src/modules/auth/auth.guard.ts:42` | yes |
 | `RequestLimiter` | security | `src/modules/auth/request-limiter.ts:17` | yes |
-| `TranscriptionBodySchema` | schema | `src/modules/requests/request.schemas.ts:55` | yes |
+| `TranscriptionBodySchema` | schema | `src/modules/requests/request.schemas.ts:72` | yes |
 | `RequestsService.submit` | service | `src/modules/requests/requests.service.ts:59` | yes |
 | `RequestsService.store` | service | `src/modules/requests/requests.service.ts:264` | yes |
 | `RequestsService.repeated` | service | `src/modules/requests/requests.service.ts:287` | yes |
 | `MediaAddress.check` | validation | `src/modules/requests/media-address.ts:21` | yes |
+| `OptionsCheck.verify` | validation | `src/modules/requests/options-check.ts:22` | yes |
+| `EngineClient.checkOptions` | client | `src/modules/engine/engine.client.ts:168` | yes |
 | `RequestLedger.open` | ledger | `src/modules/requests/request-ledger.ts:91` | yes |
 | `QueuePriority.plan` | queue order | `src/modules/requests/queue-priority.ts:37` | yes |
 | `AuditService.record` | audit | `src/modules/audit/audit.service.ts:32` | yes |
@@ -44,8 +46,8 @@ Design: [README](../../../design/use-cases/requestTranscription/README.md)
 | counts each identity apart, also when several call from one address | S7, E3 | `tests/integration/rate-limits.spec.ts:36` |
 | counts the failed authentications of an address, and then refuses it before checking any credential | S7, E1, E3 | `tests/integration/rate-limits.spec.ts:41` |
 | lets transcriptions:read_all read the transcriptions of others, never cancel them nor take their request.uuid | S8, E7 | `tests/integration/api-edges.spec.ts:117` |
-| fills the defaults of a request and of its options | S9, step 2 | `tests/unit/requests.spec.ts:43` |
-| lower-cases language codes and refuses what is not one | S9, E5 | `tests/unit/requests.spec.ts:51` |
-| takes HTTPS addresses of the allowed hosts | RN-002 | `tests/unit/requests.spec.ts:16` |
-| lets HTTP and private addresses through only when private networks are allowed | RN-002 | `tests/unit/requests.spec.ts:37` |
+| fills the defaults of a request and of its options | S9, step 2 | `tests/unit/requests.spec.ts:47` |
+| lower-cases language codes and refuses what is not one | S9, E5 | `tests/unit/requests.spec.ts:55` |
+| takes HTTPS addresses of the allowed hosts | RN-002 | `tests/unit/requests.spec.ts:20` |
+| lets HTTP and private addresses through only when private networks are allowed | RN-002 | `tests/unit/requests.spec.ts:21` |
 | puts every request asked for through the API before every order of the bus, and orders each group by priority | step 5, RN-019 | `tests/unit/queue-priority.spec.ts:5` |

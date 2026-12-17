@@ -61,14 +61,14 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 | Paso | Actor | Sistema |
 | --- | --- | --- |
 | 1 |  | El `worker` toma el plan de una solicitud en cola con dirección mientras la reserva de preparados y la tubería tienen sitio, uno por cada toma, el primero en el orden de la cola. |
-| 2 |  | Pasa la solicitud a `preparing`, esperando un carril del motor (`waiting_lane`); cuando la llamada tiene su carril, anota la llamada `started` y la etapa `reading`, y pide al motor que prepare el medio. |
-| 3 | El servidor del medio sirve el medio. | El motor vuelve a comprobar la dirección, hace que ffmpeg lea solo su audio a su caché en un canal a 16 kHz y encuentra las regiones con habla. |
+| 2 |  | Pasa la solicitud a `preparing`, esperando un carril del motor (`waiting_lane`); cuando la llamada tiene su carril, anota la llamada `started` y la etapa `reading`, y pide al motor que prepare el medio con las opciones de la solicitud (`transcript_mode`, `region_max_seconds`). |
+| 3 | El servidor del medio sirve el medio. | El motor comprueba primero que los modelos de los idiomas esperados admiten las opciones; vuelve a comprobar la dirección, hace que ffmpeg lea solo su audio a su caché en un canal a 16 kHz y encuentra las regiones con habla, ninguna más larga que `region_max_seconds` o, sin él, `REGION_MAX_SECONDS`. |
 | 4 |  | El motor identifica el idioma de cada región a partir de sus primeros `LANGUAGE_SAMPLE_SECONDS` con el modelo que identifica idiomas, y responde con el medio, sus regiones y sus idiomas con su proporción. |
 | 5 |  | Conserva los idiomas que tienen modelo y corta sus regiones en ventanas de unos `WINDOW_SECONDS`, siempre entre regiones. |
 | 6 |  | En una sola transacción pasa la solicitud a `prepared`, guarda las ventanas, encola un trabajo `TRANSCRIPTION_WINDOW` por ventana y publica `language_detected`. |
 | 7 |  | Toma ventanas en cualquier worker, tantas a la vez como huecos tiene el motor, repartidas entre las solicitudes que tienen ventanas. |
 | 8 |  | Cuando la llamada de una ventana tiene su hueco, marca la ventana como `RUNNING`; la primera pasa la solicitud a `transcribing` y publica `transcription_started`. |
-| 9 |  | El motor agrupa las regiones de la ventana por idioma y manda cada grupo al modelo de su idioma, por lotes. |
+| 9 |  | El motor agrupa las regiones de la ventana por idioma y manda cada grupo al modelo de su idioma, por lotes, en el `transcript_mode` de la solicitud. |
 | 10 |  | El motor busca bucles de repetición en las palabras de cada trozo, no encuentra ninguno y responde con las palabras con sus tiempos, el modelo de cada idioma y un `review` vacío. |
 | 11 |  | Guarda las palabras, los modelos y el `review` de la ventana; la última ventana en terminar pasa la solicitud a `assembling` y encola `TRANSCRIPTION_ASSEMBLY` en la misma transacción. |
 | 12 |  | Une las palabras por orden de tiempo en segmentos de como mucho `SEGMENT_MAX_CHARS` y `SEGMENT_MAX_SECONDS` que nunca mezclan dos idiomas, reúne el `review` de cada ventana por orden de tiempo, calcula la huella y corta el resultado en eventos de `EVENT_MAX_BYTES`. |
@@ -104,6 +104,7 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 | E4 | A14 | El trabajo agota `WORKER_MAX_ATTEMPTS`. | Hace fallar el trabajo y termina la solicitud con el código que guardó el trabajo (`engine_unavailable`, `media_unreachable`), si no con `retries_exhausted`, y lanza `notification_generated` (`transcription_job_failed`). | Fin |
 | E5 | A5, A6, A7 | Un trabajo sigue esperando más de seis horas. | Hace fallar el trabajo y la solicitud con `engine_unavailable` y lanza `notification_generated`. | Fin |
 | E6 | 12 | El resultado no se puede cortar en eventos de `EVENT_MAX_BYTES`. | Hace fallar la solicitud una sola vez con `event_too_large` (`side: service`). | Fin |
+| E7 | 3, 9 | Un modelo de la solicitud no admite sus opciones (`422 option_unsupported`): una orden con `clean` para un modelo que solo escribe `verbatim`, o una solicitud de la API que el motor no pudo comprobar antes. | Rechaza la solicitud con `option_unsupported` (`side: requester`) antes de leer el medio y publica `transcription_failed`, sin `allowed`. Nunca la transcribe con otras opciones. | Fin |
 
 ## Reglas de negocio
 
@@ -118,6 +119,7 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 | RN-018 | `rejected` cuando solo el solicitante puede actuar, `failed` cuando el servicio no pudo terminar; `failure.side` indica cuál. |
 | RN-019 | Como mucho se trabaja a la vez en `WORKER_PIPELINE_REQUESTS` solicitudes; entra una solicitud en cola por cada plan tomado. |
 | RN-020 | Un bucle de repetición es una racha de la misma palabra, o del mismo grupo de hasta cuatro palabras, al menos `ENGINE_LOOP_REPEATS` veces; `0` desactiva la búsqueda. |
+| RN-023 | Una opción nunca se ignora: lo que un modelo de la solicitud no admite se rechaza con `option_unsupported`, y un trozo con un bucle se vuelve a decodificar en el mismo `transcript_mode`. |
 | RN-021 | Un trozo con un bucle se vuelve a decodificar en dos partes; lo que vuelve a repetirse se deja fuera y se informa con `reason: repetition`. |
 | RN-022 | Un tramo dejado fuera nunca hace fallar la solicitud; la transcripción y `transcription_completed` lo listan en `review`. |
 | RN-023 | El medio de una orden se pide solo cuando llega su turno; una dirección que deja de abrir el medio hace pedir una nueva. |
@@ -148,28 +150,32 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 | S2 | Flujo principal, estados | `stage` y `waiting_for` en cada paso | `tests/integration/request-lifecycle.spec.ts:59` |
 | S3 | Pasos 4, 5 y 12 | Cada región en su idioma; segmentos de un solo idioma cada uno | `engine/tests/test_server.py:64`, `tests/integration/transcriptions.spec.ts:119`, `tests/unit/domain.spec.ts:45` |
 | S4 | Paso 5 | Ventanas cortadas entre regiones, de aproximadamente la duración objetivo | `tests/unit/domain.spec.ts:12` |
-| S5 | Paso 10 | Un trozo sin bucles se decodifica una sola vez | `engine/tests/test_loops.py:118` |
+| S5 | Paso 10 | Un trozo sin bucles se decodifica una sola vez | `engine/tests/test_loops.py:97` |
 | S6 | A1 | El medio se pide solo cuando llega el turno y se transcribe una vez dado | `tests/integration/transcriptions.spec.ts:271` |
 | S7 | A2 | Un único idioma esperado se toma sin identificar | `engine/tests/test_server.py:75` |
 | S8 | A3 | Sin habla: completada sin segmentos | `tests/integration/transcriptions.spec.ts:200`, `tests/unit/domain.spec.ts:28` |
 | S9 | A4 y E2 | Un idioma secundario se deja fuera; un medio sin ningún idioma admitido se rechaza | `tests/integration/transcriptions.spec.ts:140`, `tests/unit/domain.spec.ts:21` |
 | S10 | A5 y A8 | Espera mientras el motor está lleno; vuelve a preparar el medio cuando el motor lo perdió | `tests/integration/transcriptions.spec.ts:228`, `engine/tests/test_server.py:116` |
 | S11 | A8 | Un medio perdido se vuelve a leer una sola vez para todas las ventanas | `tests/integration/transcriptions.spec.ts:458` |
-| S12 | A6 | Espera a un motor que no está, sin intentos ni llamadas fallidas; alerta pasado el margen | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:134` |
+| S12 | A6 | Espera a un motor que no está, sin intentos ni llamadas fallidas; alerta pasado el margen | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:14` |
 | S13 | A7 | Espera a un operador mientras se rechaza el token | `tests/integration/request-lifecycle.spec.ts:124` |
 | S14 | A9 | Se pide una nueva dirección cuando el motor perdió el medio de una ventana y la dirección caducó | `tests/integration/transcriptions.spec.ts:480` |
-| S15 | A10 | Se recupera un bucle que no vuelve a aparecer una vez partido el trozo | `engine/tests/test_loops.py:99` |
-| S16 | A11 | Un bucle que vuelve a aparecer se deja fuera y su tramo se da para revisar; guardado, en el resultado y en el evento | `engine/tests/test_loops.py:109`, `tests/integration/transcriptions.spec.ts:159` |
-| S17 | A10, A12 y RN-020 | Qué es un bucle: veinte repeticiones lo son, ocho no; grupos, mayúsculas, acentos; `0` no encuentra ninguno; el umbral se lee del entorno | `engine/tests/test_loops.py:24`, `engine/tests/test_loops.py:30`, `engine/tests/test_loops.py:35`, `engine/tests/test_loops.py:42`, `engine/tests/test_loops.py:49`, `engine/tests/test_loops.py:130` |
+| S15 | A10 | Se recupera un bucle que no vuelve a aparecer una vez partido el trozo | `engine/tests/test_loops.py:107` |
+| S16 | A11 | Un bucle que vuelve a aparecer se deja fuera y su tramo se da para revisar; guardado, en el resultado y en el evento | `engine/tests/test_loops.py:117`, `tests/integration/transcriptions.spec.ts:159` |
+| S17 | A10, A12 y RN-020 | Qué es un bucle: veinte repeticiones lo son, ocho no; grupos, mayúsculas, acentos; `0` no encuentra ninguno; el umbral se lee del entorno | `engine/tests/test_loops.py:24`, `engine/tests/test_loops.py:30`, `engine/tests/test_loops.py:35`, `engine/tests/test_loops.py:42`, `engine/tests/test_loops.py:49`, `engine/tests/test_loops.py:138` |
 | S18 | A13 | `review` vacío de un motor que no lo informa | `tests/integration/transcriptions.spec.ts:185` |
 | S19 | A10 y A11, contadores | Bucles encontrados, recuperados y cortados en `/metrics` | `engine/tests/test_server.py:247` |
 | S20 | A14 y E1 | Falla de inmediato cuando la dirección ya no da acceso; reintenta cuando el medio no está accesible por ahora | `tests/integration/transcriptions.spec.ts:215` |
 | S21 | A14 | Abandona una llamada pasado su plazo y mantiene su fila en reintento | `tests/unit/engine-outage.spec.ts:101` |
-| S22 | E3 | `engine_rejected` para una llamada que el motor rechaza por no válida | `tests/unit/requests.spec.ts:123` |
+| S22 | E3 | `engine_rejected` para una llamada que el motor rechaza por no válida | `tests/unit/requests.spec.ts:21` |
 | S23 | E4 | Solicitud fallida y `notification_generated` cuando un trabajo termina en `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S24 | E5 | Un proceso que espera más allá del techo falla | `tests/unit/worker-limits.spec.ts:74` |
 | S25 | E6 | `event_too_large` una sola vez, como fallo del servicio | `tests/integration/request-lifecycle.spec.ts:137` |
 | S26 | Paso 1 y RN-019 | Las solicitudes en cola entran una por cada toma mientras la reserva y la tubería tienen sitio | `tests/integration/transcriptions.spec.ts:297` |
+| S27 | Pasos 2, 3 y 9 | Las opciones llegan a la preparación, a cada ventana y a la nueva lectura de un medio perdido; sin ellas, las llamadas son las de antes | `tests/integration/transcript-options.spec.ts:61`, `tests/integration/transcript-options.spec.ts:80`, `tests/integration/transcript-options.spec.ts:47` |
+| S28 | Pasos 3 y 9 en el motor | Regiones no más largas que las pedidas; `clean` pedido al procesador de Cohere y al modelo también al decodificar de nuevo | `engine/tests/test_server.py:277`, `engine/tests/test_server.py:266`, `engine/tests/test_models.py:255` |
+| S29 | A10 y A11 con `clean` | Un bucle se decodifica de nuevo en el mismo estilo; uno que vuelve se deja fuera para revisión | `engine/tests/test_loops.py:145`, `engine/tests/test_loops.py:153` |
+| S30 | E7 | Un modelo sin `clean` lo rechaza en la comprobación, en la preparación y en una ventana; ningún otro modelo escribe `verbatim` en su lugar | `engine/tests/test_server.py:289`, `engine/tests/test_models.py:302`, `engine/tests/test_catalogue.py:184`, `tests/unit/requests.spec.ts:185` |
 | S27 | Paso 7 | Huecos repartidos entre las solicitudes | `tests/integration/window-scheduling.spec.ts:93` |
 | S28 | A15 | Se libera un medio preparado para una solicitud cancelada mientras tanto | `tests/integration/request-lifecycle.spec.ts:91` |
 

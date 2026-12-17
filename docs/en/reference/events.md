@@ -81,6 +81,9 @@ Leave `media.url` out to give it later: the request is queued and, when its turn
 | `options.languages` | No | List of language codes | Empty: detect among all. One: taken as given. Several: detection chooses among them |
 | `options.word_timestamps` | No | Boolean | Keep the time of every word. Default `false` |
 | `options.segmentation` | No | `max_chars`, `max_seconds` | Shape of the segments |
+| `options.transcript_mode` | No | `verbatim`, `clean` | Style of the transcript. `verbatim` when left out. A model that writes `verbatim` only ends the order with `transcription_failed` and `option_unsupported`, before its medium is read |
+
+An order does not take `region_max_seconds`: only `POST /v1/transcriptions` does. Like any field this version does not know, it is dropped.
 
 ```json
 {
