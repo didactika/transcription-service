@@ -38,6 +38,21 @@ const SEGMENTATION_SHAPE = {
     max_seconds: z.number().positive().max(60).optional(),
 };
 
+/**
+ * The style of a transcript: `verbatim` keeps fillers, false starts and
+ * repetitions; `clean` leaves them out. Only the models that write it take
+ * `clean` (Cohere Transcribe 2.0); the engine refuses it for any other.
+ */
+export const TranscriptModeSchema = z.enum(["verbatim", "clean"]);
+
+/**
+ * The longest region of speech the engine cuts, in seconds. The engine bounds
+ * it by the clip of its models (35 s for Cohere Transcribe 2.0, 30 s for
+ * Whisper) and refuses what they cannot take; this bound only keeps the
+ * number sane.
+ */
+export const RegionMaxSecondsSchema = z.number().positive().max(600);
+
 /** The `request` object: who asks and how they will recognise the answer. */
 export const RequestObjectSchema = z.strictObject(REQUEST_SHAPE);
 
@@ -49,13 +64,15 @@ export const OptionsSchema = z.strictObject({
     languages: z.array(LanguageCodeSchema).max(16).default([]),
     word_timestamps: z.boolean().default(false),
     segmentation: z.strictObject(SEGMENTATION_SHAPE).default({}),
+    transcript_mode: TranscriptModeSchema.default("verbatim"),
+    region_max_seconds: RegionMaxSecondsSchema.optional(),
 });
 
 /** The body of `POST /v1/transcriptions`, the same as the order without its envelope. */
 export const TranscriptionBodySchema = z.strictObject({
     request: RequestObjectSchema.default({ priority: "normal" }),
     media: MediaSchema,
-    options: OptionsSchema.default({ languages: [], word_timestamps: false, segmentation: {} }),
+    options: OptionsSchema.default({ languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "verbatim" }),
 });
 
 /**
@@ -68,11 +85,16 @@ const EnvelopeSchema = z.object({
     fired_at: z.iso.datetime({ offset: true }),
 });
 
-/** The options of an order: the same as those of the API, read tolerantly. */
+/**
+ * The options of an order: those of the API but `region_max_seconds`, which
+ * an order does not take, read tolerantly. An order without `transcript_mode`
+ * is stored as before, without it, and is transcribed `verbatim`.
+ */
 const OrderOptionsSchema = z.object({
     languages: z.array(LanguageCodeSchema).max(16).default([]),
     word_timestamps: z.boolean().default(false),
     segmentation: z.object(SEGMENTATION_SHAPE).default({}),
+    transcript_mode: TranscriptModeSchema.optional(),
 });
 
 /**

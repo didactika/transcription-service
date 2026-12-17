@@ -6,6 +6,8 @@ import { EngineError } from "../../src/modules/engine/engine.error";
 import MediaAddress from "../../src/modules/requests/media-address";
 import { ProvideMediaOrderSchema, TranscribeMediaOrderSchema, TranscriptionBodySchema } from "../../src/modules/requests/request.schemas";
 import FailureSides from "../../src/modules/requests/failure-sides";
+import EngineCallOptions from "../../src/modules/engine/engine-call-options";
+import RequestViews from "../../src/modules/requests/request.views";
 import type { EngineAlerts } from "../../src/modules/transcription/engine-alerts";
 import { EngineOutcomes } from "../../src/modules/transcription/engine-outcomes";
 import type { FailureCode } from "../../src/types/requests/failure.types";
@@ -44,7 +46,7 @@ describe("the bodies", () => {
         expect(TranscriptionBodySchema.parse({ media: { url: "https://media.example.org/a.mp4" } })).toEqual({
             request: { priority: "normal" },
             media: { url: "https://media.example.org/a.mp4" },
-            options: { languages: [], word_timestamps: false, segmentation: {} },
+            options: { languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "verbatim" },
         });
     });
 
@@ -146,9 +148,52 @@ describe("the errors of the engine", () => {
     });
 });
 
+describe("the options of a transcript", () => {
+    const url = "https://media.example.org/a.mp4";
+    const order = { uuid: "834247f9-d5d8-483b-91c1-190e8b100840", fired_at: "2026-12-11T09:00:01.000Z", request: { uuid: "5b0c9a52-7f1e-4c58-9d0a-2f6f3f1f8a11" }, media: { url } };
+
+    it("takes a style and a longest region through the API, verbatim and the setting of the engine by default", () => {
+        expect(TranscriptionBodySchema.parse({ media: { url }, options: {} }).options).toEqual({ languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "verbatim" });
+        expect(TranscriptionBodySchema.parse({ media: { url }, options: { transcript_mode: "clean", region_max_seconds: 20.5 } }).options).toMatchObject({ transcript_mode: "clean", region_max_seconds: 20.5 });
+
+        for (const options of [{ transcript_mode: "tidy" }, { transcript_mode: null }, { region_max_seconds: 0 }, { region_max_seconds: -5 }, { region_max_seconds: 601 }, { region_max_seconds: "20" }]) {
+            expect(TranscriptionBodySchema.safeParse({ media: { url }, options }).success).toBe(false);
+        }
+    });
+
+    it("takes a style in an order but not a longest region, and leaves an order without them as it was", () => {
+        expect(TranscribeMediaOrderSchema.parse({ ...order, options: { transcript_mode: "clean", region_max_seconds: 20 } }).options).toEqual({ languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "clean" });
+        expect(TranscribeMediaOrderSchema.parse({ ...order, options: { languages: ["es"] } }).options).toEqual({ languages: ["es"], word_timestamps: false, segmentation: {} });
+        expect(TranscribeMediaOrderSchema.parse(order).options).toEqual({ languages: [], word_timestamps: false, segmentation: {} });
+        expect(TranscribeMediaOrderSchema.safeParse({ ...order, options: { transcript_mode: "tidy" } }).success).toBe(false);
+    });
+
+    it("sends the engine only the options a request set, and checks only those that are not the defaults", () => {
+        const base = { languages: [], word_timestamps: false, segmentation: {} };
+
+        expect(EngineCallOptions.of(base)).toEqual({});
+        expect(EngineCallOptions.of({ ...base, transcript_mode: "clean", region_max_seconds: 12 })).toEqual({ transcript_mode: "clean", region_max_seconds: 12 });
+        expect([EngineCallOptions.areDefault(base), EngineCallOptions.areDefault({ ...base, transcript_mode: "verbatim" })]).toEqual([true, true]);
+        expect([EngineCallOptions.areDefault({ ...base, transcript_mode: "clean" }), EngineCallOptions.areDefault({ ...base, region_max_seconds: 28 })]).toEqual([false, false]);
+    });
+
+    it("shows a request stored without a style as verbatim", () => {
+        expect(RequestViews.options({ languages: [], word_timestamps: false, segmentation: {} })).toEqual({ languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "verbatim" });
+        expect(RequestViews.options({ languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "clean", region_max_seconds: 20 })).toMatchObject({ transcript_mode: "clean", region_max_seconds: 20 });
+    });
+
+    it("ends a request whose options a model cannot do as rejected, without what may be sent instead", async () => {
+        const outcomes = new EngineOutcomes({ getOrThrow: () => 300_000 } as unknown as ConfigService, { raise: async () => undefined } as unknown as EngineAlerts);
+        const allowed = { transcript_mode: ["verbatim" as const], region_max_seconds: { min: 1, max: 30 } };
+        const verdict = await outcomes.judge(job, new EngineError("rejected", "option_unsupported", "The model cannot write a clean transcript; it writes verbatim", false, undefined, false, allowed));
+
+        expect(verdict).toEqual({ action: "fail", failure: { reason_code: "option_unsupported", message: "The model cannot write a clean transcript; it writes verbatim", retryable: false, attempts: 1 } });
+    });
+});
+
 describe("the side of a failure", () => {
     it("rejects for what only the requester can change, and fails for what the service could not do", () => {
-        expect(["media_unreachable", "media_access_denied", "media_host_not_allowed", "media_unsupported", "media_too_long", "language_unsupported"].map((code) => FailureSides.statusOf(code as FailureCode))).toEqual(Array(6).fill("REJECTED"));
+        expect(["media_unreachable", "media_access_denied", "media_host_not_allowed", "media_unsupported", "media_too_long", "language_unsupported", "option_unsupported"].map((code) => FailureSides.statusOf(code as FailureCode))).toEqual(Array(7).fill("REJECTED"));
         expect(["engine_unavailable", "engine_rejected", "event_too_large", "retries_exhausted"].map((code) => FailureSides.statusOf(code as FailureCode))).toEqual(Array(4).fill("FAILED"));
     });
 });

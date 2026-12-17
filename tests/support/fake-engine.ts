@@ -13,7 +13,11 @@ export const FAKE_ENGINE_TOKEN = "test-engine-token-0123456789abcdef-0123";
  * A stand-in for the speech engine with the same `engine/v1` interface: it
  * answers each address with the medium or the error a test set for it, writes
  * three words per region, and can be told to be full for a number of calls or
- * to forget every medium, as after a restart.
+ * to forget every medium, as after a restart. Its model writes the styles in
+ * `modes` and takes regions of up to `clipSeconds`; options past them are
+ * refused with `option_unsupported`, as the engine does. In `clean` mode it
+ * leaves out the second word of every region, as a clean transcript leaves
+ * out a repetition.
  */
 export class FakeEngine {
     /** What each address answers, by the path of the address. */
@@ -27,6 +31,12 @@ export class FakeEngine {
 
     /** How many slots the engine says it has. */
     public slots = 2;
+
+    /** The transcript styles its model writes. */
+    public modes: readonly string[] = ["verbatim", "clean"];
+
+    /** The longest region its model takes. */
+    public clipSeconds = 35;
 
     /** How many of the next calls answer 429. */
     public busy = 0;
@@ -113,6 +123,8 @@ export class FakeEngine {
         this.withoutReview = false;
         this.slots = 2;
         this.supported = new Set(["es", "en", "fr", "pt", "it"]);
+        this.modes = ["verbatim", "clean"];
+        this.clipSeconds = 35;
     }
 
     /**
@@ -174,7 +186,17 @@ export class FakeEngine {
             });
         }
 
-        if (request.method === "POST" && route === "/engine/v1/media") return this.prepare(body ?? {}, send);
+        if (request.method === "POST" && route === "/engine/v1/options") {
+            const refused = this.refuse(body ?? {});
+
+            return refused ? send(422, refused) : send(204, null);
+        }
+
+        if (request.method === "POST" && route === "/engine/v1/media") {
+            const refused = this.refuse(body ?? {});
+
+            return refused ? send(422, refused) : this.prepare(body ?? {}, send);
+        }
 
         const match = /^\/engine\/v1\/media\/([0-9a-f-]{36})(\/windows)?$/.exec(route);
 
@@ -187,6 +209,23 @@ export class FakeEngine {
         if (match && request.method === "POST" && match[2]) return this.transcribe(match[1]!, body ?? {}, send);
 
         return send(404, { code: "not_found", message: "No such route" });
+    }
+
+    /**
+     * The refusal of options the model cannot do, as the engine answers it.
+     *
+     * @param body - The body of the call.
+     * @returns The answer, or null when the model can do them.
+     */
+    private refuse(body: Record<string, unknown>): Record<string, unknown> | null {
+        const mode = (body.transcript_mode as string | undefined) ?? "verbatim";
+        const seconds = body.region_max_seconds as number | undefined;
+        const allowed = { transcript_mode: [...this.modes], region_max_seconds: { min: 1, max: this.clipSeconds } };
+
+        if (!this.modes.includes(mode)) return { code: "option_unsupported", message: `The model cannot write a ${mode} transcript; it writes ${this.modes.join(", ")}`, retryable: false, allowed };
+        if (seconds !== undefined && (seconds < 1 || seconds > this.clipSeconds)) return { code: "option_unsupported", message: `region_max_seconds must be between 1 and ${this.clipSeconds} for the model`, retryable: false, allowed };
+
+        return null;
     }
 
     private prepare(body: Record<string, unknown>, send: (status: number, payload: unknown) => void): void {
@@ -224,6 +263,10 @@ export class FakeEngine {
 
         if (unsupported) return send(422, { code: "language_unsupported", message: `No model transcribes ${unsupported.language}`, retryable: false });
 
+        const refused = this.refuse({ transcript_mode: body.transcript_mode });
+
+        if (refused) return send(422, refused);
+
         const words = regions.flatMap((region, index) => {
             const step = Math.floor((region.end_ms - region.start_ms) / 3);
 
@@ -233,7 +276,7 @@ export class FakeEngine {
                 text: `${region.language}${region.start_ms / 1000}w${position}${position === 2 ? "." : ""}`,
                 language: region.language,
                 index,
-            })).map(({ index: _index, ...word }) => word);
+            })).map(({ index: _index, ...word }) => word).filter((_word, position) => body.transcript_mode !== "clean" || position !== 1);
         });
 
         const models = Object.fromEntries([...new Set(regions.map((region) => region.language))].map((language) => [language, "primary"]));

@@ -28,7 +28,7 @@ describe("a burst of requests on a small connection pool", () => {
         const results = await Promise.allSettled(uuids.map(async (uuid, index) => await app.get(RequestsService).submit(requester, {
             request: { uuid, priority: "normal" },
             media: { url: `https://media.example.org/burst-${index}.mp4` },
-            options: { languages: [], word_timestamps: false, segmentation: {} },
+            options: { languages: [], word_timestamps: false, segmentation: {}, transcript_mode: "verbatim" },
         })));
 
         expect(results.filter((result) => result.status === "rejected")).toEqual([]);

@@ -1,6 +1,6 @@
 import type { Request, RequestSource, RequestStage, RequestWait } from "@prisma/client";
 import type { z } from "zod";
-import type { CancelTranscriptionOrderSchema, OptionsSchema, ResultQuerySchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema, TranscriptionBodySchema, TranscriptionListQuerySchema } from "../../modules/requests/request.schemas";
+import type { CancelTranscriptionOrderSchema, OptionsSchema, ResultQuerySchema, ProvideMediaOrderSchema, TranscribeMediaOrderSchema, TranscriptionBodySchema, TranscriptionListQuerySchema, TranscriptModeSchema } from "../../modules/requests/request.schemas";
 import type { FailureBody, SegmentBody, TranscriptLanguageBody } from "../events/event.types";
 import type { ReviewRange, TimedWord } from "../transcription/transcription.types";
 import type { HistoryEntry } from "./request-ledger.types";
@@ -23,8 +23,18 @@ export type TranscriptionListQuery = z.infer<typeof TranscriptionListQuerySchema
 /** What {@link ResultQuerySchema} accepts, once validated. */
 export type ResultQuery = z.infer<typeof ResultQuerySchema>;
 
-/** The options as they are stored with a request. */
-export type RequestOptions = z.infer<typeof OptionsSchema>;
+/**
+ * The options as they are stored with a request. A request stored before
+ * `transcript_mode` existed has none, and reads as `verbatim`; an order never
+ * sets `region_max_seconds`.
+ */
+export type RequestOptions = Omit<z.infer<typeof OptionsSchema>, "transcript_mode"> & { transcript_mode?: TranscriptMode };
+
+/** The style of a transcript: `verbatim` keeps fillers, false starts and repetitions; `clean` leaves them out. */
+export type TranscriptMode = z.infer<typeof TranscriptModeSchema>;
+
+/** The options of a request as the API shows them: the style always told. */
+export type OptionsView = z.infer<typeof OptionsSchema>;
 
 /** A request as the API shows it. */
 export interface TranscriptionView {
@@ -39,7 +49,7 @@ export interface TranscriptionView {
     waiting_for: RequestWait | null;
     /** Where the medium is, how many times its address was asked for and how many times the engine started reading it. */
     media: { host: string; content_type: string | null; requests: number; attempt: number };
-    options: RequestOptions;
+    options: OptionsView;
     language: string | null;
     languages: TranscriptLanguageBody[];
     duration_seconds: number | null;

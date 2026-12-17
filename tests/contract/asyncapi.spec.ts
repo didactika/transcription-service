@@ -81,6 +81,8 @@ describe("the AsyncAPI contract", () => {
         engine.scenarios.set("/silence.mp4", FakeEngine.medium([], 5000));
         engine.scenarios.set("/basque.mp4", FakeEngine.medium([["eu", 0, 30_000]]));
         engine.scenarios.set("/cancel.mp4", FakeEngine.medium([["es", 0, 30_000]]));
+        engine.scenarios.set("/clean.mp4", FakeEngine.medium([["es", 0, 30_000]]));
+        engine.modes = ["verbatim"];
         await ask("/two.mp4", "example-100001");
         await ask("/silence.mp4");
         await ask("/basque.mp4");
@@ -88,6 +90,7 @@ describe("the AsyncAPI contract", () => {
         const canceled = await ask("/cancel.mp4");
 
         await app.get(RequestsService).submitOrders([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: randomUUID(), reference: "example-100002", priority: "low" }, media: {}, options: { languages: [], word_timestamps: false, segmentation: {} } }]);
+        await app.get(RequestsService).submitOrders([{ uuid: randomUUID(), fired_at: new Date().toISOString(), request: { uuid: randomUUID(), reference: "example-100003", priority: "normal" }, media: { url: "https://media.example.org/clean.mp4" }, options: { languages: ["es"], word_timestamps: false, segmentation: {}, transcript_mode: "clean" } }]);
 
         await drainQueue(app, [ProcessType.TRANSCRIPTION_PLAN]);
         await app.inject({ method: "DELETE", url: `/v1/transcriptions/${canceled}`, headers: admin.header });
@@ -108,6 +111,7 @@ describe("the AsyncAPI contract", () => {
         const declared = Object.values(messages).filter(isEvent).map((message) => message.name);
 
         expect(problems).toEqual([]);
+        expect(events.find((event) => event.name === "transcription_failed" && (event.payload.failure as { reason_code: string }).reason_code === "option_unsupported")).toBeDefined();
         expect(declared.filter((name) => !published.has(name))).toEqual([]);
         expect([...published].filter((name) => !declared.includes(name))).toEqual([]);
     });

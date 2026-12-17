@@ -8,6 +8,7 @@ import { AuditModule } from "./audit/audit.module";
 import { EngineModule } from "./engine/engine.module";
 import { EngineInfoController } from "./requests/engine-info.controller";
 import { RequestsModule } from "./requests/requests.module";
+import { OptionsCheck } from "./requests/options-check";
 import { TranscriptionsController } from "./requests/transcriptions.controller";
 import { OperationsController } from "./operations/operations.controller";
 import { OperationsService } from "./operations/operations.service";
@@ -31,6 +32,7 @@ import { ProblemFilter } from "../shared/http/problem.filter";
     controllers: [TranscriptionsController, EngineInfoController, OperationsController, ContractsController],
     providers: [
         OperationsService,
+        OptionsCheck,
         ContractDocuments,
         HalPages,
         { provide: APP_FILTER, inject: [ConfigService], useFactory: (config: ConfigService) => new ProblemFilter(config.getOrThrow<string>("PUBLIC_BASE_URL")) },

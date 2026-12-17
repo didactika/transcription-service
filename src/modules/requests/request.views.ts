@@ -1,7 +1,7 @@
 import type { Request, Transcript } from "@prisma/client";
 import TranscriptParts from "../assembly/transcript-parts";
 import type { HistoryEntry } from "../../types/requests/request-ledger.types";
-import type { RequestOptions, ResultView, TranscriptionView } from "../../types/requests/requests.types";
+import type { OptionsView, RequestOptions, ResultView, TranscriptionView } from "../../types/requests/requests.types";
 import type { FailureBody, SegmentBody, TranscriptLanguageBody } from "../../types/events/event.types";
 import type { ReviewRange, TimedWord } from "../../types/transcription/transcription.types";
 
@@ -23,7 +23,7 @@ export default class RequestViews {
             stage: request.stage,
             waiting_for: request.waitingFor,
             media: { host: request.mediaHost, content_type: request.mediaContentType, requests: request.mediaRequests, attempt: request.mediaAttempt },
-            options: request.options as unknown as RequestOptions,
+            options: RequestViews.options(request.options as unknown as RequestOptions),
             language: request.language,
             languages: (request.languages ?? []) as unknown as TranscriptLanguageBody[],
             duration_seconds: request.durationMs === null ? null : request.durationMs / 1000,
@@ -35,6 +35,17 @@ export default class RequestViews {
             started_at: request.startedAt?.toISOString() ?? null,
             finished_at: request.finishedAt?.toISOString() ?? null,
         };
+    }
+
+    /**
+     * The options of a request as the API shows them: a request stored before
+     * `transcript_mode` existed was transcribed `verbatim`, and says so.
+     *
+     * @param options - The options as stored.
+     * @returns The options.
+     */
+    public static options(options: RequestOptions): OptionsView {
+        return { ...options, transcript_mode: options.transcript_mode ?? "verbatim" };
     }
 
     /**

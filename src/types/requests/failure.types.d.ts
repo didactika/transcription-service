@@ -9,6 +9,7 @@ import type { FailureBody } from "../events/event.types";
  * - `media_unsupported`: the medium has no audio that can be read.
  * - `media_too_long`: the medium is longer than the engine reads.
  * - `language_unsupported`: no model transcribes the languages of its speech.
+ * - `option_unsupported`: a model that would transcribe it cannot do its options (a `clean` transcript, a `region_max_seconds` past its clip).
  * - `engine_unavailable`: the engine kept failing.
  * - `engine_rejected`: the engine refused the call of the service as not valid.
  * - `event_too_large`: the result does not fit in the events, whatever how it is cut.
@@ -21,6 +22,7 @@ export type FailureCode =
     | "media_unsupported"
     | "media_too_long"
     | "language_unsupported"
+    | "option_unsupported"
     | "engine_unavailable"
     | "engine_rejected"
     | "event_too_large"

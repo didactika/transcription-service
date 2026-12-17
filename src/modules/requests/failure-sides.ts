@@ -9,6 +9,7 @@ const CODES: ReadonlySet<string> = new Set<FailureCode>([
     "media_unsupported",
     "media_too_long",
     "language_unsupported",
+    "option_unsupported",
     "engine_unavailable",
     "engine_rejected",
     "event_too_large",
@@ -23,6 +24,7 @@ const REQUESTER: ReadonlySet<FailureCode> = new Set<FailureCode>([
     "media_unsupported",
     "media_too_long",
     "language_unsupported",
+    "option_unsupported",
 ]);
 
 /**

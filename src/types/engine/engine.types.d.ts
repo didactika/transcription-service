@@ -1,4 +1,25 @@
+import type { TranscriptMode } from "../requests/requests.types";
 import type { ReviewRange, TimedWord } from "../transcription/transcription.types";
+
+/**
+ * The options of a request that a call to the engine carries. Each one is
+ * sent only when the request set it, so that a request without them is sent
+ * as before: `verbatim` and the `REGION_MAX_SECONDS` of the engine.
+ */
+export interface EngineOptions {
+    /** The style of the transcript; `verbatim` when left out. */
+    readonly transcript_mode?: TranscriptMode;
+    /** The longest region of speech the engine cuts; its `REGION_MAX_SECONDS` when left out. */
+    readonly region_max_seconds?: number;
+}
+
+/** What may be sent instead of options a model of the engine cannot do, as the engine and `422 option_unsupported` tell it. */
+export interface AllowedOptions {
+    /** The transcript styles every model of the request writes. */
+    readonly transcript_mode: TranscriptMode[];
+    /** The bounds of `region_max_seconds`: the shortest region, and the longest clip every model of the request takes. */
+    readonly region_max_seconds: { readonly min: number; readonly max: number };
+}
 
 /** A region sent to the engine to transcribe, with the language it is in. */
 export interface EngineRegion {
