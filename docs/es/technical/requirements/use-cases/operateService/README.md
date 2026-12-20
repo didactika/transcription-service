@@ -113,7 +113,7 @@ Ninguno.
 | S1 | Paso 2 | La cola contada sin los trabajos terminados, leída una vez cada pocos segundos | `tests/integration/request-lifecycle.spec.ts:286` |
 | S2 | Paso 3 | Cada llamada al motor anotada con su duración | `tests/integration/transcriptions.spec.ts:685` |
 | S3 | Paso 4 | Límites y solicitudes en cada paso mostrados con la capacidad | `tests/integration/window-scheduling.spec.ts:134`, `tests/integration/transcriptions.spec.ts:675` |
-| S4 | Paso 5 | Los contadores de bucles en `/metrics` | `engine/tests/test_server.py:247` |
+| S4 | Paso 5 | Los contadores de bucles en `/metrics` | `engine/tests/test_server.py:266` |
 | S5 | Paso 6 | Cada destino barrido pasada su retención | `tests/integration/worker.spec.ts:27` |
 | S6 | Paso 6, lápida | Un `request.uuid` pasado su retención no vuelve a transcribir nada | `tests/integration/request-lifecycle.spec.ts:154` |
 | S7 | Paso 7 | Medios pedidos otra vez y solicitudes fallidas tras la última petición | `tests/integration/transcriptions.spec.ts:357` |

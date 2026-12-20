@@ -20,7 +20,7 @@ Para cada región, el motor pregunta a un modelo qué idioma oye. Ese modelo es 
 
 El modelo no escucha la región entera. Oye solo sus primeros `LANGUAGE_SAMPLE_SECONDS` (10 segundos por defecto). En el [estudio sobre identificación de idiomas](page:studies/language-identification), 10 segundos identificaron el idioma igual de bien que 30 segundos, con una fracción del trabajo.
 
-El modelo responde con un idioma y una *confianza*, un número entre 0 y 1 que indica lo seguro que está. El motor solo le deja elegir entre los idiomas que el motor puede tanto identificar como transcribir, o entre los idiomas que indica la solicitud.
+El modelo responde con un idioma y una *confianza*, un número entre 0 y 1 que indica lo seguro que está. El motor solo le deja elegir entre los idiomas que indica la solicitud o, cuando no indica ninguno, entre los de `LANGUAGE_CANDIDATES`. Con esa variable vacía, puede elegir cualquier idioma que el motor sepa tanto identificar como transcribir.
 
 ## Suavizado de las regiones cortas
 
@@ -79,17 +79,20 @@ Téngase en cuenta que el modelo de idiomas solo elige entre los idiomas que el 
 
 | `options.languages` | Qué hace el motor |
 |---|---|
-| Vacío u omitido | Detecta entre todos los idiomas que puede identificar y transcribir |
+| Vacío u omitido | Detecta entre los idiomas de `LANGUAGE_CANDIDATES`, o entre todos los que puede identificar y transcribir cuando esa variable está vacía |
 | Un idioma | Lo da por cierto para todas las regiones. No se detecta nada, lo que es más rápido, y toda confianza es 1 |
 | Varios idiomas | Detecta, pero elige solo entre ellos |
 
 Indicar los idiomas es la mejor protección contra las confusiones entre idiomas próximos. En el estudio, un detector limitado al español, el portugués, el francés, el italiano y el inglés dio el habla en catalán y en gallego por español, y el habla en alemán por inglés, porque eran las opciones más próximas que tenía permitidas.
+
+Cuando el solicitante no conoce el idioma pero quien opera el servicio sabe en qué idiomas están los medios, `LANGUAGE_CANDIDATES` da esa lista al motor. Elegir entre todos tiene un coste: con ruido, una frase mal pronunciada o un acento, el modelo puede nombrar un idioma que nadie habla en el medio, y entonces escribe ese tramo en ese idioma e incluso en otro alfabeto. Véase [Clases completas](page:studies/language-identification#clases-completas).
 
 ## Ajustes
 
 | Variable del motor | Valor predeterminado | Efecto |
 |---|---|---|
 | `REGION_MAX_SECONDS` | `28` | Región más larga |
+| `LANGUAGE_CANDIDATES` | vacío | Idiomas entre los que elegir cuando la solicitud no indica ninguno |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Segundos de cada región que se oyen para identificar su idioma |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | Las regiones más cortas que este valor toman el idioma de su entorno |
 | `ENGINE_LANGUAGE_MODEL` | depende del modelo principal | El modelo que identifica los idiomas |

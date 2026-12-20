@@ -367,3 +367,17 @@ class Catalogue:
         :returns: The languages, sorted.
         """
         return tuple(sorted(self.supported() & set(self.identifier.languages)))
+
+    def candidates(self, wanted: tuple[str, ...]) -> tuple[str, ...]:
+        """The languages the engine chooses among when a request states none: those of
+        `LANGUAGE_CANDIDATES`, or every one it can tell apart when none is set.
+
+        :param wanted: The languages set, or none.
+        :returns: The languages to choose among.
+        :raises ValueError: When the engine cannot tell or transcribe one of those set.
+        """
+        possible = self.identifiable()
+        unknown = [language for language in wanted if language not in possible]
+        if unknown:
+            raise ValueError(f"LANGUAGE_CANDIDATES names {', '.join(unknown)}, which this engine cannot identify and transcribe; it can {', '.join(possible)}")
+        return wanted or possible

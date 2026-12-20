@@ -130,7 +130,9 @@ The engine was then measured with its own plan in a container like the productio
 | `ENGINE_MEMORY_SHARE` | `0.9`, the default; remove a `0.8` set by hand | The memory figures of the catalogue are measured peaks. With `0.8` the engine plans 1 slot in 6 GiB and transcribes at about half the speed |
 | `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE`, `ENGINE_DOWNLOADS` | Unset | The plan is 2 slots of 8 threads, batches of 8, 1 analysis lane of 2 threads and 2 downloads: 20 threads for 20 cores. A third slot reached 6074 MiB of 6144 MiB |
 | `OMP_WAIT_POLICY` | Unset | The engine makes the threads of OpenMP sleep while they wait |
-| `ENGINE_LANGUAGE_MODEL` | `whisper-tiny` when requests arrive without their language | It tells the languages of an hour in 24.5 s instead of 214.8 s, and keeps the analysis lane from setting the pace of the queue |
+| `LANGUAGE_CANDIDATES` | The languages of your media, such as `es,en,fr,pt,it`, when requests arrive without theirs | With an open choice, some stretches are written in languages nobody speaks (see [Whole lessons](page:studies/language-identification#whole-lessons)) |
+| `ENGINE_LANGUAGE_MODEL` | Unset: Cohere Transcribe tells the languages | It differs from the judge half as often as `whisper-tiny`, which is the choice when the time matters more |
+| `ENGINE_ANALYSIS_THREADS` | `4` when requests arrive without their language | The analysis lane then tells the languages of an hour in about 77 s and no longer sets the pace of the queue; the slots keep 7 threads each and transcribe as fast |
 
 ## Before relying on these figures
 

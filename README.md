@@ -242,6 +242,7 @@ while it works: the weights are fetched at start-up at an exact revision.
 | `ENGINE_PREPARE_SLOTS`, `ENGINE_DOWNLOADS` | `1`, as many as slots | Media analysed and downloaded at once, apart from the slots that transcribe; each download is one ffmpeg on one thread |
 | `ENGINE_ANALYSIS_THREADS` | `2` | Threads of each analysis lane, which identifies languages; the lanes together take at most a quarter of the cores |
 | `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE` | measured | Set by hand what the engine otherwise plans from its cores, its memory and the models it loads; slots × threads + analysis threads + downloads stay within the cores, and threads per slot that do not fit are cut |
+| `LANGUAGE_CANDIDATES` | every language the engine can tell and transcribe | Languages to choose among when a request states none, such as `es,en,fr,pt,it` |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Seconds of each stretch of speech heard to tell its language |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | A shorter stretch takes the language around it |
 | `REGION_MAX_SECONDS` | `28` | Longest piece of speech given to a model in one go; a request through the API may set its own with `options.region_max_seconds` |

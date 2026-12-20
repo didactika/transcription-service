@@ -39,7 +39,7 @@ Design: [README](../../../design/use-cases/operateService/README.md)
 | writes every call to the engine with its duration | S2, step 3 | `tests/integration/transcriptions.spec.ts:685` |
 | shows the limits and the requests at each step with the capacity of the engine | S3, step 4 | `tests/integration/window-scheduling.spec.ts:134` |
 | tells the languages it transcribes and the capacity of the engine | S3, step 4 | `tests/integration/transcriptions.spec.ts:675` |
-| the metrics count repetition loops found, recovered and cut | S4, step 5 | `engine/tests/test_server.py:247` |
+| the metrics count repetition loops found, recovered and cut | S4, step 5 | `engine/tests/test_server.py:266` |
 | removes what passed its retention, in every target | S5, step 6, RN-008 | `tests/integration/worker.spec.ts:27` |
 | keeps a tombstone of a request past its retention, so that its request.uuid transcribes nothing again | S6, step 6 | `tests/integration/request-lifecycle.spec.ts:154` |
 | asks again for a medium not given in time, and fails the request after the last question | S7, step 7 | `tests/integration/transcriptions.spec.ts:357` |

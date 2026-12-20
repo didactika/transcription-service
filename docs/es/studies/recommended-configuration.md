@@ -130,7 +130,9 @@ Después se midió el motor con su propio plan en un contenedor como el de produ
 | `ENGINE_MEMORY_SHARE` | `0.9`, el valor por defecto; quite un `0.8` fijado a mano | Las cifras de memoria del catálogo son picos medidos. Con `0.8` el motor planifica 1 ranura en 6 GiB y transcribe a la mitad de velocidad, más o menos |
 | `ENGINE_SLOTS`, `ENGINE_THREADS_PER_SLOT`, `ENGINE_BATCH_SIZE`, `ENGINE_DOWNLOADS` | Sin definir | El plan es de 2 ranuras de 8 hilos, lotes de 8, 1 carril de análisis de 2 hilos y 2 descargas: 20 hilos para 20 núcleos. Una tercera ranura llegó a 6074 MiB de 6144 MiB |
 | `OMP_WAIT_POLICY` | Sin definir | El motor hace que los hilos de OpenMP duerman mientras esperan |
-| `ENGINE_LANGUAGE_MODEL` | `whisper-tiny` cuando las solicitudes llegan sin su idioma | Dice los idiomas de una hora en 24.5 s en lugar de 214.8 s, y evita que el carril de análisis marque el ritmo de la cola |
+| `LANGUAGE_CANDIDATES` | Los idiomas de sus medios, como `es,en,fr,pt,it`, cuando las solicitudes llegan sin el suyo | Eligiendo entre todos los idiomas, algunos tramos se escriben en idiomas que nadie habla (véase [Clases completas](page:studies/language-identification#clases-completas)) |
+| `ENGINE_LANGUAGE_MODEL` | Sin definir: Cohere Transcribe dice los idiomas | Difiere del juez la mitad de veces que `whisper-tiny`, que es la elección cuando importa más el tiempo |
+| `ENGINE_ANALYSIS_THREADS` | `4` cuando las solicitudes llegan sin su idioma | El carril de análisis dice entonces los idiomas de una hora en unos 77 s y deja de marcar el ritmo de la cola; las ranuras conservan 7 hilos cada una y transcriben igual de rápido |
 
 ## Antes de confiar en estas cifras
 

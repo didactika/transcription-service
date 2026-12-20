@@ -113,7 +113,7 @@ None.
 | S1 | Step 2 | The queue counted without finished jobs, read once every few seconds | `tests/integration/request-lifecycle.spec.ts:286` |
 | S2 | Step 3 | Every call to the engine written with its duration | `tests/integration/transcriptions.spec.ts:685` |
 | S3 | Step 4 | Limits and requests at each step shown with the capacity | `tests/integration/window-scheduling.spec.ts:134`, `tests/integration/transcriptions.spec.ts:675` |
-| S4 | Step 5 | The loop counters at `/metrics` | `engine/tests/test_server.py:247` |
+| S4 | Step 5 | The loop counters at `/metrics` | `engine/tests/test_server.py:266` |
 | S5 | Step 6 | Every target swept past its retention | `tests/integration/worker.spec.ts:27` |
 | S6 | Step 6, tombstone | A `request.uuid` past its retention transcribes nothing again | `tests/integration/request-lifecycle.spec.ts:154` |
 | S7 | Step 7 | Media asked again and requests failed after the last question | `tests/integration/transcriptions.spec.ts:357` |

@@ -22,8 +22,9 @@ TOKEN = "t" * 40
 
 
 @pytest.fixture()
-def engine_url(tmp_path: Path):
-    config = EngineConfig(port=0, token=TOKEN, cache_dir=tmp_path / "cache", allow_private_networks=True, model="fake", language_min_span_seconds=1.0)
+def engine_url(request: pytest.FixtureRequest, tmp_path: Path):
+    config = EngineConfig(port=0, token=TOKEN, cache_dir=tmp_path / "cache", allow_private_networks=True, model="fake", language_min_span_seconds=1.0,
+                          **getattr(request, "param", {}))
     plan = work_out(cores=2, memory=8 * 1024**3, share=0.8, slots=1, threads=1, batch=4, downloads=2)
     engine = SpeechEngine(config, plan, Catalogue.load("", tmp_path, 1, use_fake=True), EnergyDetector())
     ready = threading.Event()
@@ -78,6 +79,24 @@ def test_a_single_expected_language_is_taken_without_identifying(engine_url, med
     _status, prepared = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/single.wav", "languages": ["fr"]})
     assert {region["language"] for region in prepared["regions"]} == {"fr"}
     assert prepared["languages"] == [{"language": "fr", "speech_ms": prepared["speech_ms"], "share": 1.0, "confidence": 1.0, "supported": True}]
+
+
+@pytest.mark.parametrize("engine_url", [{"language_candidates": ("pt", "it")}], indirect=True)
+def test_a_request_without_languages_chooses_among_the_candidates_of_the_engine(engine_url, media_server):
+    base, _engine = engine_url
+    media_server.files["/open.wav"] = wav(bilingual())
+    _status, prepared = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/open.wav", "languages": []})
+    assert [region["language"] for region in prepared["regions"]] == ["pt", "it", "it", "pt"]
+    _status, stated = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/open.wav", "languages": ["es", "en"]})
+    assert [region["language"] for region in stated["regions"]] == ["es", "en", "en", "es"]
+
+
+@pytest.mark.parametrize("engine_url", [{"language_candidates": ("pt",)}], indirect=True)
+def test_a_single_candidate_is_taken_without_identifying(engine_url, media_server):
+    base, _engine = engine_url
+    media_server.files["/only.wav"] = wav(bilingual())
+    _status, prepared = call("POST", f"{base}/engine/v1/media", {"url": f"{media_server.base}/only.wav", "languages": []})
+    assert {(region["language"], region["confidence"]) for region in prepared["regions"]} == {("pt", 1.0)}
 
 
 def test_regions_are_transcribed_each_with_its_language_and_times_from_the_start(engine_url, media_server):

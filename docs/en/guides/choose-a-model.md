@@ -130,7 +130,7 @@ ENGINE_LANGUAGE_ROUTES=ru=whisper-large-v3-turbo,uk=whisper-large-v3-turbo
 ```
 
 > [!IMPORTANT]
-> The engine detects only the languages its language model knows. Cohere Transcribe knows its own 14, so with it as language model a routed language such as Russian is never detected: it is transcribed only when the request states it as its single language. Setting `ENGINE_LANGUAGE_MODEL=whisper-tiny` lets the engine detect the routed languages too.
+> The engine detects only the languages its language model knows. Cohere Transcribe knows its own 14, so with it as language model a routed language such as Russian is never detected: it is transcribed only when the request states it as its single language. Setting `ENGINE_LANGUAGE_MODEL=whisper-tiny` lets the engine detect the routed languages too. When `LANGUAGE_CANDIDATES` is set, add the routed languages to it as well.
 
 Every model named takes memory. In the second example the engine holds three: 2048 MB, 192 MB and 1792 MB of weights. A routed model is loaded the first time a region in its language arrives.
 
