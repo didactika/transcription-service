@@ -142,10 +142,11 @@ Dos clases una después de la otra no muestran lo que hace una cola llena. Doce 
 | Audio por hora | 35.9 h | 26.6 h |
 | Ranuras ociosas | 6 % | 22 % |
 | Tiempo para decir los idiomas de una clase | De 2.9 a 12 s | De 20 a 78 s |
-| Memoria máxima | 5714 MiB | 4924 MiB |
 | Clases con un idioma que nadie habla en ellas | 4 de 12 | 0 de 12 |
 
 El carril sigue marcando el ritmo de una cola llena: la exactitud de Cohere Transcribe cuesta ahí un 35 % más de tiempo. Una solicitud que da su idioma se salta este paso y no paga nada.
+
+Fijar 8 hilos por ranura junto a esos 4 hilos de análisis (`ENGINE_SLOTS=2`, `ENGINE_THREADS_PER_SLOT=8`, `ENGINE_BATCH_SIZE=8`) no cambia el ritmo: la cola tardó 537 s y 565 s en dos ejecuciones, frente a 546 s y 560 s con los 7 hilos del plan, y las ranuras estuvieron igual de ociosas. El motor ocupó como máximo 4390 MiB de memoria anónima.
 
 ## Qué cambió en el motor
 

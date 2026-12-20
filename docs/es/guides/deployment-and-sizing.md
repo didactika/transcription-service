@@ -50,7 +50,7 @@ downloads        = slots
 threads per slot = (cores − analysis lanes × analysis threads − downloads) / slots, at most 8
 ```
 
-Todos los hilos que ejecuta el motor están en estas fórmulas: los de las ranuras, los de los carriles de análisis y uno por descarga, porque ffmpeg se ejecuta con `-threads 1`. Su suma nunca supera los núcleos del contenedor. [Ventanas y capacidad](page:concepts/windows-and-capacity#el-plan-de-capacidad-del-motor) explica adónde va cada hilo.
+Todos los hilos que ejecuta el motor están en estas fórmulas: los de las ranuras, los de los carriles de análisis y uno por descarga, porque ffmpeg se ejecuta con `-threads 1`. Su suma nunca supera los núcleos del contenedor, salvo que `ENGINE_THREADS_PER_SLOT` se fije a mano: las descargas se suman entonces aparte. [Ventanas y capacidad](page:concepts/windows-and-capacity#el-plan-de-capacidad-del-motor) explica adónde va cada hilo.
 
 Los pesos y la memoria por transcripción de cada modelo están en la [Referencia de modelos](page:reference/models). Con varios modelos, los pesos se suman y la memoria por transcripción es la del modelo que más necesita.
 
@@ -87,7 +87,7 @@ El punto de trabajo del estudio es de 3 transcripciones a la vez con 6 hilos cad
 
 ### Reproducir el punto de trabajo del estudio
 
-El plan predeterminado del motor parte de 4 hilos por ranura y lotes de 8, que no es el punto de trabajo del estudio. El estudio midió el modelo solo, sin descargas ni carril de análisis a su lado, así que sus 3 transcripciones de 6 hilos ocupan 18 de 20 núcleos y dejan muy pocos para lo demás: con 3 descargas y 2 hilos de análisis, el motor recorta los hilos por ranura a 5 y lo indica en su registro. Para trabajar en ese punto con 6 hilos por ranura, en un contenedor de 20 núcleos y 8 GB, dé un núcleo a las descargas y otro al análisis:
+El plan predeterminado del motor parte de 4 hilos por ranura y lotes de 8, que no es el punto de trabajo del estudio. El estudio midió el modelo solo, sin descargas ni carril de análisis a su lado, así que sus 3 transcripciones de 6 hilos ocupan 18 de 20 núcleos y dejan muy pocos para lo demás: con 3 descargas y 2 hilos de análisis, el motor ejecuta 23 hilos para 20 núcleos. Para trabajar en ese punto con 6 hilos por ranura, en un contenedor de 20 núcleos y 8 GB, dé un núcleo a las descargas y otro al análisis:
 
 ```bash
 ENGINE_SLOTS=3

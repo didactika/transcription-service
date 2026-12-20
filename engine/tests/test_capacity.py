@@ -77,9 +77,17 @@ def test_a_slot_gets_at_most_eight_threads_and_the_batch_does_not_grow_with_them
 
 def test_threads_fixed_by_hand_are_cut_to_fit_the_cores():
     plan = work_out(cores=20, memory=64 * GIB, share=0.8, slots=4, threads=8)
-    assert (plan.threads_per_slot, plan.wanted_threads, plan.downloads) == (3, 8, 4)
-    assert plan.thread_budget["total"] <= 20
+    assert (plan.threads_per_slot, plan.wanted_threads, plan.downloads) == (4, 8, 4)
+    assert plan.thread_budget["slots"] + plan.thread_budget["analysis"] <= 20
     assert "ENGINE_THREADS_PER_SLOT=8 cut to fit the cores" in plan.describe()
+
+
+def test_threads_fixed_by_hand_let_the_downloads_share_the_cores_of_the_slots():
+    plan = work_out(cores=20, memory=6 * GIB, share=0.9, slots=2, threads=8, batch=8, analysis_threads=4, **COHERE)
+    assert (plan.threads_per_slot, plan.wanted_threads) == (8, 0)
+    assert plan.thread_budget == {"slots": 16, "analysis": 4, "downloads": 2, "total": 22, "cores": 20}
+    assert "more threads than cores" not in plan.describe() and "more memory than the budget" not in plan.describe()
+    assert work_out(cores=20, memory=6 * GIB, share=0.9, analysis_threads=4, **COHERE).threads_per_slot == 7
 
 
 def test_a_ctranslate2_identifier_that_also_transcribes_runs_the_analysis_with_the_threads_of_a_slot():
@@ -110,4 +118,4 @@ def test_the_analysis_lanes_take_at_most_a_quarter_of_a_small_container():
 def test_the_operating_point_of_the_study_keeps_six_threads_with_one_download_and_one_analysis_thread():
     plan = work_out(cores=20, memory=8 * GIB, share=0.8, slots=3, threads=6, batch=4, downloads=1, analysis_threads=1, **COHERE)
     assert (plan.slots, plan.threads_per_slot, plan.wanted_threads, plan.thread_budget["total"]) == (3, 6, 0, 20)
-    assert work_out(cores=20, memory=8 * GIB, share=0.8, slots=3, threads=6, batch=4, **COHERE).threads_per_slot == 5
+    assert work_out(cores=20, memory=8 * GIB, share=0.8, slots=3, threads=6, batch=4, **COHERE).thread_budget["total"] == 23

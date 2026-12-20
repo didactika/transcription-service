@@ -56,7 +56,7 @@ A medium goes through three lanes of the engine, one after the other, and each l
 | Analysis | `ENGINE_PREPARE_SLOTS` (1) | `ENGINE_ANALYSIS_THREADS` (2) | The voice detector finds the speech on one thread, then the model that identifies languages hears each region with the threads of the lane |
 | Slot | The slots | The threads per slot | The model transcribes a window |
 
-The plan keeps the sum within the cores:
+The plan keeps the sum within the cores, unless the threads per slot are fixed by hand:
 
 ```text
 slots × threads per slot + analysis lanes × analysis threads + downloads ≤ cores
@@ -157,12 +157,12 @@ These variables of the engine replace the planned values. `0`, the default of th
 | Variable | Replaces |
 |---|---|
 | `ENGINE_SLOTS` | The number of slots |
-| `ENGINE_THREADS_PER_SLOT` | The threads of each slot, cut to the cores the other lanes leave when they do not fit |
+| `ENGINE_THREADS_PER_SLOT` | The threads of each slot, cut to the cores the analysis lanes leave when they do not fit |
 | `ENGINE_BATCH_SIZE` | The regions per batch |
 | `ENGINE_DOWNLOADS` | The downloads at once |
 | `ENGINE_ANALYSIS_THREADS` | The threads of each analysis lane (2) |
 
-A value set by hand is used as it is: the engine does not check that it fits in the memory. Threads per slot are the exception: when the slots, the analysis lanes and the downloads leave fewer cores than `ENGINE_THREADS_PER_SLOT` asks for, the engine cuts them and says so in its log. When slots and downloads fixed by hand need more threads than cores even with one thread per slot, the log says that too. [Deployment and sizing](page:guides/deployment-and-sizing) explains when to set them and gives the values the study measured.
+A value set by hand is used as it is: the engine does not check that it fits in the memory. Threads per slot are the exception: when the slots and the analysis lanes leave fewer cores than `ENGINE_THREADS_PER_SLOT` asks for, the engine cuts them and says so in its log. The downloads do not count there: they mostly wait for the network, and share the cores of the slots. When the slots and the analysis lanes need more threads than cores even with one thread per slot, the log says that too. [Deployment and sizing](page:guides/deployment-and-sizing) explains when to set them and gives the values the study measured.
 
 ## When the engine is full
 

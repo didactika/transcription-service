@@ -132,7 +132,7 @@ Después se midió el motor con su propio plan en un contenedor como el de produ
 | `OMP_WAIT_POLICY` | Sin definir | El motor hace que los hilos de OpenMP duerman mientras esperan |
 | `LANGUAGE_CANDIDATES` | Los idiomas de sus medios, como `es,en,fr,pt,it`, cuando las solicitudes llegan sin el suyo | Eligiendo entre todos los idiomas, algunos tramos se escriben en idiomas que nadie habla (véase [Clases completas](page:studies/language-identification#clases-completas)) |
 | `ENGINE_LANGUAGE_MODEL` | Sin definir: Cohere Transcribe dice los idiomas | Difiere del juez la mitad de veces que `whisper-tiny`, que es la elección cuando importa más el tiempo |
-| `ENGINE_ANALYSIS_THREADS` | `4` cuando las solicitudes llegan sin su idioma | El carril de análisis dice entonces los idiomas en poco más de la mitad de tiempo, y las ranuras conservan 7 hilos cada una y transcriben igual de rápido. En una cola llena el carril sigue marcando el ritmo: 26.6 horas de audio por hora, frente a 35.9 con Whisper tiny |
+| `ENGINE_ANALYSIS_THREADS` | `4` cuando las solicitudes llegan sin su idioma | El carril de análisis dice entonces los idiomas en poco más de la mitad de tiempo, y las ranuras conservan 7 hilos cada una y transcriben igual de rápido; con 8 hilos fijados a mano no fue más rápido. En una cola llena el carril sigue marcando el ritmo: 26.6 horas de audio por hora, frente a 35.9 con Whisper tiny |
 
 ## Antes de confiar en estas cifras
 
