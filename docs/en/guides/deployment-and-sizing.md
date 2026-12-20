@@ -50,7 +50,7 @@ downloads        = slots
 threads per slot = (cores − analysis lanes × analysis threads − downloads) / slots, at most 8
 ```
 
-Every thread the engine runs is in these formulas: the threads of the slots, those of the analysis lanes, and one per download, since ffmpeg runs with `-threads 1`. Their sum never passes the cores of the container. [Windows and capacity](page:concepts/windows-and-capacity#where-the-threads-go) explains where each thread goes.
+Every thread the engine runs is in these formulas: the threads of the slots, those of the analysis lanes, and one per download, since ffmpeg runs with `-threads 1`. Their sum never passes the cores of the container, unless `ENGINE_THREADS_PER_SLOT` is fixed by hand: the downloads then come on top. [Windows and capacity](page:concepts/windows-and-capacity#where-the-threads-go) explains where each thread goes.
 
 The weights and the memory per transcription of each model are in the [Models reference](page:reference/models). With several models, the weights add up and the memory per transcription is that of the hungriest one.
 
@@ -87,7 +87,7 @@ The operating point of the study is 3 transcriptions at once with 6 threads each
 
 ### Reproducing the study's operating point
 
-The plan of the engine by default is 4 threads per slot to plan with and batches of 8, which is not the operating point of the study. The study measured the model alone, without downloads or an analysis lane next to it, so its 3 transcriptions of 6 threads take 18 of 20 cores and leave too few for the rest: with 3 downloads and 2 analysis threads the engine cuts the threads per slot to 5, and says so in its log. To run that point with 6 threads per slot in a container of 20 cores and 8 GB, give the downloads and the analysis one core each:
+The plan of the engine by default is 4 threads per slot to plan with and batches of 8, which is not the operating point of the study. The study measured the model alone, without downloads or an analysis lane next to it, so its 3 transcriptions of 6 threads take 18 of 20 cores and leave too few for the rest: with 3 downloads and 2 analysis threads the engine runs 23 threads for 20 cores. To run that point with 6 threads per slot in a container of 20 cores and 8 GB, give the downloads and the analysis one core each:
 
 ```bash
 ENGINE_SLOTS=3

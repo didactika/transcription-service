@@ -142,10 +142,11 @@ Two lessons one after the other do not show what a full queue does. Twelve lesso
 | Audio per hour | 35.9 h | 26.6 h |
 | Slots idle | 6 % | 22 % |
 | Time to tell the languages of a lesson | 2.9 to 12 s | 20 to 78 s |
-| Highest memory | 5714 MiB | 4924 MiB |
 | Lessons with a language nobody speaks in them | 4 of 12 | 0 of 12 |
 
 The lane still sets the pace of a full queue: the accuracy of Cohere Transcribe costs 35 % more time there. A request that gives its language skips this step and pays nothing.
+
+Fixing 8 threads per slot beside those 4 analysis threads (`ENGINE_SLOTS=2`, `ENGINE_THREADS_PER_SLOT=8`, `ENGINE_BATCH_SIZE=8`) does not change the pace: the queue took 537 s and 565 s in two runs, against 546 s and 560 s with the 7 threads of the plan, and the slots were as idle. The engine took 4390 MiB of anonymous memory at most.
 
 ## What changed in the engine
 

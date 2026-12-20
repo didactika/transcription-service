@@ -56,7 +56,7 @@ Un medio pasa por tres carriles del motor, uno tras otro, y cada carril tiene hi
 | Análisis | `ENGINE_PREPARE_SLOTS` (1) | `ENGINE_ANALYSIS_THREADS` (2) | El detector de voz encuentra el habla con un hilo y después el modelo que identifica idiomas oye cada región con los hilos del carril |
 | Ranura | Las ranuras | Los hilos por ranura | El modelo transcribe una ventana |
 
-El plan mantiene la suma dentro de los núcleos:
+El plan mantiene la suma dentro de los núcleos, salvo que los hilos por ranura se fijen a mano:
 
 ```text
 ranuras × hilos por ranura + carriles de análisis × hilos de análisis + descargas ≤ núcleos
@@ -157,12 +157,12 @@ Estas variables del motor sustituyen los valores planificados. `0`, el valor pre
 | Variable | Sustituye |
 |---|---|
 | `ENGINE_SLOTS` | El número de ranuras |
-| `ENGINE_THREADS_PER_SLOT` | Los hilos de cada ranura, recortados a los núcleos que dejan los demás carriles cuando no caben |
+| `ENGINE_THREADS_PER_SLOT` | Los hilos de cada ranura, recortados a los núcleos que dejan los carriles de análisis cuando no caben |
 | `ENGINE_BATCH_SIZE` | Las regiones por lote |
 | `ENGINE_DOWNLOADS` | Las descargas a la vez |
 | `ENGINE_ANALYSIS_THREADS` | Los hilos de cada carril de análisis (2) |
 
-Un valor fijado a mano se usa tal cual: el motor no comprueba que quepa en la memoria. Los hilos por ranura son la excepción: cuando las ranuras, los carriles de análisis y las descargas dejan menos núcleos de los que pide `ENGINE_THREADS_PER_SLOT`, el motor los recorta y lo indica en su registro. Cuando las ranuras y las descargas fijadas a mano necesitan más hilos que núcleos incluso con un hilo por ranura, el registro también lo indica. [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) explica cuándo fijarlos y da los valores que midió el estudio.
+Un valor fijado a mano se usa tal cual: el motor no comprueba que quepa en la memoria. Los hilos por ranura son la excepción: cuando las ranuras y los carriles de análisis dejan menos núcleos de los que pide `ENGINE_THREADS_PER_SLOT`, el motor los recorta y lo indica en su registro. Las descargas no cuentan ahí: casi todo su tiempo esperan a la red, y comparten los núcleos de las ranuras. Cuando las ranuras y los carriles de análisis necesitan más hilos que núcleos incluso con un hilo por ranura, el registro también lo indica. [Despliegue y dimensionamiento](page:guides/deployment-and-sizing) explica cuándo fijarlos y da los valores que midió el estudio.
 
 ## Cuando el motor está lleno
 

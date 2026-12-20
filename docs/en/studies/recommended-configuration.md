@@ -132,7 +132,7 @@ The engine was then measured with its own plan in a container like the productio
 | `OMP_WAIT_POLICY` | Unset | The engine makes the threads of OpenMP sleep while they wait |
 | `LANGUAGE_CANDIDATES` | The languages of your media, such as `es,en,fr,pt,it`, when requests arrive without theirs | With an open choice, some stretches are written in languages nobody speaks (see [Whole lessons](page:studies/language-identification#whole-lessons)) |
 | `ENGINE_LANGUAGE_MODEL` | Unset: Cohere Transcribe tells the languages | It differs from the judge half as often as `whisper-tiny`, which is the choice when the time matters more |
-| `ENGINE_ANALYSIS_THREADS` | `4` when requests arrive without their language | The analysis lane then tells the languages in a little over half the time, and the slots keep 7 threads each and transcribe as fast. In a full queue the lane still sets the pace: 26.6 hours of audio per hour, against 35.9 with Whisper tiny |
+| `ENGINE_ANALYSIS_THREADS` | `4` when requests arrive without their language | The analysis lane then tells the languages in a little over half the time, and the slots keep 7 threads each and transcribe as fast; 8 threads fixed by hand were no faster. In a full queue the lane still sets the pace: 26.6 hours of audio per hour, against 35.9 with Whisper tiny |
 
 ## Before relying on these figures
 

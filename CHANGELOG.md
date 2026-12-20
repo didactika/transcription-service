@@ -62,6 +62,9 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Changed
 
+- Engine: `ENGINE_THREADS_PER_SLOT` set by hand only leaves room for the analysis lanes. It was also cut to
+  make room for the downloads, which mostly wait for the network: 2 slots of 8 threads beside 4
+  analysis threads became 2 of 7 in 20 cores. The plan worked out by the engine does not change.
 - Engine: the threads of OpenMP (PyTorch and CTranslate2) sleep while they wait
   (`OMP_WAIT_POLICY=PASSIVE` unless the environment sets it), and the sessions of ONNX Runtime with
   several threads do not spin (`session.intra_op.allow_spinning=0`). Spinning kept every thread of a

@@ -5,8 +5,8 @@ limits, not the host's), unless the configuration fixes them. Every slot runs on
 of the model at a time with its own team of threads: more slots than cores only make
 them wait for each other, and fewer leave cores idle.
 
-Every thread the engine starts is counted against the cores, so that the container never
-runs more threads than it has cores:
+Every thread the engine starts is counted against the cores, so that a planned engine never
+runs more threads than the container has cores:
 
 - each slot runs its model with `threads_per_slot` threads;
 - each analysis lane finds the speech (on one thread) and then the language of each
@@ -14,7 +14,9 @@ runs more threads than it has cores:
 - each download runs one ffmpeg on one thread.
 
 `slots x threads_per_slot + prepare_slots x analysis_threads + downloads` stays within the
-cores: the slots get the cores the analysis lanes and the downloads leave.
+cores: the slots get the cores the analysis lanes and the downloads leave. Threads per slot
+fixed by hand only leave room for the analysis lanes: a download mostly waits for the network,
+so whoever fixes them may let the downloads share the cores of the slots.
 """
 
 import os
@@ -78,7 +80,7 @@ class Plan:
         memory = f"{self.memory_bytes / 1024**3:.1f} GiB" if self.memory_bytes else "unknown memory"
         budget = self.thread_budget
         cut = f" (ENGINE_THREADS_PER_SLOT={self.wanted_threads} cut to fit the cores)" if self.wanted_threads else ""
-        over = "; more threads than cores: lower ENGINE_SLOTS, ENGINE_DOWNLOADS or ENGINE_ANALYSIS_THREADS" if budget["total"] > self.cores else ""
+        over = "; more threads than cores: lower ENGINE_SLOTS, ENGINE_DOWNLOADS or ENGINE_ANALYSIS_THREADS" if budget["slots"] + budget["analysis"] > self.cores else ""
         planned = ""
         if self.memory_planned_bytes and self.memory_budget_bytes:
             beyond = "; more memory than the budget: lower ENGINE_SLOTS or ENGINE_BATCH_SIZE" if self.memory_planned_bytes > self.memory_budget_bytes else ""
@@ -143,7 +145,8 @@ def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, th
     slot while the slots transcribe; each slot then takes its download's memory and core with it.
 
     Once the slots are known they share out the cores the lanes and the downloads leave, at
-    most eight threads each; threads fixed by hand are cut to that share when they do not fit.
+    most eight threads each. Threads fixed by hand share the cores the lanes leave, with the
+    downloads on top, and are cut to that share when they do not fit.
     The batch size follows the four threads of the first step, or the threads fixed by hand,
     so that more threads never make a slot take more memory.
 
@@ -178,7 +181,7 @@ def work_out(cores: int, memory: Optional[int], share: float, slots: int = 0, th
     planned = model_bytes + prepare_slots * (analysis_bytes or slot_bytes) + (downloads or slots) * DOWNLOAD_MEMORY_BYTES + slots * slot_bytes
     downloads = downloads or slots
     batch = batch or max(1, min(16, base * 2))
-    left = cores - downloads * DOWNLOAD_THREADS - (0 if analysis_on_slot_threads else prepare_slots * analysis_threads)
+    left = cores - (0 if threads else downloads * DOWNLOAD_THREADS) - (0 if analysis_on_slot_threads else prepare_slots * analysis_threads)
     share_of_left = max(1, left // (slots + (prepare_slots if analysis_on_slot_threads else 0)))
     wanted = 0
     if not threads:

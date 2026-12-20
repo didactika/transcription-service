@@ -1277,7 +1277,7 @@ components:
         thread_budget:
           type: object
           required: [slots, analysis, downloads, total, cores]
-          description: The threads of every part of the engine; their total stays within the cores of its container.
+          description: The threads of every part of the engine. Their total stays within the cores of its container, except when the threads per slot are fixed by hand; the downloads then come on top.
           properties:
             slots: { type: integer, description: Slots times threads per slot. }
             analysis: { type: integer, description: Analysis lanes times threads per lane. }
