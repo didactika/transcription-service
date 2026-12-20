@@ -5,6 +5,7 @@ import pytest
 
 from speech_engine.capacity import work_out
 from speech_engine.catalogue import Catalogue, parse_routes, select
+from speech_engine.config import EngineConfig
 from speech_engine.errors import EngineError
 from speech_engine.library import LIBRARY
 
@@ -49,6 +50,21 @@ def test_languages_can_be_sent_to_another_model():
     assert catalogue.model_for("ko") is None
     assert {"es", "ja", "zh"} <= catalogue.supported() and "ko" not in catalogue.supported()
     assert "ja" in catalogue.identifiable()
+
+
+def test_the_candidates_are_those_set_or_every_language_the_engine_can_tell_apart():
+    catalogue = Catalogue.build(select(), Path("."), threads=1)
+    assert catalogue.candidates(("es", "en")) == ("es", "en")
+    assert catalogue.candidates(()) == catalogue.identifiable()
+    with pytest.raises(ValueError, match="LANGUAGE_CANDIDATES names ru, which"):
+        catalogue.candidates(("es", "ru"))
+
+
+def test_the_candidates_come_from_the_environment_without_repetitions(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ENGINE_TOKEN", "t" * 40)
+    assert EngineConfig.from_environment().language_candidates == ()
+    monkeypatch.setenv("LANGUAGE_CANDIDATES", "ES, en,,es ")
+    assert EngineConfig.from_environment().language_candidates == ("es", "en")
 
 
 def test_an_unknown_name_is_refused_with_the_names_that_exist():

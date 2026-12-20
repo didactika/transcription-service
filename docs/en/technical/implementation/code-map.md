@@ -44,7 +44,7 @@ sourceOfTruth: code
 | Credentials and scopes | classes | `src/modules/auth/` | yes |
 | Configuration per process | schemas | `src/config/schemas/` | yes |
 | Speech engine | class | `engine/speech_engine/engine.py:50` | yes |
-| Repetition loops | module | `engine/speech_engine/loops.py:37` (`find_loops`), `engine/speech_engine/engine.py:213` (`_without_loops`), `engine/speech_engine/config.py:126` (`ENGINE_LOOP_REPEATS`) | yes |
+| Repetition loops | module | `engine/speech_engine/loops.py:37` (`find_loops`), `engine/speech_engine/engine.py:215` (`_without_loops`), `engine/speech_engine/config.py:128` (`ENGINE_LOOP_REPEATS`) | yes |
 | Catalogue of models | modules | `engine/speech_engine/library.py`, `engine/speech_engine/catalogue.py:127` (`select`) | yes |
 | Interface of the engine | module | `engine/speech_engine/server.py:39` | yes |
 | HTTP API contract | file | `docs/api/openapi.yaml` | yes |

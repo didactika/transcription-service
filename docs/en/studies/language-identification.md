@@ -74,6 +74,25 @@ A recording is longer than a clip, and its first seconds may be music or silence
 
 Whisper medium costs about eight times what Whisper tiny costs, in every strategy. The share of recordings each strategy names correctly is not published as figures in the study, so it is not given here.
 
+## Whole lessons
+
+The clips above hold clean speech. A real lesson also holds noise, mumbled phrases, accents and stretches of one or two seconds, and the service names a language for each of them. The engine was therefore measured again with 27 recorded lessons, 7.8 hours and 4223 regions, 17 of them chosen because their transcripts held stretches in a language nobody spoke. Each region was named four times: by Whisper tiny and by Cohere Transcribe, each with an open choice and limited to Spanish, English, French, Portuguese and Italian.
+
+In 150 regions, 8 minutes of speech, the four did not agree or named a language outside the five. Whisper large-v3 turbo, limited to the five languages, heard those regions whole and acted as the judge.
+
+| Who names the language | Regions in a language nobody spoke | Regions that differ from the judge | Speech in them | Repetition loops they caused |
+|---|---|---|---|---|
+| Whisper tiny, open choice | 31 | 113 | 385 s | 2 |
+| Whisper tiny, five languages | 0 | 102 | 324 s | 1 |
+| Cohere Transcribe, open choice | 5 | 55 | 108 s | 0 |
+| Cohere Transcribe, five languages | 0 | 50 | 99 s | 0 |
+
+- **Limiting the choice removes the languages nobody spoke.** With an open choice, a mumbled phrase in Spanish was named Arabic and written in the Arabic alphabet.
+- **Cohere Transcribe differs from the judge half as often as Whisper tiny.** Whisper tiny named a stretch in Portuguese as Spanish with a confidence of 0.96; transcribed as Spanish, it fell into a repetition loop.
+- **The judge is a model, not a person,** of the same family as Whisper tiny. The regions on which the four agreed were not judged.
+
+Cohere Transcribe takes longer. See [Media without a language](page:studies/engine-efficiency#media-without-a-language).
+
 ## Language from the text
 
 Parakeet needs no language to transcribe. The study checked whether the language can be read afterwards from its text, by a text detector limited to the five languages, and how many words that takes.
@@ -95,7 +114,7 @@ The figures support the language marks of the transcription model itself:
 - They agreed with Whisper tiny on the 22 test clips on which they were checked.
 - They are scored while the model is already loaded, so no second model has to be held in memory and no core is taken from the transcription.
 
-Where another detector is needed, the figures point to Whisper tiny: as accurate as the larger ones from 10 seconds on, and the cheapest.
+Where another detector is needed, the figures point to Whisper tiny: as accurate as the larger ones from 10 seconds on, and the cheapest. On the short stretches of whole lessons the marks of Cohere Transcribe are right more often than Whisper tiny, so the second is a choice of speed.
 
 ## What the service does
 
@@ -105,9 +124,10 @@ Where another detector is needed, the figures point to Whisper tiny: as accurate
 | Whisper tiny is as accurate as the larger detectors and the cheapest | Next to any main model other than Cohere Transcribe, the engine loads `whisper-tiny` for this. `ENGINE_LANGUAGE_MODEL` names another |
 | 10 seconds are enough; 30 add nothing | The engine listens to the first 10 seconds of each region. `LANGUAGE_SAMPLE_SECONDS` changes it |
 | A limited detector is right as often or more often on short clips | The engine lets the model choose only among the languages it can transcribe, or among those the request states |
+| With an open choice, some stretches of a lesson are named in languages nobody speaks | `LANGUAGE_CANDIDATES` gives the engine the languages to choose among when a request states none |
 | One language per recording, from 3 windows of 20 seconds | The service tells the language of each region, so that a recording in several languages is written in each of them |
 
-The last row is a difference, not a finding. The study named one language per recording. The service names one per region, and checks a region shorter than 4 seconds against its neighbours. The study did not measure that behaviour. See [Languages and regions](page:concepts/languages-and-regions).
+The last row is a difference, not a finding. The study named one language per recording. The service names one per region, and checks a region shorter than 4 seconds against its neighbours. The clips of the study did not measure that behaviour; [Whole lessons](#whole-lessons) does. See [Languages and regions](page:concepts/languages-and-regions).
 
 > [!NOTE]
 > A detector limited to a list names the nearest language of the list for speech in any other language. Speech in a language the request does not state is transcribed as one of the stated languages; it is not an error.

@@ -20,7 +20,7 @@ For every region the engine asks one model which language it hears. That model i
 
 The model does not listen to the whole region. It hears only its first `LANGUAGE_SAMPLE_SECONDS` (10 seconds by default). In the [study on language identification](page:studies/language-identification), 10 seconds told the language as well as 30 seconds, at a fraction of the work.
 
-The model answers with a language and a *confidence*, a number between 0 and 1 that says how sure it is. The engine only lets it choose among the languages the engine can both identify and transcribe, or among the languages the request states.
+The model answers with a language and a *confidence*, a number between 0 and 1 that says how sure it is. The engine only lets it choose among the languages the request states or, when it states none, among those of `LANGUAGE_CANDIDATES`. With that variable empty, the choice is open to every language the engine can both identify and transcribe.
 
 ## Smoothing short regions
 
@@ -79,17 +79,20 @@ Note that the language model only chooses among languages the engine transcribes
 
 | `options.languages` | What the engine does |
 |---|---|
-| Empty or left out | Detects among every language it can identify and transcribe |
+| Empty or left out | Detects among the languages of `LANGUAGE_CANDIDATES`, or among every language it can identify and transcribe when that variable is empty |
 | One language | Takes it as given for every region. Nothing is detected, which is faster, and every confidence is 1 |
 | Several languages | Detects, but chooses only among them |
 
 Stating the languages is the best protection against confusions between close languages. In the study, a detector limited to Spanish, Portuguese, French, Italian and English gave Catalan and Galician speech as Spanish, and German speech as English, because those were the closest choices it was allowed.
+
+When the requester does not know the language but the operator knows which languages the media are in, `LANGUAGE_CANDIDATES` gives the engine that list. An open choice has a cost: with noise, a mumbled phrase or an accent, the model may name a language nobody speaks in the medium, and then writes that stretch in that language and even in another alphabet. See [Whole lessons](page:studies/language-identification#whole-lessons).
 
 ## Settings
 
 | Variable of the engine | Default | Effect |
 |---|---|---|
 | `REGION_MAX_SECONDS` | `28` | Longest region |
+| `LANGUAGE_CANDIDATES` | empty | Languages to choose among when the request states none |
 | `LANGUAGE_SAMPLE_SECONDS` | `10` | Seconds of each region heard to tell its language |
 | `LANGUAGE_MIN_SPAN_SECONDS` | `4` | Regions shorter than this take the language around them |
 | `ENGINE_LANGUAGE_MODEL` | depends on the main model | The model that tells the languages |

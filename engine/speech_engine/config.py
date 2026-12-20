@@ -66,6 +66,7 @@ class EngineConfig:
     model: str = "fake"
     language_model: str = ""
     language_routes: str = ""
+    language_candidates: tuple[str, ...] = ()
     slots: int = 0
     prepare_slots: int = 1
     analysis_threads: int = 2
@@ -109,6 +110,7 @@ class EngineConfig:
             model=os.environ.get("ENGINE_MODEL", "").strip(),
             language_model=os.environ.get("ENGINE_LANGUAGE_MODEL", "").strip(),
             language_routes=os.environ.get("ENGINE_LANGUAGE_ROUTES", "").strip(),
+            language_candidates=tuple(dict.fromkeys(_list("LANGUAGE_CANDIDATES"))),
             slots=_integer("ENGINE_SLOTS", 0),
             prepare_slots=_integer("ENGINE_PREPARE_SLOTS", 1, 1),
             analysis_threads=_integer("ENGINE_ANALYSIS_THREADS", 2, 1),

@@ -79,7 +79,7 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | ID | Starts at step | Condition | Behaviour | Ends |
 | --- | --- | --- | --- | --- |
 | A1 | 1 | The request is an order without `media.url`. | Moves it to `awaiting_media` and publishes `media_requested`; the plan waits until `provide_media` moves it to `preparing` ([Order a transcription](../orderTranscription/README.md), A3 to A5). | Step 2 |
-| A2 | 4 | The request expects one language. | Takes it without identifying; several expected languages narrow the choice. | Step 5 |
+| A2 | 4 | The request expects one language. | Takes it without identifying; several expected languages narrow the choice. A request that expects none leaves it to `LANGUAGE_CANDIDATES`. | Step 5 |
 | A3 | 5 | The medium has no speech. | Plans no windows; moves the request straight to `assembling` and queues the assembly, which completes it with no segments and an empty `review`. | Step 12 |
 | A4 | 5 | A secondary language has no model. | Leaves its regions out of the windows and lists the language with `transcribed: false`. | Step 6 |
 | A5 | 2, 8 | The engine is full (`429`). | Puts the call back, waits without spending an attempt; the request waits for `engine_busy`. | Same step |
@@ -148,23 +148,23 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | --- | --- | --- | --- |
 | S1 | Main flow | Transcribed window by window; result and `transcription_completed` with its fingerprint | `tests/integration/transcriptions.spec.ts:62` |
 | S2 | Main flow, statuses | `stage` and `waiting_for` at every step | `tests/integration/request-lifecycle.spec.ts:59` |
-| S3 | Steps 4, 5 and 12 | Each region in its language; segments in one language each | `engine/tests/test_server.py:64`, `tests/integration/transcriptions.spec.ts:119`, `tests/unit/domain.spec.ts:45` |
+| S3 | Steps 4, 5 and 12 | Each region in its language; segments in one language each | `engine/tests/test_server.py:65`, `tests/integration/transcriptions.spec.ts:119`, `tests/unit/domain.spec.ts:45` |
 | S4 | Step 5 | Windows cut between regions, of about the target length | `tests/unit/domain.spec.ts:12` |
-| S5 | Step 10 | A piece without loops is decoded once | `engine/tests/test_loops.py:97` |
+| S5 | Step 10 | A piece without loops is decoded once | `engine/tests/test_loops.py:122` |
 | S6 | A1 | The medium asked for only when the turn comes, transcribed once given | `tests/integration/transcriptions.spec.ts:271` |
-| S7 | A2 | One expected language taken without identifying | `engine/tests/test_server.py:75` |
+| S7 | A2 | One expected language taken without identifying | `engine/tests/test_server.py:76` |
 | S8 | A3 | No speech: completed with no segments | `tests/integration/transcriptions.spec.ts:200`, `tests/unit/domain.spec.ts:28` |
 | S9 | A4 and E2 | A secondary language left out; a medium with no supported language rejected | `tests/integration/transcriptions.spec.ts:140`, `tests/unit/domain.spec.ts:21` |
-| S10 | A5 and A8 | Waits while the engine is full; prepares the medium again when the engine lost it | `tests/integration/transcriptions.spec.ts:228`, `engine/tests/test_server.py:116` |
+| S10 | A5 and A8 | Waits while the engine is full; prepares the medium again when the engine lost it | `tests/integration/transcriptions.spec.ts:228`, `engine/tests/test_server.py:135` |
 | S11 | A8 | A lost medium read again once for all the windows | `tests/integration/transcriptions.spec.ts:458` |
 | S12 | A6 | Waits for an engine that is not there, without attempts or failed calls; alert past the grace | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:14` |
 | S13 | A7 | Waits for an operator while the token is refused | `tests/integration/request-lifecycle.spec.ts:124` |
 | S14 | A9 | A new address asked for when the engine lost the medium of a window and the address expired | `tests/integration/transcriptions.spec.ts:480` |
-| S15 | A10 | A loop that does not come back once the piece is split is recovered | `engine/tests/test_loops.py:107` |
-| S16 | A11 | A loop that comes back is left out and its stretch given for review; stored, in the result and in the event | `engine/tests/test_loops.py:117`, `tests/integration/transcriptions.spec.ts:159` |
-| S17 | A10, A12 and RN-020 | What makes a loop: twenty repetitions do, eight do not; groups, case, accents; `0` finds none; the threshold read from the environment | `engine/tests/test_loops.py:24`, `engine/tests/test_loops.py:30`, `engine/tests/test_loops.py:35`, `engine/tests/test_loops.py:42`, `engine/tests/test_loops.py:49`, `engine/tests/test_loops.py:138` |
+| S15 | A10 | A loop that does not come back once the piece is split is recovered | `engine/tests/test_loops.py:103` |
+| S16 | A11 | A loop that comes back is left out and its stretch given for review; stored, in the result and in the event | `engine/tests/test_loops.py:113`, `tests/integration/transcriptions.spec.ts:159` |
+| S17 | A10, A12 and RN-020 | What makes a loop: twenty repetitions do, eight do not; groups, case, accents; `0` finds none; the threshold read from the environment | `engine/tests/test_loops.py:24`, `engine/tests/test_loops.py:30`, `engine/tests/test_loops.py:35`, `engine/tests/test_loops.py:42`, `engine/tests/test_loops.py:49`, `engine/tests/test_loops.py:134` |
 | S18 | A13 | Empty `review` from an engine that does not report it | `tests/integration/transcriptions.spec.ts:185` |
-| S19 | A10 and A11, counters | Loops found, recovered and cut at `/metrics` | `engine/tests/test_server.py:247` |
+| S19 | A10 and A11, counters | Loops found, recovered and cut at `/metrics` | `engine/tests/test_server.py:266` |
 | S20 | A14 and E1 | Fails at once when the address no longer gives access; retries when the medium cannot be reached for now | `tests/integration/transcriptions.spec.ts:215` |
 | S21 | A14 | Gives up on a call past its deadline and keeps its row retrying | `tests/unit/engine-outage.spec.ts:101` |
 | S22 | E3 | `engine_rejected` for a call the engine refuses as not valid | `tests/unit/requests.spec.ts:21` |
@@ -173,10 +173,11 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | S25 | E6 | `event_too_large` once, as a fault of the service | `tests/integration/request-lifecycle.spec.ts:137` |
 | S26 | Step 1 and RN-019 | Queued requests let in one per claim while the reserve and the pipeline have room | `tests/integration/transcriptions.spec.ts:297` |
 | S27 | Steps 2, 3 and 9 | The options reach the preparation, every window and the reading again of a lost medium; without them the calls are as before | `tests/integration/transcript-options.spec.ts:61`, `tests/integration/transcript-options.spec.ts:80`, `tests/integration/transcript-options.spec.ts:47` |
-| S28 | Steps 3 and 9 in the engine | Regions no longer than asked; `clean` asked of the Cohere processor and of the model also when it decodes again | `engine/tests/test_server.py:277`, `engine/tests/test_server.py:266`, `engine/tests/test_models.py:255` |
+| S28 | Steps 3 and 9 in the engine | Regions no longer than asked; `clean` asked of the Cohere processor and of the model also when it decodes again | `engine/tests/test_server.py:296`, `engine/tests/test_server.py:285`, `engine/tests/test_models.py:255` |
 | S29 | A10 and A11 with `clean` | A loop decoded again in the same style; one that comes back left out for review | `engine/tests/test_loops.py:145`, `engine/tests/test_loops.py:153` |
-| S30 | E7 | A model without `clean` refuses it at the check, at the preparation and in a window; no other model writes `verbatim` in its place | `engine/tests/test_server.py:289`, `engine/tests/test_models.py:302`, `engine/tests/test_catalogue.py:184`, `tests/unit/requests.spec.ts:185` |
+| S30 | E7 | A model without `clean` refuses it at the check, at the preparation and in a window; no other model writes `verbatim` in its place | `engine/tests/test_server.py:308`, `engine/tests/test_models.py:302`, `engine/tests/test_catalogue.py:200`, `tests/unit/requests.spec.ts:185` |
 | S27 | Step 7 | Slots shared between requests | `tests/integration/window-scheduling.spec.ts:93` |
+| S31 | Step 4, A2 | A request without languages chooses among `LANGUAGE_CANDIDATES`; a single one is taken without identifying; one the engine cannot tell stops it at start | `engine/tests/test_server.py:85`, `engine/tests/test_server.py:95`, `engine/tests/test_catalogue.py:55`, `engine/tests/test_catalogue.py:63` |
 | S28 | A15 | A medium prepared for a request canceled meanwhile is released | `tests/integration/request-lifecycle.spec.ts:91` |
 
 ## Specification

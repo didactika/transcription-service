@@ -30,5 +30,5 @@ Diseño: [README](../../../design/use-cases/listLanguages/README.md)
 | Prueba | Cubre | Ubicación |
 | --- | --- | --- |
 | tells the languages it transcribes and the capacity of the engine | S1, flujo principal | `tests/integration/transcriptions.spec.ts:675` |
-| each model answers for the languages it transcribes here | S2, paso 2 | `engine/tests/test_catalogue.py:99` |
+| each model answers for the languages it transcribes here | S2, paso 2 | `engine/tests/test_catalogue.py:114` |
 | languages can be sent to another model | S3, RN-016 | `engine/tests/test_catalogue.py:44` |

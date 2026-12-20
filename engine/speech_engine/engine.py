@@ -57,10 +57,12 @@ class SpeechEngine:
         :param catalogue: The models.
         :param detector: Finds the speech.
         :param guard: Checks addresses; built from the configuration when omitted.
+        :raises ValueError: When `LANGUAGE_CANDIDATES` names a language the models cannot tell or transcribe.
         """
         self.config = config
         self.plan = plan
         self.catalogue = catalogue
+        self.candidates = catalogue.candidates(config.language_candidates)
         self.detector = detector
         self.guard = guard or AddressGuard(config.allowed_hosts, config.allow_private_networks)
         self.cache = MediaCache(config.cache_dir, config.cache_ttl_seconds)
@@ -80,7 +82,7 @@ class SpeechEngine:
         waiting for its analysis and before each step of it; whatever was written is deleted.
 
         :param url: Where the medium is; HTTPS, readable for a while.
-        :param languages: Languages expected: one fixes it, several narrow the choice, none leaves it open.
+        :param languages: Languages expected: one fixes it, several narrow the choice, none leaves it to `LANGUAGE_CANDIDATES`.
         :param cancelled: Tells whether the caller went away.
         :param transcript_mode: The style its windows will be transcribed in, checked here.
         :param region_max_seconds: The longest region to cut, or None for `REGION_MAX_SECONDS`.
@@ -263,8 +265,9 @@ class SpeechEngine:
         print(f"[engine] abandoned {what} after {time.monotonic() - begun:.1f} s: the caller went away", flush=True)
 
     def _identify(self, media: CachedMedia, regions: list[Region], expected: tuple[str, ...], cancelled: Cancelled = never_cancelled) -> None:
-        """Gives every region its language: the expected one when there is only one,
-        otherwise the one the identifying model finds among the candidates, smoothed. The
+        """Gives every region its language: the candidate when there is only one, otherwise
+        the one the identifying model finds among the candidates, smoothed. The candidates
+        are the languages expected, or those of the engine when the request states none. The
         model hears the first seconds of each region, which tell the language as well as
         the whole of it at a fraction of the work.
 
@@ -276,12 +279,12 @@ class SpeechEngine:
         """
         if not regions:
             return
-        if len(expected) == 1:
+        candidates = expected or self.candidates
+        if len(candidates) == 1:
             for region in regions:
-                region.language, region.confidence = expected[0], 1.0
+                region.language, region.confidence = candidates[0], 1.0
             return
         model = self.catalogue.identifier
-        candidates = expected or self.catalogue.identifiable()
         sample = int(self.config.language_sample_seconds * SAMPLE_RATE)
         for index in range(0, len(regions), self.plan.batch_size):
             self._stop_if(cancelled)

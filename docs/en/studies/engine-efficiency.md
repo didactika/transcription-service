@@ -121,7 +121,17 @@ When a request gives no language, the analysis lane tells the language of each r
 | Cohere Transcribe tells them | 214.8 s | 691 MiB |
 | Whisper tiny tells them | 24.5 s | 234 MiB, and 192 MB more for its weights |
 
-The two slots transcribe an hour in about 140 seconds, so with Cohere Transcribe telling the languages the analysis lane, not the slots, sets the pace: a queue of 160 minutes without languages ran at 13.7 hours of audio per hour, with the slots idle 23 % of the time and media waiting up to 468 s to be analysed. The same queue with Whisper tiny telling the languages ran at 37.5 hours of audio per hour, with no slot idle: the lane told the languages of an hour in 12.7 to 15.9 s. With its own figure for the analysis lane (`analysis_memory_mb` 256), loading Whisper tiny beside Cohere Transcribe keeps the 2 slots of the production container (5184 MiB planned of 5529). This page measures speed, not accuracy: the [study of language identification](page:studies/language-identification) found Whisper tiny as accurate as the larger detectors from 10 seconds of speech.
+The two slots transcribe an hour in about 140 seconds, so with Cohere Transcribe telling the languages the analysis lane, not the slots, sets the pace: a queue of 160 minutes without languages ran at 13.7 hours of audio per hour, with the slots idle 23 % of the time and media waiting up to 468 s to be analysed. The same queue with Whisper tiny telling the languages ran at 37.5 hours of audio per hour, with no slot idle: the lane told the languages of an hour in 12.7 to 15.9 s. With its own figure for the analysis lane (`analysis_memory_mb` 256), loading Whisper tiny beside Cohere Transcribe keeps the 2 slots of the production container (5184 MiB planned of 5529). This page measures speed, not accuracy: the [study of language identification](page:studies/language-identification) found Whisper tiny as accurate as the larger detectors from 10 seconds of speech, and Cohere Transcribe right more often on the short stretches of whole lessons.
+
+To keep the accuracy of Cohere Transcribe without the lane setting the pace, give the lane 4 threads. Two lessons of 27.2 and 22.5 minutes, one after the other, in a container of 20 cores and 6 GiB with `LANGUAGE_CANDIDATES=es,en,fr,pt,it`:
+
+| Who tells the languages | Plan | Time to tell the languages | Time to transcribe | Highest memory |
+|---|---|---|---|---|
+| Cohere Transcribe, 2 threads (default) | 2 slots of 8 threads | 69.4 s and 44.2 s | 44 s and 34 s | 4348 MiB |
+| Cohere Transcribe, `ENGINE_ANALYSIS_THREADS=4` | 2 slots of 7 threads | 38.9 s and 24.7 s | 42 s and 33 s | 4181 MiB |
+| Whisper tiny, 2 threads | 2 slots of 8 threads | 6.8 s and 4.0 s | 53 s and 35 s | 4247 MiB |
+
+With 4 threads the lane tells the languages of an hour in about 77 s and the two slots transcribe it in about 90 s, so the lane no longer sets the pace. The text is the same as with 2 threads. With Whisper tiny, the first lesson fell into a repetition loop and left two stretches for review; with Cohere Transcribe, neither lesson did.
 
 ## What changed in the engine
 

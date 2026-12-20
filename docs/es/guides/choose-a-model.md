@@ -130,7 +130,7 @@ ENGINE_LANGUAGE_ROUTES=ru=whisper-large-v3-turbo,uk=whisper-large-v3-turbo
 ```
 
 > [!IMPORTANT]
-> El motor detecta solo los idiomas que conoce su modelo de idiomas. Cohere Transcribe conoce sus 14, así que con él como modelo de idiomas un idioma con ruta, como el ruso, nunca se detecta: se transcribe solo cuando la solicitud lo indica como su único idioma. Definir `ENGINE_LANGUAGE_MODEL=whisper-tiny` permite al motor detectar también los idiomas con ruta.
+> El motor detecta solo los idiomas que conoce su modelo de idiomas. Cohere Transcribe conoce sus 14, así que con él como modelo de idiomas un idioma con ruta, como el ruso, nunca se detecta: se transcribe solo cuando la solicitud lo indica como su único idioma. Definir `ENGINE_LANGUAGE_MODEL=whisper-tiny` permite al motor detectar también los idiomas con ruta. Si `LANGUAGE_CANDIDATES` está definida, añada también a ella los idiomas con ruta.
 
 Cada modelo nombrado ocupa memoria. En el segundo ejemplo el motor mantiene tres: 2048 MB, 192 MB y 1792 MB de pesos. Un modelo con ruta se carga la primera vez que llega una región en su idioma.
 

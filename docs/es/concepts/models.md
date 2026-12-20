@@ -67,7 +67,7 @@ El *modelo de idiomas* identifica el idioma de cada región antes de que se tran
 | Cohere Transcribe | El propio modelo principal; no se carga nada más |
 | Cualquier otro (Whisper distinto de tiny, Parakeet, Canary, Rumble) | Whisper tiny, cargado junto al modelo principal, unos 0.5 GiB más |
 
-Se usa Whisper tiny porque, en el estudio, distinguió los idiomas igual de bien que los modelos Whisper más grandes en una fracción de su tiempo.
+Se usa Whisper tiny porque, en el estudio, distinguió los idiomas igual de bien que los modelos Whisper más grandes en una fracción de su tiempo. Cohere Transcribe acierta más en los tramos cortos de las clases reales (véase [Clases completas](page:studies/language-identification#clases-completas)), así que, junto a Cohere Transcribe, nombre Whisper tiny solo cuando importe más el tiempo.
 
 ### Rutas de idioma
 

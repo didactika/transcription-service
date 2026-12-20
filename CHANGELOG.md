@@ -8,6 +8,16 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Added
 
+- Engine: `LANGUAGE_CANDIDATES`, the languages the engine chooses among when a request states none,
+  such as `es,en,fr,pt,it`. With an open choice, noise or a mumbled phrase could be named a language
+  nobody speaks in the medium, and written in it, even in another alphabet. The languages a request
+  states win over it; a single code is taken without identifying; a code the engine cannot identify
+  and transcribe stops it at start. Empty, the default, leaves the choice open as before.
+- The study of language identification holds a measurement with 27 whole lessons: limited to five
+  languages, Cohere Transcribe differs from the judge in 50 regions of 4223 and Whisper tiny in 102.
+  The recommended configuration for requests without a language is now Cohere Transcribe telling the
+  languages with `ENGINE_ANALYSIS_THREADS=4`, which keeps the analysis lane from setting the pace.
+
 - The `transcribe_media` order also takes `options.region_max_seconds`, with the same bounds as the
   API; a value the model cannot take ends the request with `transcription_failed` and
   `option_unsupported`. An order without it is transcribed as before.

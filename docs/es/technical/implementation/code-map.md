@@ -44,7 +44,7 @@ sourceOfTruth: code
 | Credenciales y permisos | clases | `src/modules/auth/` | sí |
 | Configuración por proceso | esquemas | `src/config/schemas/` | sí |
 | Motor de voz | clase | `engine/speech_engine/engine.py:50` | sí |
-| Bucles de repetición | módulo | `engine/speech_engine/loops.py:37` (`find_loops`), `engine/speech_engine/engine.py:213` (`_without_loops`), `engine/speech_engine/config.py:126` (`ENGINE_LOOP_REPEATS`) | sí |
+| Bucles de repetición | módulo | `engine/speech_engine/loops.py:37` (`find_loops`), `engine/speech_engine/engine.py:215` (`_without_loops`), `engine/speech_engine/config.py:128` (`ENGINE_LOOP_REPEATS`) | sí |
 | Catálogo de modelos | módulos | `engine/speech_engine/library.py`, `engine/speech_engine/catalogue.py:127` (`select`) | sí |
 | Interfaz del motor | módulo | `engine/speech_engine/server.py:39` | sí |
 | Contrato de la API HTTP | fichero | `docs/api/openapi.yaml` | sí |

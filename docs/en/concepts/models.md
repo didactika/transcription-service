@@ -67,7 +67,7 @@ The *language model* tells the language of each region before it is transcribed 
 | Cohere Transcribe | The main model itself; nothing else is loaded |
 | Any other (Whisper other than tiny, Parakeet, Canary, Rumble) | Whisper tiny, loaded next to the main model, about 0.5 GiB more |
 
-Whisper tiny is used because, in the study, it told languages apart as well as the larger Whisper models in a fraction of their time.
+Whisper tiny is used because, in the study, it told languages apart as well as the larger Whisper models in a fraction of their time. Cohere Transcribe is right more often on the short stretches of real lessons (see [Whole lessons](page:studies/language-identification#whole-lessons)), so next to Cohere Transcribe name Whisper tiny only when the time matters more.
 
 ### Language routes
 

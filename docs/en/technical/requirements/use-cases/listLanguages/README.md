@@ -94,7 +94,7 @@ None.
 | ID | Path | Expected outcome | Covered by |
 | --- | --- | --- | --- |
 | S1 | Main flow | The languages of the engine, each with its model | `tests/integration/transcriptions.spec.ts:675` |
-| S2 | Step 2 | Each model answers for the languages it transcribes in this engine | `engine/tests/test_catalogue.py:99` |
+| S2 | Step 2 | Each model answers for the languages it transcribes in this engine | `engine/tests/test_catalogue.py:114` |
 | S3 | Step 2, routes | A language sent to another model | `engine/tests/test_catalogue.py:44` |
 | S4 | E2 | `503 engine_unavailable` | not covered |
 

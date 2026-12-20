@@ -74,6 +74,25 @@ Una grabación es más larga que un fragmento, y sus primeros segundos pueden se
 
 Whisper medium cuesta unas ocho veces lo que cuesta Whisper tiny, en todas las estrategias. El estudio no publica en cifras la proporción de grabaciones que acierta cada estrategia, así que no se da aquí.
 
+## Clases completas
+
+Los fragmentos anteriores contienen habla limpia. Una clase real contiene además ruido, frases mal pronunciadas, acentos y tramos de uno o dos segundos, y el servicio nombra un idioma para cada uno. Por eso se midió de nuevo el motor con 27 clases grabadas, 7.8 horas y 4223 regiones; 17 de ellas se eligieron porque su transcripción tenía tramos en un idioma que nadie hablaba. Cada región se nombró cuatro veces: con Whisper tiny y con Cohere Transcribe, cada uno eligiendo entre todos sus idiomas y limitado al español, el inglés, el francés, el portugués y el italiano.
+
+En 150 regiones, 8 minutos de habla, los cuatro no coincidieron o alguno nombró un idioma ajeno a los cinco. Whisper large-v3 turbo, limitado a los cinco idiomas, oyó enteras esas regiones e hizo de juez.
+
+| Quién nombra el idioma | Regiones en un idioma que nadie hablaba | Regiones que difieren del juez | Habla que suman | Bucles de repetición que causaron |
+|---|---|---|---|---|
+| Whisper tiny, todos los idiomas | 31 | 113 | 385 s | 2 |
+| Whisper tiny, cinco idiomas | 0 | 102 | 324 s | 1 |
+| Cohere Transcribe, todos los idiomas | 5 | 55 | 108 s | 0 |
+| Cohere Transcribe, cinco idiomas | 0 | 50 | 99 s | 0 |
+
+- **Limitar los idiomas elimina los que nadie hablaba.** Eligiendo entre todos, una frase en español mal pronunciada se nombró árabe y se escribió en alfabeto árabe.
+- **Cohere Transcribe difiere del juez la mitad de veces que Whisper tiny.** Whisper tiny nombró español un tramo en portugués con una confianza de 0.96; transcrito como español, cayó en un bucle de repetición.
+- **El juez es un modelo, no una persona,** de la misma familia que Whisper tiny. Las regiones en las que los cuatro coincidieron no se juzgaron.
+
+Cohere Transcribe tarda más. Véase [Medios sin idioma](page:studies/engine-efficiency#medios-sin-idioma).
+
 ## El idioma a partir del texto
 
 Parakeet no necesita el idioma para transcribir. El estudio comprobó si el idioma puede leerse después en su texto, con un detector de texto limitado a los cinco idiomas, y cuántas palabras hacen falta.
@@ -95,7 +114,7 @@ Las cifras respaldan las marcas de idioma del propio modelo de transcripción:
 - Coincidieron con Whisper tiny en los 22 fragmentos de prueba en los que se comprobaron.
 - Se puntúan mientras el modelo ya está cargado, así que no hay que mantener un segundo modelo en memoria ni se quita ningún núcleo a la transcripción.
 
-Cuando hace falta otro detector, las cifras apuntan a Whisper tiny: tan exacto como los mayores a partir de 10 segundos, y el más barato.
+Cuando hace falta otro detector, las cifras apuntan a Whisper tiny: tan exacto como los mayores a partir de 10 segundos, y el más barato. En los tramos cortos de las clases completas, las marcas de Cohere Transcribe aciertan más que Whisper tiny, así que este último es una elección de velocidad.
 
 ## Qué hace el servicio
 
@@ -105,9 +124,10 @@ Cuando hace falta otro detector, las cifras apuntan a Whisper tiny: tan exacto c
 | Whisper tiny es tan exacto como los detectores mayores y el más barato | Junto a cualquier modelo principal que no sea Cohere Transcribe, el motor carga `whisper-tiny` para esta tarea. `ENGINE_LANGUAGE_MODEL` permite nombrar otro |
 | 10 segundos bastan; 30 no añaden nada | El motor escucha los primeros 10 segundos de cada región. `LANGUAGE_SAMPLE_SECONDS` lo cambia |
 | Un detector limitado acierta igual o más a menudo con fragmentos cortos | El motor deja que el modelo elija solo entre los idiomas que puede transcribir, o entre los que indica la solicitud |
+| Eligiendo entre todos los idiomas, algunos tramos de una clase se nombran en idiomas que nadie habla | `LANGUAGE_CANDIDATES` da al motor los idiomas entre los que elegir cuando una solicitud no indica ninguno |
 | Un idioma por grabación, a partir de 3 ventanas de 20 segundos | El servicio identifica el idioma de cada región, para que una grabación en varios idiomas se escriba en cada uno de ellos |
 
-La última fila es una diferencia, no un resultado. El estudio nombró un idioma por grabación. El servicio nombra uno por región y contrasta con sus vecinas cada región de menos de 4 segundos. El estudio no midió ese comportamiento. Véase [Idiomas y regiones](page:concepts/languages-and-regions).
+La última fila es una diferencia, no un resultado. El estudio nombró un idioma por grabación. El servicio nombra uno por región y contrasta con sus vecinas cada región de menos de 4 segundos. Los fragmentos del estudio no midieron ese comportamiento; [Clases completas](#clases-completas) sí. Véase [Idiomas y regiones](page:concepts/languages-and-regions).
 
 > [!NOTE]
 > Un detector limitado a una lista nombra el idioma más cercano de la lista para el habla en cualquier otro idioma. El habla en un idioma que la solicitud no indica se transcribe como uno de los idiomas indicados; no es un error.
