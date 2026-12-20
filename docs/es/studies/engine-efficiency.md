@@ -123,7 +123,7 @@ Cuando una solicitud no da idioma, el carril de análisis dice el idioma de cada
 
 Las dos ranuras transcriben una hora en unos 140 segundos, así que cuando Cohere Transcribe dice los idiomas es el carril de análisis, no las ranuras, quien marca el ritmo: una cola de 160 minutos sin idiomas trabajó a 13.7 horas de audio por hora, con las ranuras ociosas el 23 % del tiempo y medios esperando hasta 468 s a ser analizados. La misma cola con Whisper tiny diciendo los idiomas trabajó a 37.5 horas de audio por hora, sin ninguna ranura ociosa: el carril dijo los idiomas de una hora en entre 12.7 y 15.9 s. Con su propia cifra para el carril de análisis (`analysis_memory_mb` 256), cargar Whisper tiny junto a Cohere Transcribe mantiene las 2 ranuras del contenedor de producción (5184 MiB planificados de 5529). Esta página mide velocidad, no exactitud: el [estudio de identificación del idioma](page:studies/language-identification) encontró Whisper tiny tan exacto como los detectores mayores a partir de 10 segundos de habla, y que Cohere Transcribe acierta más en los tramos cortos de las clases completas.
 
-Para conservar la exactitud de Cohere Transcribe sin que el carril marque el ritmo, dé 4 hilos al carril. Dos clases de 27.2 y 22.5 minutos, una después de la otra, en un contenedor de 20 núcleos y 6 GiB con `LANGUAGE_CANDIDATES=es,en,fr,pt,it`:
+Para conservar la exactitud de Cohere Transcribe y acortar esa espera, dé 4 hilos al carril. Dos clases de 27.2 y 22.5 minutos, una después de la otra, en un contenedor de 20 núcleos y 6 GiB con `LANGUAGE_CANDIDATES=es,en,fr,pt,it`:
 
 | Quién dice los idiomas | Plan | Tiempo para decir los idiomas | Tiempo para transcribir | Memoria máxima |
 |---|---|---|---|---|
@@ -131,7 +131,21 @@ Para conservar la exactitud de Cohere Transcribe sin que el carril marque el rit
 | Cohere Transcribe, `ENGINE_ANALYSIS_THREADS=4` | 2 ranuras de 7 hilos | 38.9 s y 24.7 s | 42 s y 33 s | 4181 MiB |
 | Whisper tiny, 2 hilos | 2 ranuras de 8 hilos | 6.8 s y 4.0 s | 53 s y 35 s | 4247 MiB |
 
-Con 4 hilos, el carril dice los idiomas de una hora en unos 77 s y las dos ranuras la transcriben en unos 90 s, así que el carril deja de marcar el ritmo. El texto es el mismo que con 2 hilos. Con Whisper tiny, la primera clase cayó en un bucle de repetición y dejó dos tramos para revisar; con Cohere Transcribe, ninguna de las dos.
+Con 4 hilos, el carril dice los idiomas de estas clases en poco más de la mitad de tiempo. El texto es el mismo que con 2 hilos. Con Whisper tiny, la primera clase cayó en un bucle de repetición y dejó dos tramos para revisar; con Cohere Transcribe, ninguna de las dos.
+
+Dos clases una después de la otra no muestran lo que hace una cola llena. Doce clases enviadas a la vez, 4.13 horas de audio, en el mismo contenedor:
+
+| | Whisper tiny, cualquier idioma, 2 hilos | Cohere Transcribe, `LANGUAGE_CANDIDATES=es,en,fr,pt,it`, `ENGINE_ANALYSIS_THREADS=4` |
+|---|---|---|
+| Plan | 2 ranuras de 8 hilos | 2 ranuras de 7 hilos |
+| Tiempo de la cola | 414 s | 560 s |
+| Audio por hora | 35.9 h | 26.6 h |
+| Ranuras ociosas | 6 % | 22 % |
+| Tiempo para decir los idiomas de una clase | De 2.9 a 12 s | De 20 a 78 s |
+| Memoria máxima | 5714 MiB | 4924 MiB |
+| Clases con un idioma que nadie habla en ellas | 4 de 12 | 0 de 12 |
+
+El carril sigue marcando el ritmo de una cola llena: la exactitud de Cohere Transcribe cuesta ahí un 35 % más de tiempo. Una solicitud que da su idioma se salta este paso y no paga nada.
 
 ## Qué cambió en el motor
 

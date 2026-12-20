@@ -16,7 +16,8 @@ Every change that matters to whoever deploys or calls the service. The format fo
 - The study of language identification holds a measurement with 27 whole lessons: limited to five
   languages, Cohere Transcribe differs from the judge in 50 regions of 4223 and Whisper tiny in 102.
   The recommended configuration for requests without a language is now Cohere Transcribe telling the
-  languages with `ENGINE_ANALYSIS_THREADS=4`, which keeps the analysis lane from setting the pace.
+  languages with `ENGINE_ANALYSIS_THREADS=4`. A full queue then runs at 26.6 hours of audio per
+  hour, against 35.9 with Whisper tiny telling them.
 
 - The `transcribe_media` order also takes `options.region_max_seconds`, with the same bounds as the
   API; a value the model cannot take ends the request with `transcription_failed` and
