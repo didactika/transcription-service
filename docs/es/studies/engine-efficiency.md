@@ -1,6 +1,6 @@
 ---
 title: Eficiencia del motor
-summary: El motor de voz medido en un contenedor como el de producción, 20 núcleos y 6 GiB, con su propio plan: la memoria de cada parte, la velocidad de cada reparto de los núcleos, los hilos que giran en vacío, la memoria de los medios largos, los medios sin idioma, una cola larga y la configuración elegida a partir de ello.
+summary: "El motor de voz medido en un contenedor como el de producción, 20 núcleos y 6 GiB, con su propio plan: la memoria de cada parte, la velocidad de cada reparto de los núcleos, los hilos que giran en vacío, la memoria de los medios largos, los medios sin idioma, una cola larga y la configuración elegida a partir de ello."
 order: 57
 ---
 
