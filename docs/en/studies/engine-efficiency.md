@@ -1,6 +1,6 @@
 ---
 title: Efficiency of the engine
-summary: The speech engine measured in a container like the production one, 20 cores and 6 GiB, with its own plan: the memory of each part, the speed of every split of the cores, the threads that spin, the memory of long media, media without a language, a long queue, and the configuration chosen from it.
+summary: "The speech engine measured in a container like the production one, 20 cores and 6 GiB, with its own plan: the memory of each part, the speed of every split of the cores, the threads that spin, the memory of long media, media without a language, a long queue, and the configuration chosen from it."
 order: 57
 ---
 
