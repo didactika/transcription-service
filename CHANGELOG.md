@@ -126,6 +126,12 @@ Every change that matters to whoever deploys or calls the service. The format fo
 
 ### Fixed
 
+- `keys --event-keys` refuses a `--types` that names no type (`""` or `" , "`). `" , "` printed a
+  trusted key with `types: []`, which may sign every message: look for that in
+  `EVENT_TRUSTED_KEYS_FILE` and replace it with the types of its service.
+- `keys --expires` takes only an ISO 8601 date, or a date and time with `Z` or an offset. An empty
+  value issued a key that never expired, a time without an offset was read as the local time of
+  the machine, and a day that does not exist, such as `2030-02-31`, was moved into the next month.
 - Engine: analysing a medium read its whole audio into memory, several times over, to find its
   speech: 849 MB more for an hour of audio, 2242 MB for three hours, and a medium of twelve hours
   (the longest the engine accepts) ran a 6 GiB engine out of memory. The voice detector now reads

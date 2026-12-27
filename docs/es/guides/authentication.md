@@ -63,7 +63,7 @@ docker run --rm --entrypoint node ghcr.io/didactika/transcription-service:1.0.0 
 |---|---|---|
 | `--id` | Sí | Nombre de la clave: letras, dígitos, `_` y `-`, como máximo 64 caracteres, empezando por una letra o un dígito |
 | `--scopes` | Sí | Ámbitos separados por comas |
-| `--expires` | No | Fecha en ISO 8601 a partir de la cual la clave deja de funcionar |
+| `--expires` | No | Fecha, o fecha y hora con `Z` o un desfase, en ISO 8601, a partir de la cual la clave deja de funcionar |
 
 La salida:
 

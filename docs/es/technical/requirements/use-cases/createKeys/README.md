@@ -74,7 +74,7 @@ La API acepta claves de servicio desde un fichero, y los mensajes se pueden firm
 | ID | Empieza en el paso | Condición | Comportamiento | Termina |
 | --- | --- | --- | --- | --- |
 | E1 | 1 | Falta el identificador o no es válido, no hay ningún permiso o hay uno desconocido, o la fecha no es ISO 8601. | Imprime el error; no se crea nada; estado de salida 1. | Fin |
-| E2 | A1 | Falta el espacio de nombres o no es válido. | Imprime el error; no se crea nada; estado de salida 1. | Fin |
+| E2 | A1 | Falta el espacio de nombres o no es válido, o `--types` no nombra ningún tipo. | Imprime el error; no se crea nada; estado de salida 1. | Fin |
 
 ## Reglas de negocio
 
@@ -102,7 +102,7 @@ Ninguno.
 | S2 | Paso 3, caducidad | Una clave caducada o desactivada se rechaza, también mientras se recuerda | `tests/unit/auth.spec.ts:40`, `tests/unit/auth.spec.ts:46` |
 | S3 | A2 | Una clave quitada del fichero deja de aceptarse sin reiniciar | `tests/unit/auth.spec.ts:57` |
 | S4 | A1 | Una comprobación sin sus claves, o un fichero de clave que no es una clave, se rechaza al arrancar | `tests/unit/message-security.spec.ts:96` |
-| S5 | E1 y E2 | Los errores del comando | sin cubrir |
+| S5 | E1 y E2 | Los errores del comando | `tests/unit/keys-command.spec.ts:201` |
 
 ## Especificación
 

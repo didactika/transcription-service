@@ -19,7 +19,7 @@ Design: [README](../../../design/use-cases/createKeys/README.md)
 
 | Element | Kind | Location | Verified |
 | --- | --- | --- | --- |
-| `main` of the `keys` command | command | `src/main.keys.ts:28` | yes |
+| `main` of the `keys` command | command | `src/main.keys.ts:31` | yes |
 | `ServiceKeyFormat` | security | `src/modules/auth/service-key.format.ts:8` | yes |
 | `ServiceKeyStore.identify` | security | `src/modules/auth/service-key.store.ts:62` | yes |
 | `ServiceKeyStore.reloadIfChanged` | security | `src/modules/auth/service-key.store.ts:97` | yes |
@@ -35,3 +35,6 @@ Design: [README](../../../design/use-cases/createKeys/README.md)
 | stops accepting a key once it expires, also while it is remembered | S2 | `tests/unit/auth.spec.ts:46` |
 | stops accepting a key removed from the file, without restarting | S3, A2, RN-015 | `tests/unit/auth.spec.ts:57` |
 | refuses at start a check without its keys and a key file that is not a key | S4, A1 | `tests/unit/message-security.spec.ts:96` |
+| prints a key that the printed entry identifies with its id and scopes, and no changed secret | main flow | `tests/unit/keys-command.spec.ts:82` |
+| prints keys and entries with which a signed and sealed message passes | A1 | `tests/unit/keys-command.spec.ts:154` |
+| exits with 1 and prints no key for %s | S5, E1, E2 | `tests/unit/keys-command.spec.ts:201` |
