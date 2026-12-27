@@ -63,7 +63,7 @@ docker run --rm --entrypoint node ghcr.io/didactika/transcription-service:1.0.0 
 |---|---|---|
 | `--id` | Yes | Name of the key: letters, digits, `_` and `-`, at most 64 characters, starting with a letter or a digit |
 | `--scopes` | Yes | Scopes separated by commas |
-| `--expires` | No | Date in ISO 8601 after which the key stops working |
+| `--expires` | No | A date, or a date and time with `Z` or an offset, in ISO 8601, after which the key stops working |
 
 The output:
 

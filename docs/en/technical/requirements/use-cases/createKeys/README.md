@@ -74,7 +74,7 @@ The API accepts service keys from a file, and the messages can be signed and sea
 | ID | Starts at step | Condition | Behaviour | Ends |
 | --- | --- | --- | --- | --- |
 | E1 | 1 | The id is missing or not valid, there is no scope or an unknown one, or the date is not ISO 8601. | Prints the error; nothing is created; exit status 1. | End |
-| E2 | A1 | The namespace is missing or not valid. | Prints the error; nothing is created; exit status 1. | End |
+| E2 | A1 | The namespace is missing or not valid, or `--types` names no type. | Prints the error; nothing is created; exit status 1. | End |
 
 ## Business rules
 
@@ -102,7 +102,7 @@ None.
 | S2 | Step 3, expiry | An expired or disabled key refused, also while remembered | `tests/unit/auth.spec.ts:40`, `tests/unit/auth.spec.ts:46` |
 | S3 | A2 | A key removed from the file stops being accepted without restarting | `tests/unit/auth.spec.ts:57` |
 | S4 | A1 | A check without its keys, or a key file that is not a key, refused at start | `tests/unit/message-security.spec.ts:96` |
-| S5 | E1 and E2 | The errors of the command | not covered |
+| S5 | E1 and E2 | The errors of the command | `tests/unit/keys-command.spec.ts:201` |
 
 ## Specification
 
