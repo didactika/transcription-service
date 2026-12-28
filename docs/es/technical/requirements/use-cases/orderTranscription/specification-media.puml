@@ -1,0 +1,33 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
+
+state "orderTranscription" as orderTranscription {
+  state "Solicitud guardada" as Stored
+  state "Esperando el medio" as Awaiting
+  state "En transcripción" as Working
+  state "Rechazada" as Rejected
+  state "Fallida" as Failed
+  state "Resultado avisado" as Told
+
+  [*] --> Stored
+  Stored --> Working : Sistema deja entrar la\nsolicitud con su\ndirección
+  Stored --> Awaiting : A3: Sistema publica\nmedia_requested cuando\nle toca sin dirección
+  Awaiting --> Awaiting : A5: Sistema vuelve a\npedirlo tras\nMEDIA_REQUEST_TIMEOUT_MS
+  Awaiting --> Awaiting : A7: Sistema ignora un\nprovide_media de una\nsolicitud que no\nespera
+  Awaiting --> Working : A4: Servicio que\nordena publica\nprovide_media (A6:\ncuenta el más reciente\npor fired_at)
+  Awaiting --> Rejected : E7, E8: Sistema la\nrechaza cuando se\nagotan las peticiones\no la dirección no se\npuede leer
+  Working --> Awaiting : A8: Sistema pide otra\ndirección cuando la\ndada deja de abrir el\nmedio
+  Working --> Told : Sistema publica\nlanguage_detected,\ntranscription_started\ny\ntranscription_completed\n(A9: en partes; A10:\ncon review)
+  Working --> Failed : E9: Sistema rechaza o\nfalla la transcripción
+  Working --> Told : A11: Sistema publica\ntranscription_canceled
+  Rejected --> Told : Sistema publica\ntranscription_failed
+  Failed --> Told : Sistema publica\ntranscription_failed
+  Told --> [*] : A12: un evento que\nnadie escucha cuenta\ncomo publicado
+}
+
+@enduml

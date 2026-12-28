@@ -6,7 +6,7 @@ order: 55
 
 The study compared the models outside the service, each one in its own runtime. This page measures the same models through the speech engine of this service, the way it runs in a deployment: the engine image of version 1.0.0, its HTTP interface, its voice detector, its language identification and the batches it builds. It answers two questions the study does not: whether every model of the catalogue works from start to end inside the engine, and what speed and memory to expect from each one there.
 
-![Word error rate, speed and memory in use of each model of the catalogue inside the engine](asset:study-engine-validation-en.svg)
+<img src="asset:study-engine-validation-en.svg" alt="Word error rate, speed and memory in use of each model of the catalogue inside the engine" width="952" height="400" />
 
 ## How the check was made
 

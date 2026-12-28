@@ -1,0 +1,15 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+title Context - Operator
+
+state "SERVICE_RUNNING" as SERVICE_RUNNING
+state "KEYS_PRINTED" as KEYS_PRINTED
+
+[*] -down-> KEYS_PRINTED : createKeys
+KEYS_PRINTED -down-> SERVICE_RUNNING : createKeys
+SERVICE_RUNNING --> SERVICE_RUNNING : operateService
+SERVICE_RUNNING -down-> [*]
+@enduml

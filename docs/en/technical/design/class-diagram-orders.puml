@@ -1,0 +1,73 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+skinparam nodesep 25
+
+class OrderSubscriberService {
+  start()
+  stop()
+  handlers()
+}
+class OrderIntake {
+  accept()
+  drain()
+}
+class OrderIntakeRunner {
+  run()
+}
+class OrderIntakeFailures {
+  settle()
+}
+class RequestsService {
+  submit()
+  submitOrders()
+  provideMedia()
+  cancel()
+  cancelOrders()
+  get()
+  list()
+  result()
+}
+class RequestLedger {
+  open()
+  openFailed()
+  cancel()
+  move()
+  note()
+  askForMedium()
+  askAgainForMedium()
+  renewMedium()
+  giveMedia()
+  startPreparing()
+  readingStarted()
+  prepared()
+  windowStarted()
+  windowStopped()
+  windowDone()
+  replaceMedium()
+  fail()
+  closeWork()
+}
+class EventOutbox {
+  record()
+}
+class MessageGuard {
+  middleware()
+  check()
+}
+
+OrderSubscriberService -down-> OrderIntake
+OrderSubscriberService -down-> MessageGuard
+OrderIntakeRunner -down-> RequestsService
+OrderIntakeRunner -down-> OrderIntakeFailures
+OrderIntakeFailures -down-> RequestLedger
+OrderIntakeFailures -down-> EventOutbox
+RequestsService -down-> RequestLedger
+RequestLedger -down-> EventOutbox
+
+legend
+  Not drawn: what the requests service and the ledger use, in the other views
+end legend
+@enduml

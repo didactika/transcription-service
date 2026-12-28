@@ -1,0 +1,20 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+title Contexto - Solicitante
+
+state "REQUEST_IN_PROGRESS" as REQUEST_IN_PROGRESS
+state "REQUEST_ENDED" as REQUEST_ENDED
+
+[*] -down-> REQUEST_IN_PROGRESS : requestTranscription
+REQUEST_IN_PROGRESS --> REQUEST_IN_PROGRESS : followTranscription
+REQUEST_IN_PROGRESS -down-> REQUEST_ENDED : followTranscription
+REQUEST_IN_PROGRESS -down-> REQUEST_ENDED : cancelTranscription
+REQUEST_ENDED --> REQUEST_ENDED : readResult
+REQUEST_ENDED -down-> [*]
+[*] -down-> CATALOGUE_OPEN : listLanguages
+CATALOGUE_OPEN --> CATALOGUE_OPEN : readContracts
+CATALOGUE_OPEN -down-> [*]
+@enduml

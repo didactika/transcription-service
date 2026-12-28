@@ -2,11 +2,12 @@
 id: UC-003
 name: transcribeMedium
 title: Transcribe a medium
-actor: Requester, Ordering service
+actor: Requester, OrderingService
 package: Transcription
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: TRANSCRIPTION_PLAN, TRANSCRIPTION_WINDOW, TRANSCRIPTION_ASSEMBLY, MEDIA_RELEASE, main.worker
 requirement: RF-002, RF-003, RF-013, RF-014
 includes: 
 extends: 
@@ -157,7 +158,7 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | S9 | A4 and E2 | A secondary language left out; a medium with no supported language rejected | `tests/integration/transcriptions.spec.ts:140`, `tests/unit/domain.spec.ts:21` |
 | S10 | A5 and A8 | Waits while the engine is full; prepares the medium again when the engine lost it | `tests/integration/transcriptions.spec.ts:228`, `engine/tests/test_server.py:135` |
 | S11 | A8 | A lost medium read again once for all the windows | `tests/integration/transcriptions.spec.ts:458` |
-| S12 | A6 | Waits for an engine that is not there, without attempts or failed calls; alert past the grace | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:14` |
+| S12 | A6 | Waits for an engine that is not there, without attempts or failed calls; alert past the grace | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:136` |
 | S13 | A7 | Waits for an operator while the token is refused | `tests/integration/request-lifecycle.spec.ts:124` |
 | S14 | A9 | A new address asked for when the engine lost the medium of a window and the address expired | `tests/integration/transcriptions.spec.ts:480` |
 | S15 | A10 | A loop that does not come back once the piece is split is recovered | `engine/tests/test_loops.py:103` |
@@ -167,7 +168,7 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 | S19 | A10 and A11, counters | Loops found, recovered and cut at `/metrics` | `engine/tests/test_server.py:266` |
 | S20 | A14 and E1 | Fails at once when the address no longer gives access; retries when the medium cannot be reached for now | `tests/integration/transcriptions.spec.ts:215` |
 | S21 | A14 | Gives up on a call past its deadline and keeps its row retrying | `tests/unit/engine-outage.spec.ts:101` |
-| S22 | E3 | `engine_rejected` for a call the engine refuses as not valid | `tests/unit/requests.spec.ts:21` |
+| S22 | E3 | `engine_rejected` for a call the engine refuses as not valid | `tests/unit/requests.spec.ts:125` |
 | S23 | E4 | Request failed and `notification_generated` when a job ends in `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S24 | E5 | A process waiting past the ceiling fails | `tests/unit/worker-limits.spec.ts:74` |
 | S25 | E6 | `event_too_large` once, as a fault of the service | `tests/integration/request-lifecycle.spec.ts:137` |
@@ -184,4 +185,10 @@ Once a request is stored, the work runs by itself in the `worker` and the speech
 
 Behaviour source of truth: [specification.puml](./specification.puml)
 
-![Specification](./specification.svg)
+### The request
+
+![The request](./specification.svg)
+
+### The windows
+
+![The windows](./specification-windows.svg)

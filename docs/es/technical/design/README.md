@@ -56,6 +56,18 @@ El motor, en `engine/speech_engine`, tiene estas partes:
 
 ![Clases de diseño](./class-diagram.svg)
 
+![Clases de diseño: órdenes](./class-diagram-orders.svg)
+
+![Clases de diseño: operaciones y contratos](./class-diagram-operations.svg)
+
+![Clases de diseño: transcripción](./class-diagram-transcription.svg)
+
+![Clases de diseño: worker](./class-diagram-worker.svg)
+
+![Clases de diseño: eventos](./class-diagram-events.svg)
+
+![Clases de diseño: motor de voz](./class-diagram-engine.svg)
+
 ## Componentes
 
 ![Componentes](./components/components.svg)
@@ -69,6 +81,8 @@ Las mismas imágenes se ejecutan con Docker Compose (`etc/compose/docker-compose
 ## Modelo de datos
 
 ![Modelo de datos](./data-model/data-model.svg)
+
+![Modelo de datos: tablas de apoyo](./data-model/data-model-supporting.svg)
 
 | Esquema | Tabla | Guarda | Hasta |
 | --- | --- | --- | --- |
@@ -87,13 +101,13 @@ En `public` solo vive la tabla de migraciones aplicadas, `_prisma_migrations`. L
 
 | ID | Caso de uso | Secuencia |
 | --- | --- | --- |
-| UC-001 | [Pedir una transcripción](./use-cases/requestTranscription/README.md) | [secuencia](./use-cases/requestTranscription/sequence.svg) |
-| UC-002 | [Pedir una transcripción por el bus](./use-cases/orderTranscription/README.md) | [secuencia](./use-cases/orderTranscription/sequence.svg) |
-| UC-003 | [Transcribir un medio](./use-cases/transcribeMedium/README.md) | [secuencia](./use-cases/transcribeMedium/sequence.svg) |
+| UC-001 | [Pedir una transcripción](./use-cases/requestTranscription/README.md) | [secuencia](./use-cases/requestTranscription/sequence.svg), [el guardado](./use-cases/requestTranscription/sequence-store.svg) |
+| UC-002 | [Pedir una transcripción por el bus](./use-cases/orderTranscription/README.md) | [secuencia](./use-cases/orderTranscription/sequence.svg), [la aplicación](./use-cases/orderTranscription/sequence-apply.svg), [el medio](./use-cases/orderTranscription/sequence-media.svg), [los eventos](./use-cases/orderTranscription/sequence-events.svg) |
+| UC-003 | [Transcribir un medio](./use-cases/transcribeMedium/README.md) | [secuencia](./use-cases/transcribeMedium/sequence.svg), [las ventanas](./use-cases/transcribeMedium/sequence-windows.svg), [el ensamblado](./use-cases/transcribeMedium/sequence-assembly.svg) |
 | UC-004 | [Seguir las transcripciones](./use-cases/followTranscription/README.md) | [secuencia](./use-cases/followTranscription/sequence.svg) |
 | UC-005 | [Leer un resultado](./use-cases/readResult/README.md) | [secuencia](./use-cases/readResult/sequence.svg) |
 | UC-006 | [Cancelar una transcripción](./use-cases/cancelTranscription/README.md) | [secuencia](./use-cases/cancelTranscription/sequence.svg) |
 | UC-007 | [Consultar los idiomas](./use-cases/listLanguages/README.md) | [secuencia](./use-cases/listLanguages/sequence.svg) |
-| UC-008 | [Operar el servicio](./use-cases/operateService/README.md) | [secuencia](./use-cases/operateService/sequence.svg) |
+| UC-008 | [Operar el servicio](./use-cases/operateService/README.md) | [secuencia](./use-cases/operateService/sequence.svg), [en segundo plano](./use-cases/operateService/sequence-background.svg) |
 | UC-009 | [Crear claves](./use-cases/createKeys/README.md) | [secuencia](./use-cases/createKeys/sequence.svg) |
 | UC-010 | [Leer los contratos](./use-cases/readContracts/README.md) | [secuencia](./use-cases/readContracts/sequence.svg) |

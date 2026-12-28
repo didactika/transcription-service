@@ -32,3 +32,5 @@ Diseño: [README](../../../design/use-cases/listLanguages/README.md)
 | tells the languages it transcribes and the capacity of the engine | S1, flujo principal | `tests/integration/transcriptions.spec.ts:675` |
 | each model answers for the languages it transcribes here | S2, paso 2 | `engine/tests/test_catalogue.py:114` |
 | languages can be sent to another model | S3, RN-016 | `engine/tests/test_catalogue.py:44` |
+| la protección de las rutas de la API: `401` y `429`, probada con la lista de solicitudes | E1 | `tests/integration/rate-limits.spec.ts:51` |
+| Sin prueba automática de la lista con el motor ausente | E2 | — |

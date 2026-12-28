@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "RequestLedger" as L
+participant "EventPublisher\nService" as P
+database "PostgreSQL" as D
+queue "RabbitMQ" as B
+actor "Ordering service" as O
+
+L -> D : each change saves its\nevent in the outbox\n(A11: transcription_canceled)
+P -> D : claim outbox rows
+P -> B : events by routing key,\nsigned when configured
+alt A12: no queue bound to the routing key
+  P -> D : settled as published
+end
+B -> O : language_detected,\ntranscription_started
+alt E9: rejected or failed
+  B -> O : transcription_failed (reason_code, side)
+else completed (A9: parts; A10: review)
+  B -> O : transcription_completed
+end
+@enduml

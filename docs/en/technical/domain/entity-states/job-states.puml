@@ -2,32 +2,33 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
 
-[*] --> PENDING : queued with a priority\n(UC-001, UC-002, UC-003, UC-008)
-PENDING --> PROCESSING : a worker claims it and holds a lease
-RETRYING --> PROCESSING : available again
-PROCESSING --> COMPLETED : done
-PROCESSING --> RETRYING : retry later, one attempt spent\n(also a run past its maximum runtime)
-PROCESSING --> PENDING : waits (notYet): the engine is full, away or refuses\nthe token, the medium is asked for; no attempt spent
-PROCESSING --> PENDING : the lease expired; one attempt spent
-PROCESSING --> PENDING : the worker stops and releases it
-PROCESSING --> FAILED : attempts run out, a wait past its ceiling,\nor no runner for its type (UC-008)
-PROCESSING --> SKIPPED : its request ended or is gone,\nor its window is gone
-PENDING --> SKIPPED : its request ended (UC-003, UC-006)
-RETRYING --> SKIPPED : its request ended (UC-003, UC-006)
-COMPLETED --> [*]
-FAILED --> [*]
-SKIPPED --> [*]
+state "PENDING" as Pending
+state "PROCESSING" as Processing
+state "RETRYING" as Retrying
+state "COMPLETED" as Completed
+state "FAILED" as Failed
+state "SKIPPED" as Skipped
 
-note right of SKIPPED
-  details.skippedReason:
-  request_canceled, request_failed,
-  request_ended, window_gone
-end note
+[*] -down-> Pending : queued with a priority
+Pending -down-> Processing : a worker claims it
+Retrying -down-> Processing : available again
+Processing -down-> Completed : done
+Processing -up-> Retrying : retry later,\none attempt spent
+Processing -up-> Pending : waits (notYet), lease expired\nor the worker stops
+Processing -down-> Failed : attempts or waits run out,\nor no runner for its type
+Processing -down-> Skipped : its request or window\nis gone or ended
+Pending -down-> Skipped : its request ended
+Retrying -down-> Skipped
+Completed -down-> [*]
+Failed -down-> [*]
+Skipped -down-> [*]
 
-note bottom of FAILED
-  CANCELED and MISSING_INFORMATION exist in
-  ProcessStatus, but no runner of the service
-  ends a job in them.
-end note
+legend
+  SKIPPED, details.skippedReason: request_canceled,
+  request_failed, request_ended, window_gone
+  CANCELED and MISSING_INFORMATION exist in ProcessStatus,
+  but no runner of the service ends a job in them.
+end legend
 @enduml

@@ -1,23 +1,23 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
+hide empty members
 top to bottom direction
 
 class "Requester" as user <<actor>>
 class "Transcriptions API" as api <<boundary>>
-class "Request intake" as intake <<control>>
+class "RequestController" as ctrl <<control>>
 class "Address check" as address <<control>>
 class "Request ledger" as ledger <<control>>
 class "Request" as request <<entity>>
 class "Job" as job <<entity>>
 
-user --> api : 1: POST with address and options
-api --> intake : 2: submit(requester, body)
-intake --> address : 3: may this address be read?
-intake --> request : 4: same request.uuid or tombstone?
-intake --> ledger : 5: open the request
-ledger --> request : 6: QUEUED, waiting for pipeline
-ledger --> job : 7: TRANSCRIPTION_PLAN
-intake ..> api : 8: 201 new, 200 repeated,\n409 or 422 refused
+user -down-> api : 1: POST with address and options
+api -down-> ctrl : 2: [E4, E5, E9] submit(requester, body)
+ctrl -down-> address : 3: [E6] check(url)
+ctrl -down-> request : 4: [A1, E7, E8] findByUuid(uuid)
+ctrl -down-> ledger : 5: [A2] open(rows)
+ledger -down-> request : 6: createQueued()
+ledger -down-> job : 7: enqueue(TRANSCRIPTION_PLAN)
+ctrl .up.> api : 8: [A3] 201 new, 200 repeated,\n[E1, E2, E3] 401, 403, 429
 @enduml

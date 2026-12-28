@@ -6,7 +6,7 @@ order: 55
 
 El estudio comparó los modelos fuera del servicio, cada uno en su propio entorno de ejecución. Esta página mide los mismos modelos a través del motor de voz de este servicio, tal como funciona en un despliegue: la imagen del motor de la versión 1.0.0, su interfaz HTTP, su detector de voz, su identificación del idioma y los lotes que forma. Responde a dos preguntas que el estudio no responde: si cada modelo del catálogo funciona de principio a fin dentro del motor y qué velocidad y memoria cabe esperar de cada uno allí.
 
-![Tasa de error de palabras, velocidad y memoria en uso de cada modelo del catálogo dentro del motor](asset:study-engine-validation-es.svg)
+<img src="asset:study-engine-validation-es.svg" alt="Tasa de error de palabras, velocidad y memoria en uso de cada modelo del catálogo dentro del motor" width="952" height="400" />
 
 ## Cómo se hizo la comprobación
 

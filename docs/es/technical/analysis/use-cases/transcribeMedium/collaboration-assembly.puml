@@ -1,0 +1,22 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+
+class "Worker" as worker <<boundary>>
+class "TranscriptController" as ctrl <<control>>
+class "Constructor de segmentos" as builder <<control>>
+class "Registro de solicitudes" as ledger <<control>>
+class "Transcript" as transcript <<entity>>
+class "Request" as request <<entity>>
+
+worker -down-> ctrl : 16: assemble(request)
+ctrl -down-> builder : 17: build(words)
+ctrl -down-> transcript : 18: [E6] store(segments, review)
+ctrl -down-> ledger : 19: move(request, completed)
+ledger -down-> request : 20: complete()
+legend
+  No dibujado: la planificación y las ventanas, en sus propias vistas
+end legend
+@enduml

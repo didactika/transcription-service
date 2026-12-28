@@ -1,0 +1,40 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+skinparam nodesep 25
+
+class EngineClient {
+  prepare()
+  transcribe()
+  checkOptions()
+  release()
+  capacity()
+}
+class SpeechEngine {
+  prepare()
+  transcribe()
+  release()
+  _without_loops()
+}
+class "loops" as loops <<module>> {
+  find_loops()
+  split_point()
+  without()
+}
+class Catalogue {
+  model_for()
+  supported()
+  options()
+  check()
+}
+
+EngineClient ..> SpeechEngine : engine/v1, token
+SpeechEngine -down-> Catalogue
+SpeechEngine -down-> loops
+
+legend
+  Not drawn: the callers of EngineClient
+end legend
+@enduml

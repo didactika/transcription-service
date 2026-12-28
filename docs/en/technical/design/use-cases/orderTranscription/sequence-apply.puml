@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "OrderIntake\nRunner" as W
+participant "RequestsService" as S
+participant "RequestLedger" as L
+database "PostgreSQL" as D
+
+W -> D : claim the job and up to 199 more
+group one transaction, a savepoint per kind
+  W -> S : cancelOrders, provideMedia, submitOrders
+  S -> L : open: QUEUED + TRANSCRIPTION_PLAN
+  alt A2: request.uuid known or past its retention
+    L -> L : create nothing
+  else E4: address may not be read
+    S -> L : openFailed: REJECTED,\ntranscription_failed
+  else E10: transcript_mode the model cannot write
+    S -> L : open; the engine refuses it later
+  end
+  opt E5: a kind fails
+    W -> S : its orders one by one, each in a savepoint
+    W -> D : the failing order RETRYING
+  end
+  opt E6: out of attempts
+    W -> D : FAILED: retries_exhausted,\nnotification_generated
+  end
+end
+@enduml

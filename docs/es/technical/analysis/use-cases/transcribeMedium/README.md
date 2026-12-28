@@ -20,33 +20,44 @@ Requisitos: [README](../../../requirements/use-cases/transcribeMedium/README.md)
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
 | Worker | boundary | Toma los trabajos de la cola y entrega cada tipo a su ejecutor; reparte los huecos entre las solicitudes. |
-| Plan runner | control | Hace preparar el medio y planifica las ventanas; pide el medio de una orden sin dirección. |
-| Media requests | control | Pide la dirección de un medio, o una nueva cuando dejó de abrir el medio. |
-| Window planner | control | Corta las regiones en ventanas entre pausas. |
-| Window runner | control | Hace transcribir una ventana y guarda sus palabras y su review; vuelve a leer un medio perdido. |
-| Engine outcomes | control | Decide si una llamada fallida espera, se reintenta o hace fallar la solicitud, y lanza las alertas del motor. |
-| Speech engine | boundary | Lee el audio, encuentra regiones e idiomas y ejecuta los modelos. |
-| Loop finder | control | Encuentra bucles de repetición en las palabras de cada trozo, hace volver a decodificar el trozo en dos partes, deja fuera lo que vuelve a repetirse e informa de su tramo. |
-| Assembly runner, Segment builder | control | Unen las palabras en segmentos, reúnen el review de cada ventana y guardan el resultado. |
-| Request ledger | control | Cambia el estado de la solicitud y guarda ventanas, palabras y review, con sus eventos. |
-| Request, Window, Transcript, Review stretch | entity | Lo que se guarda en cada paso. |
+| Ejecutor de planificación | control | Hace preparar el medio y planifica las ventanas; pide el medio de una orden sin dirección. |
+| Peticiones de medios | control | Pide la dirección de un medio, o una nueva cuando dejó de abrir el medio. |
+| Planificador de ventanas | control | Corta las regiones en ventanas entre pausas. |
+| Ejecutor de ventanas | control | Hace transcribir una ventana y guarda sus palabras y su review; vuelve a leer un medio perdido. |
+| Resultados del motor | control | Decide si una llamada fallida espera, se reintenta o hace fallar la solicitud, y lanza las alertas del motor. |
+| Motor de voz | boundary | Lee el audio, encuentra regiones e idiomas y ejecuta los modelos. |
+| Detector de bucles | control | Encuentra bucles de repetición en las palabras de cada trozo, hace volver a decodificar el trozo en dos partes, deja fuera lo que vuelve a repetirse e informa de su tramo. |
+| TranscriptController, Constructor de segmentos | control | Unen las palabras en segmentos, reúnen el review de cada ventana y guardan el resultado. |
+| Registro de solicitudes | control | Cambia el estado de la solicitud y guarda ventanas, palabras y review, con sus eventos. |
+| Request, Window, Transcript, ReviewStretch | entity | Lo que se guarda en cada paso. |
 
 ## Colaboración
 
-![Colaboración](./collaboration.svg)
+### La planificación
+
+![La planificación](./collaboration.svg)
+
+### Las ventanas
+
+![Las ventanas](./collaboration-windows.svg)
+
+### El ensamblado
+
+![El ensamblado](./collaboration-assembly.svg)
 
 ## Caminos
 
 | Camino de la especificación | Mensajes |
 | --- | --- |
-| Flujo principal | 1 a 17 |
-| A1, A9: medio pedido | 2 lo pide a Media requests; el plan espera |
-| A3: sin habla | 6 pasa directamente al montaje (14) |
-| A5-A7, A14, E3-E5: motor lleno, ausente, que rechaza el token o que falla | 4 o 9 responden con un error; Engine outcomes decide |
-| A8: medio perdido | 9 responde `404`; el Window runner repite 3 y después 9 |
-| A10: bucle recuperado | 10 encuentra un bucle; 11 vuelve a decodificar el trozo; las palabras nuevas lo sustituyen |
-| A11: bucle cortado | 11 vuelve a dar bucle; 12 informa del tramo; 13 lo guarda en la ventana |
-| E1, E2, E6: rechazada o fallida | el registro termina la solicitud con su código |
+| Flujo principal | 1, 3 a 10, 13, 14, 16 a 20 |
+| A1, A9: medio pedido | 2 lo pide; la planificación espera |
+| A2, A3, A4: un idioma, sin habla, idioma sin modelo | 5 planifica; sin habla, 6 pasa a 16 |
+| A5, A6, A7, A14: motor lleno, ausente, que rechaza o falla | 13, 15: deciden los resultados |
+| A8: medio perdido | 9 responde `404`; 4 y 9 otra vez |
+| A10, A11, A12: bucles | 10, 11, 12 |
+| A13: sin `review`; A15: solicitud terminada | 14 guarda una vacía; 1 omite el trabajo |
+| E1, E2, E3, E7: rechazada | 4 o 5 terminan la solicitud |
+| E4, E5: sin intentos o esperas; E6: resultado demasiado grande | 15 la falla; 18 la falla |
 
 ## Notas
 

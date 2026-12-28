@@ -21,7 +21,7 @@ Requirements: [README](../../../requirements/use-cases/listLanguages/README.md)
 | --- | --- | --- |
 | Requester | actor | Asks for the languages. |
 | Languages API | boundary | Checks the credential and the scope; answers the list. |
-| Engine client | control | Calls the engine and tells when it does not answer. |
+| ModelController | control | Calls the engine and tells when it does not answer. |
 | Speech engine | boundary | Knows its models and the languages each transcribes here. |
 | Model | entity | A model of the catalogue and its languages. |
 

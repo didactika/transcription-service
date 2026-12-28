@@ -2,6 +2,8 @@
 !theme plain
 skinparam linetype polyline
 skinparam componentStyle rectangle
+top to bottom direction
+skinparam nodesep 10
 
 package "Plano de control (una imagen)" {
   [api] as api
@@ -12,7 +14,7 @@ package "Plano de control (una imagen)" {
 }
 package "Motor de voz (imagen propia)" {
   [engine/v1 server] as server
-  [media, vad, regions] as media
+  [media, vad,\nregions] as media
   [catalogue, models] as models
   [capacity, admission, cache] as capacity
   [engine, loops] as loops
@@ -21,18 +23,18 @@ database "PostgreSQL" as db
 queue "RabbitMQ" as bus
 cloud "Servidor del medio" as host
 
-api --> db
-subscriber --> db
-worker --> db
-publisher --> db
-subscriber <-- bus : órdenes
-publisher --> bus : eventos
-worker --> server : engine/v1, token
-api --> server : capacidad
-server --> media
-server --> models
-server --> capacity
-server --> loops : transcribir, bucles de repetición
-loops --> models : volver a decodificar un trozo
-media --> host : solo audio
+api -down-> db
+subscriber -down-> db
+worker -down-> db
+publisher -down-> db
+subscriber <-down- bus : órdenes
+publisher -down-> bus : eventos
+worker -down-> server : engine/v1, token
+api -down-> server : \n\ncapacidad
+server -down-> media
+server -down-> models
+server -down-> capacity
+server -down-> loops : transcribir
+loops -left-> models : redescodificar un fragmento
+media -down-> host : solo audio
 @enduml

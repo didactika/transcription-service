@@ -1,51 +1,55 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
-actor "Requester" as R
-actor "Ordering service" as O
-participant "TranscriptionsController" as C
-participant "OrderIntakeRunner" as W
+actor "Solicitante" as R
+actor "Servicio\nque ordena" as O
+participant "Transcriptions\nController" as C
+participant "OrderIntake\nRunner" as W
 participant "RequestsService" as S
 participant "RequestLedger" as L
 database "PostgreSQL" as D
 
 alt por HTTP
   R -> C : DELETE /v1/transcriptions/{uuid}
+  alt E1: rechazada; E2: no es un uuid
+    C --> R : 401, 403, 429 o 400
+  end
   C -> S : cancel(requester, uuid)
   S -> D : solicitud por uuid
-  alt no encontrada o no la pidió quien llama
+  alt E3: no existe o no la pidió quien llama
     S --> C : 404 not_found
-    C --> R : 404
   else propia
     S -> L : cancel([uuid], requester)
   end
-else por orden
-  O -> W : cancel_transcription (anotada por el subscriber)
-  W -> S : cancelOrders(uuids), la primera de su lote
+else A1: por orden
+  O -> W : cancel_transcription
+  note over O, W
+  E4: una orden fuera de esquema o mal
+  firmada se confirma y se registra
+end note
+  W -> S : cancelOrders(uuids), primero en su lote
   S -> L : cancel(uuids, order)
 end
 group una transacción
-  L -> D : CANCELED solo mientras está en curso, historial canceled,\ndirección olvidada (una sentencia)
-  alt cancelada ahora
-    L -> D : closeWork: llamadas failed, ventanas borradas,\ntrabajos en cola SKIPPED request_canceled, MEDIA_RELEASE
+  L -> D : CANCELED solo si está en curso, historial,\ndirección olvidada (una sentencia)
+  alt cancelada (A5: una gana)
+    L -> D : closeWork: llamadas fallidas, ventanas borradas,\ntrabajos en cola SKIPPED, MEDIA_RELEASE
     L -> D : transcription_canceled
-  else ya terminada
+  else A2: ya terminada
     L -> L : la deja como está, no publica nada
-  else desconocida y sin lápida (por orden)
-    L -> D : inserta CANCELED canceled_before_arrival,\ntranscription_canceled
-  else lápida
+  else A3: desconocida (por orden)
+    L -> D : insert CANCELED\ncanceled_before_arrival,\ntranscription_canceled
+  else A4: marca de borrado
     L -> L : nada
   end
 end
 opt por HTTP
-  C -> C : audita cancel_transcription
   C --> R : 202 la solicitud tal como está
 end
 note over W, D
-  Un trabajo de la solicitud que se ejecuta mientras tanto la encuentra
-  cancelada al guardar: no cambia nada, se omite, y un medio
-  que preparó se libera.
+  Un trabajo en marcha la encuentra cancelada al
+  guardar: no cambia nada y libera su medio.
 end note
 @enduml

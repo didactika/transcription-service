@@ -1,0 +1,77 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+left to right direction
+skinparam nodesep 25
+
+class ServiceWorker
+class OrderIntakeRunner {
+  run()
+}
+class PlanRunner {
+  run()
+}
+class WindowRunner {
+  run()
+}
+class AssemblyRunner {
+  run()
+}
+class MediaReleaseRunner {
+  run()
+}
+class RetentionRunner {
+  run()
+}
+class MediaRequests {
+  expired()
+  ask()
+  renew()
+  sweep()
+}
+class EngineScheduling
+class RequestLedger {
+  open()
+  openFailed()
+  cancel()
+  move()
+  note()
+  askForMedium()
+  askAgainForMedium()
+  renewMedium()
+  giveMedia()
+  startPreparing()
+  readingStarted()
+  prepared()
+  windowStarted()
+  windowStopped()
+  windowDone()
+  replaceMedium()
+  fail()
+  closeWork()
+}
+class ProcessQueueService
+
+RequestLedger --> ProcessQueueService
+ServiceWorker --> OrderIntakeRunner
+ServiceWorker --> PlanRunner
+ServiceWorker --> WindowRunner
+ServiceWorker --> AssemblyRunner
+ServiceWorker --> MediaReleaseRunner
+ServiceWorker --> RetentionRunner
+ServiceWorker --> MediaRequests
+ServiceWorker --> EngineScheduling
+ServiceWorker --> RequestLedger
+ServiceWorker --> ProcessQueueService
+PlanRunner --> MediaRequests
+PlanRunner --> RequestLedger
+WindowRunner --> MediaRequests
+WindowRunner --> RequestLedger
+MediaRequests --> RequestLedger
+AssemblyRunner --> RequestLedger
+
+legend
+  No dibujado: lo que usa cada ejecutor, en las otras vistas
+end legend
+@enduml

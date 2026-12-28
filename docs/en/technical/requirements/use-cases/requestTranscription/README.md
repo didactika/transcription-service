@@ -7,6 +7,7 @@ package: Requests
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: POST /v1/transcriptions
 requirement: RF-001
 includes: transcribeMedium
 extends: 
@@ -127,7 +128,7 @@ An application has an audio or video file at an address and needs its text, with
 | S6 | E4 | `413` and `415` as problems | `tests/integration/api-edges.spec.ts:79` |
 | S7 | E1 and E3 | Identities counted apart; an address refused before any credential is checked | `tests/integration/rate-limits.spec.ts:36`, `tests/integration/rate-limits.spec.ts:41` |
 | S8 | E7 with `transcriptions:read_all` | `409` instead of the request of another requester | `tests/integration/api-edges.spec.ts:117` |
-| S9 | Step 2 | Defaults filled, language codes lower-cased | `tests/unit/requests.spec.ts:47`, `tests/unit/requests.spec.ts:55` |
+| S9 | Step 2 | Defaults filled, language codes lower-cased | `tests/unit/requests.spec.ts:45`, `tests/unit/requests.spec.ts:53` |
 | S10 | Step 2 | Style and longest piece taken; `verbatim` by default; values off the schema refused with `400` without asking the engine | `tests/unit/requests.spec.ts:155`, `tests/integration/transcript-options.spec.ts:119` |
 | S11 | Step 2, options the model can do | Checked with the engine, stored and shown in the request | `tests/integration/transcript-options.spec.ts:61` |
 | S12 | E9 | `422 option_unsupported` with `allowed` for a piece longer than the clip and for `clean` of a model without it; nothing stored | `tests/integration/transcript-options.spec.ts:97`, `tests/integration/transcript-options.spec.ts:106` |

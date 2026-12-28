@@ -27,26 +27,37 @@ Requirements: [README](../../../requirements/use-cases/transcribeMedium/README.m
 | Engine outcomes | control | Decides whether a failed call waits, retries or fails the request, and raises the alerts of the engine. |
 | Speech engine | boundary | Reads the audio, finds regions and languages, runs the models. |
 | Loop finder | control | Finds repetition loops in the words of each piece, has the piece decoded again in two parts, leaves out what loops again and reports its stretch. |
-| Assembly runner, Segment builder | control | Join the words into segments, gather the review of every window and store the result. |
+| TranscriptController, Segment builder | control | Join the words into segments, gather the review of every window and store the result. |
 | Request ledger | control | Changes the status of the request and keeps windows, words and review, with their events. |
-| Request, Window, Transcript, Review stretch | entity | What is stored at each step. |
+| Request, Window, Transcript, ReviewStretch | entity | What is stored at each step. |
 
 ## Collaboration
 
-![Collaboration](./collaboration.svg)
+### The plan
+
+![The plan](./collaboration.svg)
+
+### The windows
+
+![The windows](./collaboration-windows.svg)
+
+### The assembly
+
+![The assembly](./collaboration-assembly.svg)
 
 ## Paths
 
 | Path of the specification | Messages |
 | --- | --- |
-| Main flow | 1 to 17 |
-| A1, A9: medium asked for | 2 asks the media requests; the plan waits |
-| A3: no speech | 6 goes straight to the assembly (14) |
-| A5-A7, A14, E3-E5: engine full, away, refusing the token, failing | 4 or 9 answer an error; the engine outcomes decide |
-| A8: medium lost | 9 answers `404`; the window runner repeats 3 and then 9 |
-| A10: loop recovered | 10 finds a loop; 11 decodes the piece again; the new words replace it |
-| A11: loop cut | 11 loops again; 12 reports the stretch; 13 keeps it in the window |
-| E1, E2, E6: rejected or failed | the ledger ends the request with its code |
+| Main flow | 1, 3 to 10, 13, 14, 16 to 20 |
+| A1, A9: medium asked for | 2 asks; the plan waits |
+| A2, A3, A4: one language, no speech, language without model | 5 plans; with no speech 6 goes to 16 |
+| A5, A6, A7, A14: engine full, away, refusing, failing | 13, 15: the outcomes decide |
+| A8: medium lost | 9 answers `404`; 4 and 9 again |
+| A10, A11, A12: loops | 10, 11, 12 |
+| A13: no `review`; A15: request ended | 14 stores an empty one; 1 skips |
+| E1, E2, E3, E7: rejected or refused | 4 or 5 end the request |
+| E4, E5: attempts or waits run out; E6: result too large | 15 fails it; 18 fails it |
 
 ## Notes
 

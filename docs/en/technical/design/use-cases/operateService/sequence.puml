@@ -1,44 +1,36 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
 actor "Operator" as O
-participant "OperationsController" as C
+participant "Operations\nController" as C
 participant "OperationsService" as S
-participant "EngineInfoController" as EI
-participant "ServiceWorker" as W
-participant "RetentionRunner" as RR
-participant "MediaRequests" as MR
+participant "EngineInfo\nController" as EI
 participant "speech engine" as E
 database "PostgreSQL" as D
 
 O -> C : GET /health/ready
 C -> S : databaseReady()
-C --> O : 200 or 503
+C --> O : 200, or 503 (E1: the database does not answer)
 O -> C : GET /v1/operations/queue, /metrics
-C -> S : queue(), metrics() or prometheus()
-S -> D : jobs by type and status (reused for five seconds),\ncalls and messages of the last hour
-C --> O : JSON or Prometheus text
+alt E2: credential, operations:read or limit
+  C --> O : 401, 403 or 429
+else
+  C -> S : queue(), metrics() | prometheus()
+  S -> D : jobs by type and status (reused for five seconds),\ncalls and messages of the last hour
+  C --> O : JSON or Prometheus text
+end
 O -> EI : GET /v1/operations/engine
-alt engine away
+alt E3: engine away
   EI --> O : 503 engine_unavailable
 else
   EI --> O : capacity and scheduling
 end
-O -> E : GET /metrics (engine token)
-E --> O : counters, loops found, recovered and cut
-W -> W : idle
-opt every RETENTION_INTERVAL_MS
-  W -> D : queue RETENTION_CLEANUP for each target
-  W -> RR : run(target)
-  RR -> D : delete past retention, in batches;\na deleted request leaves a tombstone
-end
-opt every minute
-  W -> MR : sweep()
-  MR -> D : media_requested again, or fail media_unreachable;\nqueue the plans missing
-end
-alt a job ends in FAILED
-  W -> D : job FAILED; request failed with its code;\nnotification_generated (one transaction)
+O -> E : GET /metrics
+alt E4: no engine token
+  E --> O : 401
+else
+  E --> O : counters; A4: loops cut grows, the\nstretches are in the review of the results
 end
 @enduml

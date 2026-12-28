@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "ServiceWorker" as W
+participant "RetentionRunner" as RR
+participant "MediaRequests" as MR
+participant "EngineAlerts" as AL
+database "PostgreSQL" as D
+
+W -> W : idle
+opt every RETENTION_INTERVAL_MS
+  W -> D : queue RETENTION_CLEANUP for each target
+  W -> RR : run(target)
+  RR -> D : delete past retention, in batches;\na deleted request leaves a tombstone
+end
+opt every minute
+  W -> MR : sweep()
+  MR -> D : media_requested again, or fail\nmedia_unreachable; queue missing plans
+end
+alt A1: a job of a request ends in FAILED
+  W -> D : request failed with its code;\nnotification_generated (one transaction)
+else A2: a job without request ends in FAILED
+  W -> AL : raise the alert only
+end
+opt A3: engine refuses the token or stays away
+  AL -> D : notification_generated\n(engine_unauthorized | engine_unavailable)
+end
+@enduml

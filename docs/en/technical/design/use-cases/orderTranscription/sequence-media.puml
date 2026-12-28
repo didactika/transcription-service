@@ -1,0 +1,36 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "MediaRequests" as MR
+participant "RequestLedger" as L
+participant "OrderIntake\nRunner" as W
+participant "RequestsService" as S
+queue "RabbitMQ" as B
+actor "Ordering service" as O
+
+opt A3: order without media.url, when its turn comes
+  MR -> L : askForMedium: AWAITING_MEDIA
+  L -> B : media_requested (attempt 1)
+  B -> O : media_requested
+  alt A4: the ordering service answers
+    O -> B : provide_media
+    W -> S : provideMedia (A6: newest by fired_at)
+    alt A7: the request does not wait
+      S -> S : change nothing
+    else E8: address may not be read
+      S -> L : fail: REJECTED media_host_not_allowed
+    else accepted
+      S -> L : giveMedia: PREPARING
+    end
+  else A5: no answer in MEDIA_REQUEST_TIMEOUT_MS
+    MR -> L : askAgainForMedium (attempt n + 1)
+  else E7: MEDIA_REQUEST_ATTEMPTS ran out
+    MR -> L : fail: media_unreachable
+  end
+end
+opt A8: the address stopped opening the medium
+  MR -> L : renewMedium: AWAITING_MEDIA
+end
+@enduml

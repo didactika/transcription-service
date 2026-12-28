@@ -2,6 +2,8 @@
 !theme plain
 skinparam linetype polyline
 skinparam componentStyle rectangle
+top to bottom direction
+skinparam nodesep 10
 
 package "Control plane (one image)" {
   [api] as api
@@ -12,7 +14,7 @@ package "Control plane (one image)" {
 }
 package "Speech engine (own image)" {
   [engine/v1 server] as server
-  [media, vad, regions] as media
+  [media, vad,\nregions] as media
   [catalogue, models] as models
   [capacity, admission, cache] as capacity
   [engine, loops] as loops
@@ -21,18 +23,18 @@ database "PostgreSQL" as db
 queue "RabbitMQ" as bus
 cloud "Media host" as host
 
-api --> db
-subscriber --> db
-worker --> db
-publisher --> db
-subscriber <-- bus : orders
-publisher --> bus : events
-worker --> server : engine/v1, token
-api --> server : capacity
-server --> media
-server --> models
-server --> capacity
-server --> loops : transcribe, repetition loops
-loops --> models : decode a piece again
-media --> host : audio only
+api -down-> db
+subscriber -down-> db
+worker -down-> db
+publisher -down-> db
+subscriber <-down- bus : orders
+publisher -down-> bus : events
+worker -down-> server : engine/v1, token
+api -down-> server : \n\ncapacity
+server -down-> media
+server -down-> models
+server -down-> capacity
+server -down-> loops : transcribe
+loops -left-> models : decode a piece again
+media -down-> host : audio only
 @enduml

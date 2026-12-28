@@ -2,11 +2,12 @@
 id: UC-006
 name: cancelTranscription
 title: Cancelar una transcripción
-actor: Requester, Ordering service
+actor: Requester, OrderingService
 package: Requests
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: DELETE /v1/transcriptions/:uuid, {namespace}.cancel_transcription
 requirement: RF-008, RF-006
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Requester, Ordering service |
+| Actor | Solicitante, Servicio que ordena |
 | Actores secundarios | Ninguno: al motor solo se le avisa mediante la liberación del medio. |
-| Paquete | Requests |
+| Paquete | Solicitudes |
 | Objetivo | Detener una solicitud en la que todavía se está trabajando. |
 | Tipo | Principal, esencial |
 | Nivel | Objetivo de usuario |
 | Disparador | `DELETE /v1/transcriptions/{uuid}`, o la orden `<EVENT_NAMESPACE>.cancel_transcription` |
 | Requisito | RF-008, RF-006 |
-| Entidades del dominio | Request, Window, Job, Medium, Message |
+| Entidades del dominio | Solicitud, Ventana, Trabajo, Medio, Mensaje |
 
 ## Contexto
 
@@ -40,9 +41,9 @@ Un solicitante ya no necesita un texto, o un servicio que ordena retira su orden
 
 | Interesado | Interés |
 | --- | --- |
-| Requester, Ordering service | El trabajo se detiene en el momento y no cuesta nada más; un resultado ya hecho nunca se pierde por una cancelación tardía; un evento dice que se canceló. |
+| Solicitante, Servicio que ordena | El trabajo se detiene en el momento y no cuesta nada más; un resultado ya hecho nunca se pierde por una cancelación tardía; un evento dice que se canceló. |
 | Otros solicitantes | Nadie más puede cancelar sus solicitudes, ni siquiera con `transcriptions:read_all`. |
-| Operator | Una solicitud cancelada no deja atrás ningún trabajo, llamada al motor ni audio en caché. |
+| Operador | Una solicitud cancelada no deja atrás ningún trabajo, llamada al motor ni audio en caché. |
 
 ## Precondiciones
 

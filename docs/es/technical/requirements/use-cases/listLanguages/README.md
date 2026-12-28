@@ -7,6 +7,7 @@ package: Catalogue
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: GET /v1/languages
 requirement: RF-009
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Requester |
+| Actor | Solicitante |
 | Actores secundarios | Ninguno: el motor forma parte del sistema. |
-| Paquete | Catalogue |
+| Paquete | Catálogo |
 | Objetivo | Saber qué idiomas transcribe el servicio antes de pedir. |
 | Tipo | Principal, de apoyo |
 | Nivel | Objetivo de usuario |
 | Disparador | `GET /v1/languages` |
 | Requisito | RF-009 |
-| Entidades del dominio | Model |
+| Entidades del dominio | Modelo |
 
 ## Contexto
 
@@ -40,8 +41,8 @@ Los idiomas dependen de los modelos que configuró el operador. Un solicitante l
 
 | Interesado | Interés |
 | --- | --- |
-| Requester | Saber antes de pedir si un idioma se transcribirá, y con qué modelo. |
-| Operator | La lista sigue a los modelos configurados, sin nada que mantener al día a mano. |
+| Solicitante | Saber antes de pedir si un idioma se transcribirá, y con qué modelo. |
+| Operador | La lista sigue a los modelos configurados, sin nada que mantener al día a mano. |
 
 ## Precondiciones
 

@@ -36,7 +36,17 @@ Análisis: [README](../../../analysis/use-cases/transcribeMedium/README.md)
 
 ## Secuencia
 
-![Secuencia](./sequence.svg)
+### La planificación
+
+![La planificación](./sequence.svg)
+
+### Las ventanas
+
+![Las ventanas](./sequence-windows.svg)
+
+### El ensamblado
+
+![El ensamblado](./sequence-assembly.svg)
 
 ## Contratos
 

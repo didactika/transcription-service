@@ -1,36 +1,29 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
+hide empty members
 top to bottom direction
 
-class "Ordering service" as user <<actor>>
-class "Order consumer" as consumer <<boundary>>
-class "Message guard" as guard <<control>>
-class "Worker" as worker <<boundary>>
-class "Request intake" as intake <<control>>
-class "Address check" as address <<control>>
-class "Media requests" as media <<control>>
-class "Request ledger" as ledger <<control>>
-class "Event outbox" as outbox <<control>>
-class "Event relay" as relay <<boundary>>
-class "Request" as request <<entity>>
+class "Servicio que ordena" as orderer <<actor>>
+class "Consumidor de órdenes" as consumer <<boundary>>
+class "Guardián de mensajes" as guard <<control>>
+class "RequestController" as ctrl <<control>>
+class "Comprobación de direcciones" as address <<control>>
+class "Registro de solicitudes" as ledger <<control>>
 class "Job" as job <<entity>>
 class "Message" as message <<entity>>
+class "Request" as request <<entity>>
+class "Worker" as worker <<boundary>>
 
-user --> consumer : 1: transcribe_media o provide_media
-consumer --> message : 2: bandeja de entrada: ¿ya vista?
-consumer --> guard : 3: firma, media.url sellado
-consumer --> job : 4: orden válida anotada como ORDER_INTAKE
-worker --> intake : 5: un lote de órdenes
-intake --> intake : 6: tipo a tipo, en puntos de guardado
-intake --> address : 7: ¿se puede leer esta dirección?
-intake --> ledger : 8: abrir, abrir rechazada o dar el medio
-ledger --> request : 9: QUEUED con su plan,\nREJECTED o PREPARING
-worker --> media : 10: A3: turno de una solicitud sin dirección
-media --> ledger : 11: AWAITING_MEDIA, media_requested
-ledger --> outbox : 12: eventos de cada cambio
-outbox --> message : 13: guardados con el cambio
-relay --> message : 14: enviados al bus
-relay ..> user : 15: media_requested, language_detected,\ntranscription_*
+orderer -down-> consumer : 1: transcribe_media
+consumer -down-> message : 2: [A1]\nfindInInbox(messageId)
+consumer -down-> guard : 3: [E1] check(order)
+consumer -down-> job : 4: [E2, E3]\nrecordIntake(order)
+worker -down-> ctrl : 5: [E5, E6]\nsubmitOrders(orders)
+ctrl -down-> address : 6: [E4] check(url)
+ctrl -down-> ledger : 7: [A2] open(rows)
+ledger -down-> request : 8: [E10] createQueued()
+legend
+  No dibujado: el medio pedido y los eventos, en sus propias vistas
+end legend
 @enduml

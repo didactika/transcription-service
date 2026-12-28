@@ -21,10 +21,10 @@ Requirements: [README](../../../requirements/use-cases/readResult/README.md)
 | --- | --- | --- |
 | Requester | actor | Asks for the result in a format. |
 | Transcriptions API | boundary | Checks the credential, the scope and the query; returns the result with its content type. |
-| Request reader | control | Checks visibility, status and expiry. |
+| RequestController | control | Checks visibility, status and expiry. |
 | Request views | control | Writes the JSON result, with `review` and the words when asked for. |
 | Subtitle formats | control | Writes WebVTT, SubRip and text. |
-| Request, Transcript, Review stretch | entity | The request, its stored segments and words, and the stretches left out. |
+| Request, Transcript, ReviewStretch | entity | The request, its stored segments and words, and the stretches left out. |
 
 ## Collaboration
 
@@ -34,9 +34,12 @@ Requirements: [README](../../../requirements/use-cases/readResult/README.md)
 
 | Path of the specification | Messages |
 | --- | --- |
-| Main flow, A3, A4 | 1, 2, 3, 4, 5 |
+| Main flow | 1, 2, 3, 4, 5 |
 | A1, A2: subtitles or text | 1, 2, 3, 4, 6 |
-| E3-E4: not visible or not completed | 3 answers `404` or `409` |
+| A3, A4: review, words | 5, 5a |
+| A5: `transcriptions:read_all` | 3 finds any request |
+| E1, E2: credential, query | 2 refused |
+| E3, E4: not visible or not completed | 3 answers `404` or `409` |
 | E5: past its retention | 4 finds no transcript; `410` |
 
 ## Notes

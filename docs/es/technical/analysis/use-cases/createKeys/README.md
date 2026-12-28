@@ -19,10 +19,11 @@ Requisitos: [README](../../../requirements/use-cases/createKeys/README.md)
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Operator | actor | Ejecuta el comando e instala las entradas. |
-| keys command | boundary | Lee los argumentos e imprime. |
-| Key factory | control | Valida los argumentos y crea secretos y pares de claves. |
-| Credential, Message keys | entity | Lo que se imprime. |
+| Operador | actor | Ejecuta el comando e instala las entradas. |
+| CreateKeysCommand | boundary | Lee los argumentos e imprime. |
+| CredentialController | control | Valida los argumentos y crea secretos y pares de claves. |
+| Credential | entity | Lo que se imprime. |
+| MessageKeys | control | Crea los pares de firma y de cifrado de las claves de eventos. |
 
 ## Colaboración
 
@@ -34,7 +35,8 @@ Requisitos: [README](../../../requirements/use-cases/createKeys/README.md)
 | --- | --- |
 | Flujo principal | 1, 2, 3, 5 |
 | A1: claves de eventos | 1, 2, 4, 5 |
-| E1-E2 | 2 rechaza; el comando termina con 1 |
+| A2: se quita una entrada | sin mensaje: el servicio recarga el fichero de claves |
+| E1, E2 | 2 rechaza; el comando sale con 1 |
 
 ## Notas
 

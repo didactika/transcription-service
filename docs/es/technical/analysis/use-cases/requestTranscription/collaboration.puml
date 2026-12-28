@@ -1,23 +1,23 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
+hide empty members
 top to bottom direction
 
-class "Requester" as user <<actor>>
-class "Transcriptions API" as api <<boundary>>
-class "Request intake" as intake <<control>>
-class "Address check" as address <<control>>
-class "Request ledger" as ledger <<control>>
+class "Solicitante" as user <<actor>>
+class "API de transcripciones" as api <<boundary>>
+class "RequestController" as ctrl <<control>>
+class "Comprobación de direcciones" as address <<control>>
+class "Registro de solicitudes" as ledger <<control>>
 class "Request" as request <<entity>>
 class "Job" as job <<entity>>
 
-user --> api : 1: POST con dirección y opciones
-api --> intake : 2: submit(requester, body)
-intake --> address : 3: ¿se puede leer esta dirección?
-intake --> request : 4: ¿mismo request.uuid o lápida?
-intake --> ledger : 5: abre la solicitud
-ledger --> request : 6: QUEUED, esperando pipeline
-ledger --> job : 7: TRANSCRIPTION_PLAN
-intake ..> api : 8: 201 nueva, 200 repetida,\n409 o 422 rechazada
+user -down-> api : 1: POST con dirección y opciones
+api -down-> ctrl : 2: [E4, E5, E9] submit(requester, body)
+ctrl -down-> address : 3: [E6] check(url)
+ctrl -down-> request : 4: [A1, E7, E8] findByUuid(uuid)
+ctrl -down-> ledger : 5: [A2] open(rows)
+ledger -down-> request : 6: createQueued()
+ledger -down-> job : 7: enqueue(TRANSCRIPTION_PLAN)
+ctrl .up.> api : 8: [A3] 201 nueva, 200 repetida,\n[E1, E2, E3] 401, 403, 429
 @enduml

@@ -112,7 +112,7 @@ The real recordings have no human transcript, so no WER can be computed on them.
 
 ## Summary of the results
 
-![Word error rate, speed and peak memory of each speech model in its best measured setting](asset:study-speech-models-en.svg)
+<img src="asset:study-speech-models-en.svg" alt="Word error rate, speed and peak memory of each speech model in its best measured setting" width="1082" height="424" />
 
 *Each model in its best measured setting, on five minutes of read speech in each of five languages. The first row is the default of the service; the last, the setup in use before the study.*
 

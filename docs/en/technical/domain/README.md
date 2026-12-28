@@ -80,6 +80,8 @@ State diagram of a request. `completed`, `rejected`, `failed` and `canceled` are
 
 ![Lifecycle of a request](./entity-states/entity-states.svg)
 
+![States of a request being worked on](./entity-states/entity-states-active.svg)
+
 State diagram of a job of the queue.
 
 ![Lifecycle of a job](./entity-states/job-states.svg)

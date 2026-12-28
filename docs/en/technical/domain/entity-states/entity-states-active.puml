@@ -1,0 +1,33 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+
+skinparam nodesep 10
+state "queued" as Queued
+state "awaiting_media" as AwaitingMedia
+state "preparing" as Preparing
+state "prepared" as Prepared
+state "transcribing" as Transcribing
+state "assembling" as Assembling
+
+[*] -down-> Queued
+Queued -down-> AwaitingMedia : media_requested:\nits turn came\nwithout address\n(UC-003)
+Queued -down-> Preparing : its turn came\n(UC-003)
+AwaitingMedia -down-> Preparing : media_provided\n(UC-002)
+Preparing -up-> AwaitingMedia : media_expired,\norders only\n(UC-003)
+Preparing -down-> Prepared : medium cut\ninto windows\n(UC-003)
+Preparing -down-> Assembling : no speech\n(UC-003)
+Prepared -down-> Transcribing : the first window\nstarts its call\n(UC-003)
+Transcribing -down-> Assembling : the last window\nis done (UC-003)
+Assembling -down-> [*]
+
+legend
+  Within a status, stage and waiting_for say more.
+  An order whose address stopped opening the
+  medium in prepared or transcribing keeps its
+  status and waits for the requester.
+  Not drawn: the ends of a request
+end legend
+@enduml

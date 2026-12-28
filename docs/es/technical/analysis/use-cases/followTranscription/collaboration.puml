@@ -1,17 +1,17 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
+hide empty members
 top to bottom direction
 
-class "Requester" as user <<actor>>
-class "Transcriptions API" as api <<boundary>>
-class "Request reader" as reader <<control>>
-class "Request views" as views <<control>>
+class "Solicitante" as user <<actor>>
+class "API de transcripciones" as api <<boundary>>
+class "RequestController" as ctrl <<control>>
+class "Vistas de la solicitud" as views <<control>>
 class "Request" as request <<entity>>
 
-user --> api : 1: lee una por uuid, o lista
-api --> reader : 2: get(uuid) o list(filtros, página o cursor)
-reader --> request : 3: solo las del solicitante,\nsalvo read_all; las más nuevas primero
-reader --> views : 4: status, stage, waiting_for, medio,\nventanas, historial, idiomas, fallo
+user -down-> api : 1: consulta una por uuid, o lista
+api -down-> ctrl : 2: get(uuid) | list(query)
+ctrl -down-> request : 3: [A1] findVisible(requester)
+ctrl -down-> views : 4: transcription(request)
 @enduml

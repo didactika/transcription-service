@@ -21,7 +21,7 @@ Requirements: [README](../../../requirements/use-cases/cancelTranscription/READM
 | --- | --- | --- |
 | Requester, Ordering service | actor | Cancel over HTTP or by order. |
 | Transcriptions API, Order consumer | boundary | Receive the cancellation. |
-| Request intake | control | Checks that the caller asked for the request, or applies the cancellations of a batch first. |
+| RequestController | control | Checks that the caller asked for the request, or applies the cancellations of a batch first. |
 | Request ledger | control | The only place that changes the status of a request; closes its work. |
 | Request, Window, Job, Message | entity | What the cancellation changes or forgets, and its event. A transcript is never erased by it. |
 
@@ -33,12 +33,14 @@ Requirements: [README](../../../requirements/use-cases/cancelTranscription/READM
 
 | Path of the specification | Messages |
 | --- | --- |
-| Main flow | 1, 2, 3, 4, 5, 6, 7 |
-| A1: by order | 1b, 2b, 3, 4, 5, 6, 7 |
-| A2, A5: already ended | 4 changes nothing; nothing published |
-| A3: before its order | 4b creates the request canceled; 7 |
-| A4: past its retention | 4 finds the tombstone; nothing |
-| E3: another requester | 3 finds it not owned; `404` |
+| Main flow | 1 to 7 |
+| A1: by order | 1b, 2b |
+| A2: already ended; A5: canceled at once | 4a finds nothing to change |
+| A3: cancellation first | 4b |
+| A4: past its retention | 4 does nothing |
+| E1, E2: credential, uuid | 1 refused |
+| E3: not the caller’s | 3 answers `404` |
+| E4: order not readable | 1b is acknowledged |
 
 ## Notes
 

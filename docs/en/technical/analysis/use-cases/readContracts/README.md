@@ -21,7 +21,7 @@ Requirements: [README](../../../requirements/use-cases/readContracts/README.md)
 | --- | --- | --- |
 | Requester | actor | Asks for a contract. |
 | Contracts API | boundary | Checks the credential and the scope; answers the document in JSON or YAML. |
-| Contract documents | control | Reads the documents of `CONTRACTS_DIR` and names the deployment as the server of the OpenAPI document. |
+| ReadContractsController | control | Reads the documents of `CONTRACTS_DIR` and names the deployment as the server of the OpenAPI document. |
 | Message | entity | The orders and events the AsyncAPI document describes. |
 
 ## Collaboration
@@ -32,8 +32,9 @@ Requirements: [README](../../../requirements/use-cases/readContracts/README.md)
 
 | Path of the specification | Messages |
 | --- | --- |
-| Main flow, A1, A2 | 1, 2, 3 |
-| E1 | 1 refused |
+| Main flow | 1, 2, 3 |
+| A1, A2 | 3 |
+| E1 | 2 refuses |
 | E2 | 3 finds no file; `404` |
 
 ## Notes

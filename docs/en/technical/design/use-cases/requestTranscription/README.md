@@ -34,7 +34,13 @@ Analysis: [README](../../../analysis/use-cases/requestTranscription/README.md)
 
 ## Sequence
 
-![Sequence](./sequence.svg)
+### Checking the request
+
+![Checking the request](./sequence.svg)
+
+### Storing it
+
+![Storing it](./sequence-store.svg)
 
 ## Contracts
 

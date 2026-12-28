@@ -2,11 +2,12 @@
 id: UC-006
 name: cancelTranscription
 title: Cancel a transcription
-actor: Requester, Ordering service
+actor: Requester, OrderingService
 package: Requests
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: DELETE /v1/transcriptions/:uuid, {namespace}.cancel_transcription
 requirement: RF-008, RF-006
 includes: 
 extends: 

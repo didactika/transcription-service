@@ -34,7 +34,21 @@ Análisis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 
 ## Secuencia
 
-![Secuencia](./sequence.svg)
+### Anotación de una orden
+
+![Anotación de una orden](./sequence.svg)
+
+### Aplicación de un lote
+
+![Aplicación de un lote](./sequence-apply.svg)
+
+### El medio pedido
+
+![El medio pedido](./sequence-media.svg)
+
+### Los eventos
+
+![Los eventos](./sequence-events.svg)
 
 ## Contratos
 

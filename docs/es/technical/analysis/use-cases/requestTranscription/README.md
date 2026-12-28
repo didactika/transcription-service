@@ -19,11 +19,11 @@ Requisitos: [README](../../../requirements/use-cases/requestTranscription/README
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Requester | actor | Pide con una dirección y unas opciones. |
-| Transcriptions API | boundary | Comprueba la credencial y el permiso, recibe la solicitud y responde con su vista. |
-| Request intake | control | Valida el cuerpo, aplica la idempotencia y hace guardar la solicitud con su trabajo de planificación. |
-| Address check | control | Decide si una dirección se puede leer. |
-| Request ledger | control | Crea la solicitud en `queued` con su historial y encola su planificación, en una sola transacción. |
+| Solicitante | actor | Pide con una dirección y unas opciones. |
+| API de transcripciones | boundary | Comprueba la credencial y el permiso, recibe la solicitud y responde con su vista. |
+| RequestController | control | Valida el cuerpo, aplica la idempotencia y hace guardar la solicitud con su trabajo de planificación. |
+| Comprobación de direcciones | control | Decide si una dirección se puede leer. |
+| Registro de solicitudes | control | Crea la solicitud en `queued` con su historial y encola su planificación, en una sola transacción. |
 | Request, Job | entity | La solicitud guardada y el trabajo que la planifica. |
 
 ## Colaboración
@@ -34,12 +34,13 @@ Requisitos: [README](../../../requirements/use-cases/requestTranscription/README
 
 | Camino de la especificación | Mensajes |
 | --- | --- |
-| Flujo principal | 1, 2, 3, 4, 5, 6, 7 |
-| A1, A2: `request.uuid` repetido | 4 lo encuentra; 8 responde `200` |
-| E1-E3: credencial, permiso, límite | la API rechaza 1 |
-| E4-E5: cuerpo | la recepción rechaza 2 (`400`, `413`, `415`) |
-| E6: dirección | 3 responde "no"; `422` |
-| E7-E8: `request.uuid` de otro solicitante o pasado su retención | 4 lo encuentra; `409` |
+| Flujo principal | 1 a 8 |
+| A1, A2: `request.uuid` repetido | 4 o 5 lo encuentran; 8 responde `200` |
+| A3: motor ausente para las opciones | 2 sigue |
+| E1, E2, E3: credencial, permiso, límite | la API rechaza 1 |
+| E4, E5, E9: cuerpo y opciones | 2 se rechaza (`400`, `413`, `415`, `422`) |
+| E6: dirección | 3 responde que no; `422` |
+| E7, E8: `request.uuid` de otro o ya borrado | 4 lo encuentra; `409` |
 
 ## Notas
 

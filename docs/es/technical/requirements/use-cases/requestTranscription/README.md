@@ -7,6 +7,7 @@ package: Requests
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: POST /v1/transcriptions
 requirement: RF-001
 includes: transcribeMedium
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Requester |
+| Actor | Solicitante |
 | Actores secundarios | El motor de voz, solo para comprobar opciones distintas de las predeterminadas; aquí no se abre el medio: el motor lo lee más tarde, en [Transcribir un medio](../transcribeMedium/README.md). |
-| Paquete | Requests |
+| Paquete | Solicitudes |
 | Objetivo | Convertir en texto el habla de un medio situado en una dirección HTTPS. |
 | Tipo | Principal, esencial |
 | Nivel | Objetivo de usuario |
 | Disparador | `POST /v1/transcriptions` |
 | Requisito | RF-001 |
-| Entidades del dominio | Request, Medium, Job, Credential |
+| Entidades del dominio | Solicitud, Medio, Trabajo, Credencial |
 
 ## Contexto
 
@@ -40,10 +41,10 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 
 | Interesado | Interés |
 | --- | --- |
-| Requester | Una sola solicitud por `request.uuid`, la envíe las veces que la envíe; enterarse en el momento, sin que se guarde nada, cuando se rechaza la dirección o el cuerpo. |
+| Solicitante | Una sola solicitud por `request.uuid`, la envíe las veces que la envíe; enterarse en el momento, sin que se guarde nada, cuando se rechaza la dirección o el cuerpo. |
 | Otros solicitantes | Su `request.uuid` nunca se puede ocupar ni leer por esta ruta. |
-| Operator | Una dirección no válida no cuesta ningún trabajo ni ninguna llamada al motor; cada solicitud creada deja una entrada de auditoría sin contenido ni credenciales. |
-| Media host | Nunca se le pide una dirección que el servicio no deba leer. |
+| Operador | Una dirección no válida no cuesta ningún trabajo ni ninguna llamada al motor; cada solicitud creada deja una entrada de auditoría sin contenido ni credenciales. |
+| Servidor del medio | Nunca se le pide una dirección que el servicio no deba leer. |
 
 ## Precondiciones
 
@@ -127,7 +128,7 @@ Una aplicación tiene un archivo de audio o vídeo en una dirección y necesita 
 | S6 | E4 | `413` y `415` como problemas | `tests/integration/api-edges.spec.ts:79` |
 | S7 | E1 y E3 | Identidades contadas por separado; una dirección rechazada antes de comprobar ninguna credencial | `tests/integration/rate-limits.spec.ts:36`, `tests/integration/rate-limits.spec.ts:41` |
 | S8 | E7 con `transcriptions:read_all` | `409` en lugar de la solicitud de otro solicitante | `tests/integration/api-edges.spec.ts:117` |
-| S9 | Paso 2 | Valores por defecto rellenados, códigos de idioma en minúsculas | `tests/unit/requests.spec.ts:47`, `tests/unit/requests.spec.ts:55` |
+| S9 | Paso 2 | Valores por defecto rellenados, códigos de idioma en minúsculas | `tests/unit/requests.spec.ts:45`, `tests/unit/requests.spec.ts:53` |
 | S10 | Paso 2 | Estilo y tramo más largo aceptados; `verbatim` por defecto; valores no válidos rechazados con `400` sin preguntar al motor | `tests/unit/requests.spec.ts:155`, `tests/integration/transcript-options.spec.ts:119` |
 | S11 | Paso 2, opciones admitidas | Comprobadas con el motor, guardadas y mostradas en la solicitud | `tests/integration/transcript-options.spec.ts:61` |
 | S12 | E9 | `422 option_unsupported` con `allowed` para un tramo más largo que el clip y para `clean` en un modelo sin él; nada guardado | `tests/integration/transcript-options.spec.ts:97`, `tests/integration/transcript-options.spec.ts:106` |

@@ -2,31 +2,26 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "cancelTranscription" as cancelTranscription {
-  state " " as Start
-  state " " as Found
-  state " " as Canceled
-  state " " as Unchanged
-  state " " as Refused
+  state "Cancel asked for" as Asked
+  state "Request found" as Found
+  state "Canceled" as Canceled
+  state "Unchanged" as Unchanged
+  state "Refused" as Refused
 
-  [*] --> Start
-  Start --> Found : Requester sends DELETE; System checks credential, scope and that the caller asked for it
-  Start --> Refused : E1-E3: System answers 401, 403, 429, 400 or 404
-  Start --> Found : A1: Ordering service publishes cancel_transcription; System applies it with its batch
-  Start --> Refused : E4: System acknowledges an order it cannot read
-  Found --> Canceled : System moves a request still being worked on to canceled, closes its work, queues the release, saves transcription_canceled
-  Found --> Unchanged : A2, A5: System leaves a request that already ended as it is, with its result
-  Found --> Unchanged : A4: System does nothing for a request past its retention
-  Found --> Canceled : A3: System stores a request not known yet as canceled_before_arrival
-  Canceled --> [*] : System answers 202 over HTTP; a running job finds it canceled and changes nothing
-  Unchanged --> [*] : System answers 202 with the request as it is; publishes nothing
+  [*] --> Asked
+  Asked --> Found : Requester sends\nDELETE, or (A1) the\nordering service\npublishes\ncancel_transcription;\nSystem checks who may\ncancel it
+  Asked --> Refused : E1, E2, E3: System\nanswers 401, 403, 429,\n400 or 404; E4: it\nacknowledges an\nunreadable order
+  Found --> Canceled : System cancels a\nrequest still worked\non, closes its work\nand saves\ntranscription_canceled\n(A5: only one\ncancellation wins)
+  Found --> Unchanged : A2: System leaves a\nrequest that already\nended as it is; A4: it\ndoes nothing past its\nretention
+  Found --> Canceled : A3: System stores an\nunknown request as\ncanceled_before_arrival
+  Canceled --> [*] : System answers 202\nover HTTP
+  Unchanged --> [*] : System publishes\nnothing
   Refused --> [*]
-
-  note on link
-    Requester: DELETE /v1/transcriptions/{uuid}
-    Ordering service: cancel_transcription
-  end note
 }
-
+note "Requester: DELETE /v1/transcriptions/{uuid}\nOrdering service: cancel_transcription" as N
 @enduml

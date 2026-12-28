@@ -1,260 +1,75 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
-left to right direction
+hide empty members
+top to bottom direction
+skinparam nodesep 25
 
-package "requests, contracts, operations (HTTP)" {
-  class TranscriptionsController {
-    create()
-    list()
-    get()
-    result()
-    cancel()
-  }
-  class OptionsCheck {
-    verify()
-  }
-  class EngineInfoController {
-    languages()
-    capacity()
-  }
-  class OperationsController {
-    queue()
-    metrics()
-    live()
-    ready()
-  }
-  class ContractsController {
-    openapiJson()
-    openapiYaml()
-    asyncapiJson()
-    asyncapiYaml()
-  }
-  class OperationsService {
-    queue()
-    metrics()
-    prometheus()
-    databaseReady()
-  }
-  class ContractDocuments {
-    document()
-    yaml()
-  }
+class TranscriptionsController {
+  create()
+  list()
+  get()
+  result()
+  cancel()
+}
+class OptionsCheck {
+  verify()
+}
+class EngineInfoController {
+  languages()
+  capacity()
+}
+class RequestsService {
+  submit()
+  submitOrders()
+  provideMedia()
+  cancel()
+  cancelOrders()
+  get()
+  list()
+  result()
+}
+class RequestViews {
+  transcription()
+  result()
+}
+class SubtitleFormats {
+  vtt()
+  srt()
+  text()
+}
+class MediaAddress {
+  check()
+}
+class RequestLedger {
+  open()
+  openFailed()
+  cancel()
+  move()
+  note()
+  askForMedium()
+  askAgainForMedium()
+  renewMedium()
+  giveMedia()
+  startPreparing()
+  readingStarted()
+  prepared()
+  windowStarted()
+  windowStopped()
+  windowDone()
+  replaceMedium()
+  fail()
+  closeWork()
 }
 
-package "orders" {
-  class OrderSubscriberService {
-    start()
-    stop()
-    handlers()
-  }
-  class OrderIntake {
-    accept()
-    drain()
-  }
-}
+TranscriptionsController -down-> RequestsService
+TranscriptionsController -down-> OptionsCheck
+RequestsService -down-> MediaAddress
+RequestsService -down-> RequestLedger
+RequestsService -down-> RequestViews
+RequestsService -down-> SubtitleFormats
 
-package "requests" {
-  class OrderIntakeRunner {
-    run()
-  }
-  class OrderIntakeFailures {
-    settle()
-  }
-  class RequestsService {
-    submit()
-    submitOrders()
-    provideMedia()
-    cancel()
-    cancelOrders()
-    get()
-    list()
-    result()
-  }
-  class RequestLedger {
-    open()
-    openFailed()
-    cancel()
-    move()
-    note()
-    askForMedium()
-    askAgainForMedium()
-    renewMedium()
-    giveMedia()
-    startPreparing()
-    readingStarted()
-    prepared()
-    windowStarted()
-    windowStopped()
-    windowDone()
-    replaceMedium()
-    fail()
-    closeWork()
-  }
-  class RequestViews {
-    transcription()
-    result()
-  }
-  class FailureSides {
-    isCode()
-    of()
-    statusOf()
-  }
-  class MediaAddress {
-    check()
-  }
-}
-
-package "transcription, planning, assembly" {
-  class PlanRunner {
-    run()
-  }
-  class WindowRunner {
-    run()
-  }
-  class AssemblyRunner {
-    run()
-  }
-  class MediaReleaseRunner {
-    run()
-  }
-  class MediaRequests {
-    expired()
-    ask()
-    renew()
-    sweep()
-  }
-  class EngineOutcomes {
-    judge()
-  }
-  class EngineAlerts {
-    raise()
-  }
-  class WindowPlanner {
-    plan()
-  }
-  class SegmentBuilder {
-    build()
-  }
-  class SubtitleFormats {
-    vtt()
-    srt()
-    text()
-  }
-  class TranscriptParts {
-    canonical()
-    fingerprint()
-    split()
-  }
-}
-
-package "worker, queue, cliente del motor" {
-  class ServiceWorker
-  class RetentionRunner {
-    run()
-  }
-  class ProcessQueueService
-  class EngineClient {
-    prepare()
-    transcribe()
-    checkOptions()
-    release()
-    capacity()
-  }
-  class EngineScheduling
-}
-
-package "events" {
-  class EventOutbox {
-    record()
-  }
-  class EventPublisherService {
-    start()
-  }
-  class MessageGuard {
-    middleware()
-    check()
-  }
-  class MessageSigner
-  class MessageKeys
-  class EventCrypto
-}
-
-package "speech_engine (Python)" {
-  class SpeechEngine {
-    prepare()
-    transcribe()
-    release()
-    _without_loops()
-  }
-  class "loops" as loops <<module>> {
-    find_loops()
-    split_point()
-    without()
-  }
-  class Catalogue {
-    model_for()
-    supported()
-    options()
-    check()
-  }
-}
-
-TranscriptionsController --> RequestsService
-TranscriptionsController --> OptionsCheck
-OptionsCheck --> EngineClient
-EngineInfoController --> EngineClient
-EngineInfoController --> EngineScheduling
-OperationsController --> OperationsService
-ContractsController --> ContractDocuments
-OrderSubscriberService --> OrderIntake
-OrderSubscriberService --> MessageGuard
-OrderIntakeRunner --> RequestsService
-OrderIntakeRunner --> OrderIntakeFailures
-OrderIntakeFailures --> RequestLedger
-OrderIntakeFailures --> EventOutbox
-RequestsService --> MediaAddress
-RequestsService --> RequestLedger
-RequestsService --> RequestViews
-RequestsService --> SubtitleFormats
-RequestLedger --> EventOutbox
-RequestLedger --> ProcessQueueService
-RequestLedger --> FailureSides
-ServiceWorker --> OrderIntakeRunner
-ServiceWorker --> PlanRunner
-ServiceWorker --> WindowRunner
-ServiceWorker --> AssemblyRunner
-ServiceWorker --> MediaReleaseRunner
-ServiceWorker --> RetentionRunner
-ServiceWorker --> MediaRequests
-ServiceWorker --> EngineScheduling
-ServiceWorker --> RequestLedger
-ServiceWorker --> ProcessQueueService
-PlanRunner --> EngineClient
-PlanRunner --> WindowPlanner
-PlanRunner --> MediaRequests
-PlanRunner --> EngineOutcomes
-PlanRunner --> RequestLedger
-WindowRunner --> EngineClient
-WindowRunner --> MediaRequests
-WindowRunner --> EngineOutcomes
-WindowRunner --> RequestLedger
-MediaRequests --> RequestLedger
-EngineOutcomes --> EngineAlerts
-EngineOutcomes --> FailureSides
-EngineAlerts --> EventOutbox
-AssemblyRunner --> SegmentBuilder
-AssemblyRunner --> TranscriptParts
-AssemblyRunner --> RequestLedger
-AssemblyRunner --> EventOutbox
-MediaReleaseRunner --> EngineClient
-EventOutbox --> MessageSigner
-EventPublisherService ..> EventOutbox : envía lo que guardó
-MessageGuard --> MessageKeys
-MessageGuard --> EventCrypto : verificar, abrir
-MessageSigner --> EventCrypto : firmar
-EngineClient ..> SpeechEngine : engine/v1, token
-SpeechEngine --> Catalogue
-SpeechEngine --> loops
+legend
+  No dibujado: las órdenes, las operaciones y contratos, la transcripción, el worker, los eventos y el motor, en sus propias vistas
+end legend
 @enduml

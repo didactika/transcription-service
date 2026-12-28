@@ -2,11 +2,12 @@
 id: UC-003
 name: transcribeMedium
 title: Transcribir un medio
-actor: Requester, Ordering service
+actor: Requester, OrderingService
 package: Transcription
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: TRANSCRIPTION_PLAN, TRANSCRIPTION_WINDOW, TRANSCRIPTION_ASSEMBLY, MEDIA_RELEASE, main.worker
 requirement: RF-002, RF-003, RF-013, RF-014
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Requester, Ordering service |
+| Actor | Solicitante, Servicio que ordena |
 | Actores secundarios | Media host, que sirve el audio al motor; Operator, que recibe `notification_generated` cuando el motor necesita ayuda o un trabajo falla definitivamente. |
-| Paquete | Transcription |
+| Paquete | Transcripción |
 | Objetivo | Convertir el habla de una solicitud guardada en segmentos, cada uno en su idioma, dejando fuera lo que el modelo de voz solo pudo escribir como un bucle. |
 | Tipo | Secundario, esencial |
 | Nivel | Subfunción |
 | Disparador | El `worker` toma el trabajo `TRANSCRIPTION_PLAN` de una solicitud en `queued` cuando le llega el turno. |
 | Requisito | RF-002, RF-003, RF-013, RF-014 |
-| Entidades del dominio | Request, Medium, Region, Window, Segment, Review stretch, Transcript, Model, Job |
+| Entidades del dominio | Solicitud, Medio, Región, Ventana, Segmento, Tramo de revisión, Transcripción, Modelo, Trabajo |
 
 ## Contexto
 
@@ -40,10 +41,10 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 
 | Interesado | Interés |
 | --- | --- |
-| Requester, Ordering service | Un resultado cuyos segmentos nunca mezclan dos idiomas, sin ruido repetido, y una lista de los tramos dejados fuera para revisarlos; un desenlace, bueno o malo, con su motivo y su lado. |
+| Solicitante, Servicio que ordena | Un resultado cuyos segmentos nunca mezclan dos idiomas, sin ruido repetido, y una lista de los tramos dejados fuera para revisarlos; un desenlace, bueno o malo, con su motivo y su lado. |
 | Persona que lee los subtítulos | Un texto que sigue el habla, nunca una palabra repetida cientos de veces. |
-| Operator | El motor nunca se queda sin memoria; las caídas y un token rechazado hacen esperar el trabajo, no fallar, y lanzan una alerta; los fallos del servicio se distinguen de los del solicitante. |
-| Media host | Su medio se lee una vez, solo su audio, y solo en una dirección que el servicio puede leer. |
+| Operador | El motor nunca se queda sin memoria; las caídas y un token rechazado hacen esperar el trabajo, no fallar, y lanzan una alerta; los fallos del servicio se distinguen de los del solicitante. |
+| Servidor del medio | Su medio se lee una vez, solo su audio, y solo en una dirección que el servicio puede leer. |
 
 ## Precondiciones
 
@@ -157,7 +158,7 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 | S9 | A4 y E2 | Un idioma secundario se deja fuera; un medio sin ningún idioma admitido se rechaza | `tests/integration/transcriptions.spec.ts:140`, `tests/unit/domain.spec.ts:21` |
 | S10 | A5 y A8 | Espera mientras el motor está lleno; vuelve a preparar el medio cuando el motor lo perdió | `tests/integration/transcriptions.spec.ts:228`, `engine/tests/test_server.py:135` |
 | S11 | A8 | Un medio perdido se vuelve a leer una sola vez para todas las ventanas | `tests/integration/transcriptions.spec.ts:458` |
-| S12 | A6 | Espera a un motor que no está, sin intentos ni llamadas fallidas; alerta pasado el margen | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:14` |
+| S12 | A6 | Espera a un motor que no está, sin intentos ni llamadas fallidas; alerta pasado el margen | `tests/unit/engine-outage.spec.ts:75`, `tests/integration/transcriptions.spec.ts:504`, `tests/unit/requests.spec.ts:136` |
 | S13 | A7 | Espera a un operador mientras se rechaza el token | `tests/integration/request-lifecycle.spec.ts:124` |
 | S14 | A9 | Se pide una nueva dirección cuando el motor perdió el medio de una ventana y la dirección caducó | `tests/integration/transcriptions.spec.ts:480` |
 | S15 | A10 | Se recupera un bucle que no vuelve a aparecer una vez partido el trozo | `engine/tests/test_loops.py:103` |
@@ -167,7 +168,7 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 | S19 | A10 y A11, contadores | Bucles encontrados, recuperados y cortados en `/metrics` | `engine/tests/test_server.py:266` |
 | S20 | A14 y E1 | Falla de inmediato cuando la dirección ya no da acceso; reintenta cuando el medio no está accesible por ahora | `tests/integration/transcriptions.spec.ts:215` |
 | S21 | A14 | Abandona una llamada pasado su plazo y mantiene su fila en reintento | `tests/unit/engine-outage.spec.ts:101` |
-| S22 | E3 | `engine_rejected` para una llamada que el motor rechaza por no válida | `tests/unit/requests.spec.ts:21` |
+| S22 | E3 | `engine_rejected` para una llamada que el motor rechaza por no válida | `tests/unit/requests.spec.ts:125` |
 | S23 | E4 | Solicitud fallida y `notification_generated` cuando un trabajo termina en `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S24 | E5 | Un proceso que espera más allá del techo falla | `tests/unit/worker-limits.spec.ts:74` |
 | S25 | E6 | `event_too_large` una sola vez, como fallo del servicio | `tests/integration/request-lifecycle.spec.ts:137` |
@@ -184,4 +185,10 @@ Una vez guardada la solicitud, el trabajo avanza solo en el `worker` y en el mot
 
 Fuente de verdad del comportamiento: [specification.puml](./specification.puml)
 
-![Especificación](./specification.svg)
+### La solicitud
+
+![La solicitud](./specification.svg)
+
+### Las ventanas
+
+![Las ventanas](./specification-windows.svg)

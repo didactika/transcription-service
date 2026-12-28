@@ -1,37 +1,43 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
 actor "Requester" as R
-participant "TranscriptionsController" as C
+participant "Transcriptions\nController" as C
 participant "RequestsService" as S
 participant "RequestViews" as V
-participant "HalPages" as H
 database "PostgreSQL" as D
 
 R -> C : GET /v1/transcriptions/{uuid}
-C -> S : get(requester, uuid)
-S -> D : request by uuid
-alt not found or of another requester (without read_all)
-  S --> C : 404 not_found
-else visible
-  S -> V : transcription(request)
-  C --> R : 200 status, stage, waiting_for,\nhistory, languages, windows, failure
+alt E1: refused, E2: over the limit
+  C --> R : 401, 403 or 429
+else E3: not a uuid
+  C --> R : 400
+else accepted
+  C -> S : get(requester, uuid)
+  S -> D : request by uuid\n(A1: read_all sees all)
+  alt E4: not found or of another requester
+    C --> R : 404 not_found
+  else visible
+    S -> V : transcription(request)
+    C --> R : 200 status, stage, waiting_for,\nhistory, languages, windows, failure
+  end
 end
-R -> C : GET /v1/transcriptions?status=&reference=&page= or &cursor=
+R -> C : GET /v1/transcriptions?status=&reference=
 C -> C : TranscriptionListQuerySchema.parse(query)
-alt query not valid
+alt E5: query not valid
   C --> R : 400 invalid_request
+else valid
+  C -> S : list(requester, query)
+  alt E6: cursor not written by the service
+    S --> C : 400 invalid_request
+  else A2: no page and no cursor, or by page
+    S -> D : count, and one page newest first
+  else by cursor
+    S -> D : one page past the position of the cursor;\nthe total travels in the cursor
+  end
+  C -> C : HalPages.page(slice, url)
+  C --> R : 200 HAL: data, pagination, _links
 end
-C -> S : list(requester, query)
-alt both page and cursor, or a cursor not written by the service
-  S --> C : 400 invalid_request
-else by page
-  S -> D : count, and one page newest first by offset
-else by cursor
-  S -> D : one page past the position of the cursor;\nthe total travels in the cursor
-end
-C -> H : page(slice, url)
-C --> R : 200 HAL: data, pagination, _links
 @enduml

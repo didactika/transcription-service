@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+
+class "Ordering service" as orderer <<actor>>
+class "Order consumer" as consumer <<boundary>>
+class "Worker" as worker <<boundary>>
+class "Media requests" as media <<control>>
+class "RequestController" as ctrl <<control>>
+class "Request ledger" as ledger <<control>>
+class "Request" as request <<entity>>
+
+worker -down-> media : 9: [A3]\nask(request)
+media -down-> ledger : 10: [A5, E7]\naskAgainForMedium(request)\n15: [A8]\nrenewMedium(request)
+ledger -down-> request : 11: awaitMedium()
+orderer -down-> consumer : 12: [A4] provide_media
+consumer -down-> ctrl : 13: [A6, A7] provideMedia(orders)
+ctrl -down-> ledger : 14: [E8] giveMedia(request)
+legend
+  Not drawn: recording the order and the events, in their own views
+end legend
+@enduml

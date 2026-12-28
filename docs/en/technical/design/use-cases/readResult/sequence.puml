@@ -1,37 +1,40 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
 actor "Requester" as R
-participant "TranscriptionsController" as C
+participant "Transcriptions\nController" as C
 participant "RequestsService" as S
 participant "RequestViews" as V
 participant "SubtitleFormats" as F
 database "PostgreSQL" as D
 
 R -> C : GET /v1/transcriptions/{uuid}/result?format=&words=
+alt E1: credential, scope or limit
+  C --> R : 401, 403 or 429
+end
 C -> C : ResultQuerySchema.parse(query)
-alt query not valid
+alt E2: not a uuid, or query not valid
   C --> R : 400 invalid_request
 end
 C -> S : result(requester, uuid, query)
-S -> D : request by uuid
-alt not found or of another requester
+S -> D : request by uuid\n(A5: read_all sees all)
+alt E3: not found or of another requester
   S --> C : 404 not_found
-else not completed
+else E4: not completed
   S --> C : 409 result_not_ready
 else completed
   S -> D : transcript of the request
-  alt past its retention
+  alt E5: past its retention
     S --> C : 410 result_expired
-  else format json
+  else format=json
     S -> V : result(request, transcript, words)
-    V --> S : segments, review, words when asked, metrics
+    V --> S : segments, review (A3), words when asked\n(A4: empty list), metrics
     C --> R : 200 application/json
-  else format vtt, srt or text
-    S -> F : vtt(segments), srt(segments) or text(segments)
-    C --> R : 200 text/vtt, application/x-subrip or text/plain
+  else A1: format=vtt, A2: srt or text
+    S -> F : vtt() | srt() | text()
+    C --> R : 200 text/vtt,\napplication/x-subrip\n| text/plain
   end
 end
 @enduml

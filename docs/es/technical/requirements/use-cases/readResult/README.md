@@ -7,6 +7,7 @@ package: Requests
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: GET /v1/transcriptions/:uuid/result
 requirement: RF-005, RF-013
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Requester |
+| Actor | Solicitante |
 | Actores secundarios | Ninguno. |
-| Paquete | Requests |
+| Paquete | Solicitudes |
 | Objetivo | Obtener el texto de una solicitud completada en el formato que se necesite, y saber qué tramos se dejaron fuera para revisar. |
 | Tipo | Principal, esencial |
 | Nivel | Objetivo de usuario |
 | Disparador | `GET /v1/transcriptions/{uuid}/result` |
 | Requisito | RF-005, RF-013 |
-| Entidades del dominio | Transcript, Segment, Review stretch |
+| Entidades del dominio | Transcripción, Segmento, Tramo de revisión |
 
 ## Contexto
 
@@ -40,7 +41,7 @@ Cuando una solicitud está completada, su resultado se puede leer como JSON con 
 
 | Interesado | Interés |
 | --- | --- |
-| Requester | El resultado en el formato que necesita, la misma huella lo lea quien lo lea, y los tramos que revisar antes de publicar los subtítulos. |
+| Solicitante | El resultado en el formato que necesita, la misma huella lo lea quien lo lea, y los tramos que revisar antes de publicar los subtítulos. |
 | Persona que lee los subtítulos | Subtítulos que marcan las líneas que están en otro idioma. |
 | Otros solicitantes | Sus resultados siguen siendo invisibles. |
 

@@ -2,32 +2,34 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "requestTranscription" as requestTranscription {
-  state " " as Start
-  state " " as Identified
-  state " " as Valid
-  state " " as Readable
-  state " " as Free
-  state " " as Stored
-  state " " as Repeated
-  state " " as Refused
+  state "Request sent" as Sent
+  state "Identified" as Identified
+  state "Body valid" as Valid
+  state "Address allowed" as Readable
+  state "Uuid free" as Free
+  state "Stored" as Stored
+  state "Repeated" as Repeated
+  state "Refused" as Refused
 
-  [*] --> Start
-  Start --> Identified : Requester sends POST /v1/transcriptions; System identifies the credential and its scope
-  Start --> Refused : E1-E3: System answers 401, 403 or 429
-  Identified --> Valid : System validates the body and fills the defaults
-  Identified --> Refused : E4-E5: System answers 413, 415 or 400
-  Identified --> Refused : E9: System answers 422 option_unsupported with allowed
-  Valid --> Readable : System checks the address
-  Valid --> Refused : E6: System answers 422 media_host_not_allowed
-  Readable --> Free : System finds no request and no tombstone with the request.uuid
-  Readable --> Repeated : A1: System finds the request of the same requester
-  Readable --> Refused : E7-E8: System answers 409 request_uuid_taken or request_uuid_expired
-  Free --> Stored : System stores the request queued and its plan in one transaction, records the audit entry
-  Free --> Repeated : A2: System finds that a call sent at the same time stored it first
-  Stored --> [*] : System answers 201; Transcribe a medium goes on
-  Repeated --> [*] : System answers 200 with the stored request
+  [*] --> Sent
+  Sent --> Identified : Requester sends POST\n/v1/transcriptions;\nSystem identifies\ncredential and scope
+  Sent --> Refused : E1, E2, E3: System\nanswers 401, 403 or\n429
+  Identified --> Valid : System validates the\nbody and fills the\ndefaults (A3: takes it\nif the engine cannot\ncheck options)
+  Identified --> Refused : E4, E5: System answers\n413, 415 or 400; E9:\nit answers 422\noption_unsupported\nwith allowed
+  Valid --> Readable : System checks the\naddress
+  Valid --> Refused : E6: System answers 422\nmedia_host_not_allowed
+  Readable --> Free : System finds no\nrequest and no\ntombstone with the\nrequest.uuid
+  Readable --> Repeated : A1: System finds the\nrequest of the same\nrequester
+  Readable --> Refused : E7, E8: System answers\n409 request_uuid_taken\nor\nrequest_uuid_expired
+  Free --> Stored : System stores the\nrequest queued and its\nplan in one\ntransaction
+  Free --> Repeated : A2: a call sent at the\nsame time stored it\nfirst
+  Stored --> [*] : System answers 201
+  Repeated --> [*] : System answers 200\nwith the stored\nrequest
   Refused --> [*]
 }
 

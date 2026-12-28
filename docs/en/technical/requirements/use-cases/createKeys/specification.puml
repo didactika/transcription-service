@@ -2,28 +2,26 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "createKeys" as createKeys {
-  state " " as Start
-  state " " as ServiceKey
-  state " " as Installed
-  state " " as EventKeys
-  state " " as Refused
+  state "Command run" as Run
+  state "Service key printed" as ServiceKey
+  state "Event keys printed" as EventKeys
+  state "Key accepted" as Installed
+  state "Refused" as Refused
 
-  [*] --> Start
-  Start --> ServiceKey : Operator runs keys with an id, scopes and an optional expiry; System prints the key and its entry
-  Start --> EventKeys : A1: Operator runs keys --event-keys with the namespace; System prints both key pairs and their entries
-  Start --> Refused : E1-E2: System prints the error for a bad id, scope, date or namespace and exits with 1
-  ServiceKey --> Installed : Operator adds the entry to AUTH_KEYS_FILE; System takes it within AUTH_KEYS_RELOAD_SECONDS
+  [*] --> Run
+  Run --> ServiceKey : Operator runs keys\nwith an id, scopes and\nan optional expiry;\nSystem prints the key\nand its entry
+  Run --> EventKeys : A1: Operator runs keys\n--event-keys with the\nnamespace; System\nprints both key pairs
+  Run --> Refused : E1, E2: System prints\nwhat is wrong in the\nid, scopes, date or\nnamespace and exits\nwith 1
+  ServiceKey --> Installed : Operator adds the\nentry to\nAUTH_KEYS_FILE; System\ntakes it
   Installed --> [*]
-  Installed --> [*] : A2: Operator removes the entry; System stops accepting the key without restarting
+  Installed --> [*] : A2: Operator removes\nthe entry; System\nstops accepting the\nkey
   EventKeys --> [*]
   Refused --> [*]
-
-  note on link
-    Operator: node dist/main.keys.js
-    System: prints the keys and exits
-  end note
 }
 
 @enduml

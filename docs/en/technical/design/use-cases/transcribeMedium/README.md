@@ -36,7 +36,17 @@ Analysis: [README](../../../analysis/use-cases/transcribeMedium/README.md)
 
 ## Sequence
 
-![Sequence](./sequence.svg)
+### The plan
+
+![The plan](./sequence.svg)
+
+### The windows
+
+![The windows](./sequence-windows.svg)
+
+### The assembly
+
+![The assembly](./sequence-assembly.svg)
 
 ## Contracts
 

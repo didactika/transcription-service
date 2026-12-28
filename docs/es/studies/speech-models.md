@@ -8,7 +8,7 @@ Esta página recoge los resultados de la comparación entre modelos de voz: 39 c
 
 Las condiciones son las de la [Visión general del estudio](page:studies/overview). En resumen: una estación de trabajo con un procesador Intel Core i9-14900KF y sin tarjeta gráfica; cada modelo por separado en un contenedor de 20 núcleos y 8 GB; una transcripción en 8 hilos; a cada modelo se le indicó el idioma real de la grabación.
 
-![Tasa de error de palabras, velocidad y memoria máxima de cada modelo de voz en su mejor ajuste medido](asset:study-speech-models-es.svg)
+<img src="asset:study-speech-models-es.svg" alt="Tasa de error de palabras, velocidad y memoria máxima de cada modelo de voz en su mejor ajuste medido" width="1082" height="424" />
 
 *Cada modelo en su mejor ajuste medido, sobre cinco minutos de habla leída en cada uno de cinco idiomas. La primera fila es el modelo por defecto del servicio; la última, la configuración en uso antes del estudio.*
 

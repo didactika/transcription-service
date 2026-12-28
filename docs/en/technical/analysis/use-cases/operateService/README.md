@@ -21,24 +21,31 @@ Requirements: [README](../../../requirements/use-cases/operateService/README.md)
 | --- | --- | --- |
 | Operator | actor | Reads health, figures and counters; answers the alerts. |
 | Operations API, Languages API | boundary | Health, queue, metrics and engine capacity with its scheduling. |
-| Speech engine | boundary | Its own counters at `/metrics`, the loops among them. |
-| Operations reader | control | Computes the figures from the queue, the calls to the engine and the metrics of the bus. |
+| Engine metrics API | boundary | Its own counters at `/metrics`, the loops among them. |
+| JobController | control | Computes the figures from the queue, the calls to the engine and the metrics of the bus. |
 | Worker, Retention runner, Media requests | control | Run the retention and the media sweep when idle, and report failed jobs. |
 | Request ledger, Event outbox | control | Fail the request of a failed job and save `notification_generated`. |
 | Job, Request, Transcript, Message | entity | What is counted, deleted or told. |
 
 ## Collaboration
 
-![Collaboration](./collaboration.svg)
+### What the operator reads
+
+![What the operator reads](./collaboration.svg)
+
+### What the worker does on its own
+
+![What the worker does on its own](./collaboration-background.svg)
 
 ## Paths
 
 | Path of the specification | Messages |
 | --- | --- |
 | Main flow | 1 to 9 |
-| A1-A2: a job FAILED | 10, 11 |
-| A3: engine alerts | 11 from the engine outcomes of UC-003 |
-| E1-E4 | 1, 2 or 4 refused |
+| A1: a job of a request FAILED | 10, 11, 12 |
+| A2: a job without request FAILED; A3: engine alerts | 11, 12 |
+| A4: loops cut | 4 |
+| E1, E2, E3, E4 | 1, 2 or 4 refused |
 
 ## Notes
 

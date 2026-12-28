@@ -1,0 +1,97 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+skinparam nodesep 25
+
+class PlanRunner {
+  run()
+}
+class WindowRunner {
+  run()
+}
+class AssemblyRunner {
+  run()
+}
+class MediaReleaseRunner {
+  run()
+}
+class MediaRequests {
+  expired()
+  ask()
+  renew()
+  sweep()
+}
+class EngineOutcomes {
+  judge()
+}
+class EngineAlerts {
+  raise()
+}
+class WindowPlanner {
+  plan()
+}
+class SegmentBuilder {
+  build()
+}
+class TranscriptParts {
+  canonical()
+  fingerprint()
+  split()
+}
+class EngineClient {
+  prepare()
+  transcribe()
+  checkOptions()
+  release()
+  capacity()
+}
+class RequestLedger {
+  open()
+  openFailed()
+  cancel()
+  move()
+  note()
+  askForMedium()
+  askAgainForMedium()
+  renewMedium()
+  giveMedia()
+  startPreparing()
+  readingStarted()
+  prepared()
+  windowStarted()
+  windowStopped()
+  windowDone()
+  replaceMedium()
+  fail()
+  closeWork()
+}
+class FailureSides {
+  isCode()
+  of()
+  statusOf()
+}
+
+RequestLedger -down-> FailureSides
+PlanRunner -down-> EngineClient
+PlanRunner -down-> WindowPlanner
+PlanRunner -down-> MediaRequests
+PlanRunner -down-> EngineOutcomes
+PlanRunner -down-> RequestLedger
+WindowRunner -down-> EngineClient
+WindowRunner -down-> MediaRequests
+WindowRunner -down-> EngineOutcomes
+WindowRunner -down-> RequestLedger
+MediaRequests -down-> RequestLedger
+EngineOutcomes -down-> EngineAlerts
+EngineOutcomes -down-> FailureSides
+AssemblyRunner -down-> SegmentBuilder
+AssemblyRunner -down-> TranscriptParts
+AssemblyRunner -down-> RequestLedger
+MediaReleaseRunner -down-> EngineClient
+
+legend
+  No dibujado: el worker y los eventos, en sus propias vistas
+end legend
+@enduml

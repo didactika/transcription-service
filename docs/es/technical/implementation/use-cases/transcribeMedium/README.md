@@ -55,7 +55,7 @@ Diseño: [README](../../../design/use-cases/transcribeMedium/README.md)
 | Regiones y sus idiomas | motor | `engine/speech_engine/regions.py:91`, `engine/speech_engine/regions.py:117`, `engine/speech_engine/vad.py` | sí |
 | Catálogo de modelos (`select`) | motor | `engine/speech_engine/catalogue.py:127`, `engine/speech_engine/library.py` | sí |
 | Adaptadores de los modelos | motor | `engine/speech_engine/models/` | sí |
-| Huecos, hilos y lotes | motor | `engine/speech_engine/capacity.py:129`, `engine/speech_engine/admission.py:26` | sí |
+| Huecos, hilos y lotes | motor | `engine/speech_engine/capacity.py:131`, `engine/speech_engine/admission.py:26` | sí |
 | Interfaz HTTP del motor | motor | `engine/speech_engine/server.py:39` | sí |
 | Migración `transcript_review` | base de datos | `src/database/prisma/migrations/20261216233000_transcript_review/migration.sql:2` | sí |
 
@@ -83,7 +83,7 @@ Diseño: [README](../../../design/use-cases/transcribeMedium/README.md)
 | reads a lost medium again once for all the windows of its request | S11, A8 | `tests/integration/transcriptions.spec.ts:458` |
 | only waits for an engine that is not there, however long it lasts, and leaves no row of the call | S12, A6 | `tests/unit/engine-outage.spec.ts:75` |
 | waits without spending attempts nor writing failed calls while the engine restarts | S12, A6 | `tests/integration/transcriptions.spec.ts:504` |
-| waits while the engine is not there, keeping when this job first found it away, and alerts past the grace | S12, A6 | `tests/unit/requests.spec.ts:14` |
+| waits while the engine is not there, keeping when this job first found it away, and alerts past the grace | S12, A6 | `tests/unit/requests.spec.ts:136` |
 | waits for an operator, without failing the request nor spending attempts, while the engine refuses the token | S13, A7 | `tests/integration/request-lifecycle.spec.ts:124` |
 | asks for a new address when the engine lost the medium of a window and the address expired | S14, A9 | `tests/integration/transcriptions.spec.ts:480` |
 | a loop that does not come back once the piece is split is recovered | S15, A10, RN-021 | `engine/tests/test_loops.py:103` |
@@ -98,10 +98,10 @@ Diseño: [README](../../../design/use-cases/transcribeMedium/README.md)
 | gives an empty review when nothing was left out, also from an engine that does not report it | S18, A13 | `tests/integration/transcriptions.spec.ts:185` |
 | the metrics count repetition loops found, recovered and cut | S19 | `engine/tests/test_server.py:266` |
 | fails at once when the address no longer gives access, and retries when the medium cannot be reached for now | S20, A14, E1 | `tests/integration/transcriptions.spec.ts:215` |
-| tries again when the engine failed or the medium cannot be reached for now | A14 | `tests/unit/requests.spec.ts:112` |
+| tries again when the engine failed or the medium cannot be reached for now | A14 | `tests/unit/requests.spec.ts:110` |
 | gives up on a call that keeps answering past its deadline, and keeps its row retrying | S21, A14 | `tests/unit/engine-outage.spec.ts:101` |
-| ends the request when the medium is not acceptable | E1 | `tests/unit/requests.spec.ts:122` |
-| ends the request at once, with engine_rejected, when the engine refuses the call as not valid | S22, E3 | `tests/unit/requests.spec.ts:21` |
+| ends the request when the medium is not acceptable | E1 | `tests/unit/requests.spec.ts:120` |
+| ends the request at once, with engine_rejected, when the engine refuses the call as not valid | S22, E3 | `tests/unit/requests.spec.ts:125` |
 | rejects for what only the requester can change, and fails for what the service could not do | RN-018 | `tests/unit/requests.spec.ts:195` |
 | fails the request and publishes notification_generated when one of its jobs ends in FAILED | S23, E4, RN-012 | `tests/integration/worker.spec.ts:61` |
 | fails a process that keeps waiting past the ceiling instead of waiting for ever | S24, E5 | `tests/unit/worker-limits.spec.ts:74` |
@@ -117,3 +117,4 @@ Diseño: [README](../../../design/use-cases/transcribeMedium/README.md)
 | the candidates come from the environment without repetitions | S31, RN-016 | `engine/tests/test_catalogue.py:63` |
 | a caller that goes away frees its download and is counted as abandoned | A15 | `engine/tests/test_server.py:245` |
 | a reading may take only time in proportion to the length of the medium | A14 | `engine/tests/test_media.py:167` |
+| falla con `option_unsupported` la orden que el modelo no puede escribir o cortar | E7 | `tests/integration/transcript-options.spec.ts:142`, `tests/integration/transcript-options.spec.ts:163` |

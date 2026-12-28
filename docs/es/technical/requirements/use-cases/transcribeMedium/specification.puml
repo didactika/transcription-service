@@ -2,47 +2,33 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "transcribeMedium" as transcribeMedium {
-  state " " as Queued
-  state " " as AwaitingMedium
-  state " " as Preparing
-  state " " as Planned
-  state " " as Windows
-  state " " as Decoded
-  state " " as Assembled
-  state " " as Completed
-  state " " as Ended
+  state "En cola" as Queued
+  state "Esperando el medio" as Awaiting
+  state "Medio en preparación" as Preparing
+  state "Ventanas en cola" as Windows
+  state "Rechazada o fallida" as Ended
+  state "Ensamblando" as Assembling
 
   [*] --> Queued
-  note on link
-    Worker: TRANSCRIPTION_PLAN, TRANSCRIPTION_WINDOW,
-    TRANSCRIPTION_ASSEMBLY, MEDIA_RELEASE
-    Motor: prepare, transcribe, release
-  end note
-  Queued --> Preparing : Sistema deja entrar la solicitud en la tubería y pide al motor que prepare el medio
-  Queued --> AwaitingMedium : A1: Sistema publica media_requested para una orden sin dirección
-  AwaitingMedium --> Preparing : A1: Servicio que ordena da la dirección con provide_media
-  Preparing --> Preparing : A5-A7, A14: Sistema espera a un motor lleno, ausente o que rechaza, o reintenta
-  Preparing --> AwaitingMedium : A9: Sistema pide una nueva dirección que abra el medio
-  Preparing --> Ended : E1-E3: Sistema rechaza un medio ilegible, idiomas sin modelo o una llamada rechazada
-  Preparing --> Planned : Servidor del medio sirve el audio; Sistema encuentra regiones e idiomas (A2: se toma el único idioma esperado)
-  Planned --> Assembled : A3: Sistema completa un medio sin habla sin segmentos
-  Planned --> Windows : Sistema corta el habla en ventanas, encola un trabajo por ventana, publica language_detected (A4: idiomas sin modelo fuera)
-  Windows --> Windows : A5-A7, A14: Sistema espera o reintenta; A8: vuelve a leer un medio perdido
-  Windows --> AwaitingMedium : A9: Sistema pide una nueva dirección; las ventanas esperan
-  Windows --> Decoded : Sistema transcribe las regiones de una ventana, cada una con el modelo de su idioma
-  Decoded --> Decoded : A10: Sistema vuelve a decodificar en dos partes un trozo con un bucle
-  Decoded --> Windows : Sistema no encuentra bucles (A12: búsqueda desactivada) y guarda las palabras y el review de la ventana (A13: review vacío)
-  Decoded --> Windows : A11: Sistema deja fuera el bucle que volvió e informa de su tramo en review
-  Windows --> Assembled : Sistema pasa la solicitud a assembling cuando termina la última ventana
-  Windows --> Ended : E3-E5: Sistema hace fallar la solicitud cuando se rechaza la llamada o se agotan los intentos o las esperas
-  Assembled --> Completed : Sistema guarda los segmentos, la huella y el review, publica transcription_completed en partes
-  Assembled --> Ended : E6: Sistema hace fallar un resultado que no se puede cortar en eventos
-  Completed --> [*] : Sistema libera el audio
-  Ended --> [*] : Sistema publica transcription_failed y libera el audio
-  Queued --> [*] : A15: Sistema omite el trabajo de una solicitud que terminó
-
+  Queued --> Preparing : Sistema deja entrar la\nsolicitud y pide al\nmotor que prepare el\nmedio
+  Queued --> Awaiting : A1: Sistema publica\nmedia_requested para\nuna orden sin\ndirección
+  Awaiting --> Preparing : Servicio que ordena da\nla dirección con\nprovide_media
+  Preparing --> Preparing : A5, A6, A7, A14:\nSistema espera a un\nmotor lleno, ausente o\nque rechaza, o\nreintenta
+  Preparing --> Awaiting : A9: Sistema pide una\ndirección nueva que\nabra el medio
+  Preparing --> Ended : E1, E2, E3, E7:\nSistema rechaza un\nmedio ilegible,\nidiomas u opciones no\nadmitidos o una\nllamada rechazada
+  Preparing --> Windows : Sistema halla regiones\ne idiomas (A2: un\núnico idioma esperado\nse toma), corta\nventanas y publica\nlanguage_detected (A4:\nidiomas sin modelo\nfuera)
+  Preparing --> Assembling : A3: un medio sin habla\nno tiene ventanas
+  Windows --> Assembling : Termina la última\nventana
+  Windows --> Ended : E3, E4, E5, E7:\nSistema la termina si\nse rechaza la llamada\no se agotan intentos o\nesperas
+  Assembling --> Ended : E6: Sistema falla un\nresultado que no se\npuede partir en\neventos
+  Assembling --> [*] : Sistema guarda la\ntranscripción, publica\ntranscription_completed\ny libera el audio
+  Ended --> [*] : Sistema publica\ntranscription_failed y\nlibera el audio
+  Queued --> [*] : A15: Sistema omite el\ntrabajo de una\nsolicitud que terminó
 }
 
 @enduml

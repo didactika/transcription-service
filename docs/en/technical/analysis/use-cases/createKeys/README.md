@@ -20,9 +20,10 @@ Requirements: [README](../../../requirements/use-cases/createKeys/README.md)
 | Class | Stereotype | Responsibility |
 | --- | --- | --- |
 | Operator | actor | Runs the command and installs the entries. |
-| keys command | boundary | Reads the arguments and prints. |
-| Key factory | control | Validates the arguments, creates secrets and key pairs. |
-| Credential, Message keys | entity | What is printed. |
+| CreateKeysCommand | boundary | Reads the arguments and prints. |
+| CredentialController | control | Validates the arguments, creates secrets and key pairs. |
+| Credential | entity | What is printed. |
+| MessageKeys | control | Creates the signing and encryption pairs of the event keys. |
 
 ## Collaboration
 
@@ -34,7 +35,8 @@ Requirements: [README](../../../requirements/use-cases/createKeys/README.md)
 | --- | --- |
 | Main flow | 1, 2, 3, 5 |
 | A1: event keys | 1, 2, 4, 5 |
-| E1-E2 | 2 refuses; the command exits with 1 |
+| A2: an entry is removed | no message: the service reloads the key file |
+| E1, E2 | 2 refuses; the command exits with 1 |
 
 ## Notes
 

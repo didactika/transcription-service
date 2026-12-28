@@ -1,0 +1,22 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
+
+state "operateService" as operateService {
+  state "Operator reading" as Watching
+  state "State read" as Watched
+  state "Refused" as Refused
+
+  [*] --> Watching
+  Watching --> Watched : Operator reads health,\nqueue, metrics, the\nengine capacity and\nits counters
+  Watching --> Refused : E1, E2, E3, E4: System\nanswers 503, 401, 403\nor 429; the engine 401
+  Watched --> Watched : A4: Operator sees\nloops cut and checks\nthe review of the\nresults
+  Watched --> [*]
+  Refused --> [*]
+}
+
+@enduml

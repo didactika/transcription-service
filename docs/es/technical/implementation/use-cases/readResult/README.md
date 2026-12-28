@@ -38,3 +38,6 @@ Diseño: [README](../../../design/use-cases/readResult/README.md)
 | writes WebVTT with escaped text and language spans | S6, A1 | `tests/unit/domain.spec.ts:64` |
 | writes SubRip and plain text | S7, A2 | `tests/unit/domain.spec.ts:68` |
 | cuts a result too large for one event into ordered parts that join back into the whole | S8 | `tests/integration/transcriptions.spec.ts:650` |
+| muestra a cada solicitante solo lo suyo, con la misma búsqueda que usa el resultado | E3 | `tests/integration/transcriptions.spec.ts:607` |
+| la protección de las rutas de la API: `401` y `429` | E1 | `tests/integration/rate-limits.spec.ts:51` |
+| Sin prueba automática de `words=true` sin marcas de palabra, de `read_all` sobre el resultado ni de una consulta no válida | A4, A5, E2 | — |

@@ -46,8 +46,11 @@ Design: [README](../../../design/use-cases/requestTranscription/README.md)
 | counts each identity apart, also when several call from one address | S7, E3 | `tests/integration/rate-limits.spec.ts:36` |
 | counts the failed authentications of an address, and then refuses it before checking any credential | S7, E1, E3 | `tests/integration/rate-limits.spec.ts:41` |
 | lets transcriptions:read_all read the transcriptions of others, never cancel them nor take their request.uuid | S8, E7 | `tests/integration/api-edges.spec.ts:117` |
-| fills the defaults of a request and of its options | S9, step 2 | `tests/unit/requests.spec.ts:47` |
-| lower-cases language codes and refuses what is not one | S9, E5 | `tests/unit/requests.spec.ts:55` |
-| takes HTTPS addresses of the allowed hosts | RN-002 | `tests/unit/requests.spec.ts:20` |
-| lets HTTP and private addresses through only when private networks are allowed | RN-002 | `tests/unit/requests.spec.ts:21` |
+| fills the defaults of a request and of its options | S9, step 2 | `tests/unit/requests.spec.ts:45` |
+| lower-cases language codes and refuses what is not one | S9, E5 | `tests/unit/requests.spec.ts:53` |
+| takes HTTPS addresses of the allowed hosts | RN-002 | `tests/unit/requests.spec.ts:18` |
+| lets HTTP and private addresses through only when private networks are allowed | RN-002 | `tests/unit/requests.spec.ts:39` |
 | puts every request asked for through the API before every order of the bus, and orders each group by priority | step 5, RN-019 | `tests/unit/queue-priority.spec.ts:5` |
+| takes the request when the engine cannot check it, and the engine refuses it before reading the medium | A3 | `tests/integration/transcript-options.spec.ts:125` |
+| refuses a region longer than the model takes, and a clean transcript of a model configured without it | E9 | `tests/integration/transcript-options.spec.ts:97`, `tests/integration/transcript-options.spec.ts:106` |
+| No automated test of a credential without `transcriptions:write` | E2 | — |

@@ -2,28 +2,26 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "createKeys" as createKeys {
-  state " " as Start
-  state " " as ServiceKey
-  state " " as Installed
-  state " " as EventKeys
-  state " " as Refused
+  state "Comando ejecutado" as Run
+  state "Clave de servicio impresa" as ServiceKey
+  state "Claves de eventos impresas" as EventKeys
+  state "Clave aceptada" as Installed
+  state "Rechazado" as Refused
 
-  [*] --> Start
-  Start --> ServiceKey : Operador ejecuta keys con un identificador, permisos y una caducidad opcional; Sistema imprime la clave y su entrada
-  Start --> EventKeys : A1: Operador ejecuta keys --event-keys con el espacio de nombres; Sistema imprime los dos pares de claves y sus entradas
-  Start --> Refused : E1-E2: Sistema imprime el error de un identificador, permiso, fecha o espacio de nombres incorrecto y termina con 1
-  ServiceKey --> Installed : Operador añade la entrada a AUTH_KEYS_FILE; Sistema la toma en AUTH_KEYS_RELOAD_SECONDS
+  [*] --> Run
+  Run --> ServiceKey : Operador ejecuta keys\ncon un id, permisos y\nuna caducidad\nopcional; Sistema\nimprime la clave y su\nentrada
+  Run --> EventKeys : A1: Operador ejecuta\nkeys --event-keys con\nel espacio de nombres;\nSistema imprime los\ndos pares
+  Run --> Refused : E1, E2: Sistema\nimprime qué falla en\nel id, los permisos,\nla fecha o el espacio\nde nombres y sale con\n1
+  ServiceKey --> Installed : Operador añade la\nentrada a\nAUTH_KEYS_FILE;\nSistema la recoge
   Installed --> [*]
-  Installed --> [*] : A2: Operador quita la entrada; Sistema deja de aceptar la clave sin reiniciar
+  Installed --> [*] : A2: Operador quita la\nentrada; Sistema deja\nde aceptar la clave
   EventKeys --> [*]
   Refused --> [*]
-
-  note on link
-    Operador: node dist/main.keys.js
-    Sistema: imprime las claves y termina
-  end note
 }
 
 @enduml

@@ -1,0 +1,45 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+left to right direction
+skinparam nodesep 15
+skinparam ranksep 30
+
+class "Worker" as worker <<boundary>>
+class "Ejecutor de planificación" as plan <<control>>
+class "Ejecutor de ventanas" as window <<control>>
+class "TranscriptController" as tc <<control>>
+class "Peticiones de medios" as media <<control>>
+class "Planificador de ventanas" as planner <<control>>
+class "Motor de voz" as engine <<boundary>>
+class "Registro de solicitudes" as ledger <<control>>
+class "Resultados del motor" as outcomes <<control>>
+class "Detector de bucles" as loops <<control>>
+class "ReviewStretch" as review <<entity>>
+class "Constructor de segmentos" as builder <<control>>
+class "Transcript" as transcript <<entity>>
+class "Window" as win <<entity>>
+
+worker --> plan
+worker --> window
+worker --> tc
+plan --> media
+plan --> planner
+plan --> engine
+plan --> ledger
+window --> engine
+window --> outcomes
+window --> ledger
+engine --> loops
+loops --> review
+outcomes --> ledger
+tc --> builder
+tc --> transcript
+tc --> ledger
+ledger --> win
+
+legend
+  No dibujado: la parte HTTP, las órdenes y las operaciones
+end legend
+@enduml

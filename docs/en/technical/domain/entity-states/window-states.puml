@@ -2,13 +2,18 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
 
-[*] --> PENDING : the plan stores the windows\nof the medium (UC-003)
-PENDING --> RUNNING : its call to the engine\nhas a slot (UC-003)
-RUNNING --> PENDING : the call ended without words: the engine\nis full or away, a retry, a new address asked for (UC-003)
-RUNNING --> DONE : words, models and review\nstretches kept (UC-003)
-PENDING --> DONE : words kept; the ledger takes them\nfrom a pending window too (UC-003)
-DONE --> [*] : the assembly stores the\nresult and deletes it (UC-003)
-PENDING --> [*] : its request ended: failed,\nrejected or canceled (UC-003, UC-006)
-RUNNING --> [*] : its request ended (UC-003, UC-006)
+state "PENDING" as Pending
+state "RUNNING" as Running
+state "DONE" as Done
+
+[*] -down-> Pending : the plan stores the windows (UC-003)
+Pending -down-> Running : its call has a slot
+Running -up-> Pending : no words: engine full or away,\nretry, new address asked for
+Running -down-> Done : words, models, review kept
+Pending -down-> Done : words kept from\na pending window too
+Done -down-> [*] : the assembly deletes it
+Pending -down-> [*] : its request ended\n(UC-003, UC-006)
+Running -down-> [*] : its request ended
 @enduml

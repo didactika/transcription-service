@@ -7,6 +7,7 @@ package: Operations
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: main.keys
 requirement: RF-012
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Operator |
+| Actor | Operador |
 | Actores secundarios | El cliente que recibe la clave de servicio; los demás servicios que añaden las claves de eventos a sus ficheros. |
-| Paquete | Operations |
+| Paquete | Operaciones |
 | Objetivo | Dar a un cliente una clave de servicio, o dar al servicio las claves que firman y abren sus mensajes. |
 | Tipo | Principal, de apoyo |
 | Nivel | Objetivo de usuario |
 | Disparador | `node dist/main.keys.js` (el script `keys` de la imagen) |
 | Requisito | RF-012 |
-| Entidades del dominio | Credential, Message |
+| Entidades del dominio | Credencial, Mensaje |
 
 ## Contexto
 
@@ -40,7 +41,7 @@ La API acepta claves de servicio desde un fichero, y los mensajes se pueden firm
 
 | Interesado | Interés |
 | --- | --- |
-| Operator | Una clave y su entrada listas para pegar, creadas sin tocar ningún proceso en marcha ni ninguna base de datos. |
+| Operador | Una clave y su entrada listas para pegar, creadas sin tocar ningún proceso en marcha ni ninguna base de datos. |
 | Cliente | Recibe su clave una sola vez; el servicio solo guarda su hash Argon2id. |
 | Otros servicios | Reciben las claves públicas y las huellas que necesitan para comprobar las firmas del servicio y sellar campos para él. |
 

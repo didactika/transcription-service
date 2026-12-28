@@ -2,24 +2,27 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "followTranscription" as followTranscription {
-  state " " as Start
-  state " " as Allowed
-  state " " as Shown
-  state " " as Listed
-  state " " as Refused
+  state "Consulta recibida" as Asked
+  state "Autorizada" as Allowed
+  state "Solicitud mostrada" as Shown
+  state "Página listada" as Listed
+  state "Rechazada" as Refused
 
-  [*] --> Start
-  Start --> Allowed : Solicitante lee una solicitud o lista; Sistema comprueba la credencial y transcriptions:read
-  Start --> Refused : E1-E2: Sistema responde 401, 403 o 429
-  Allowed --> Shown : Sistema busca la solicitud entre las que el solicitante puede ver (A1: read_all las ve todas)
-  Allowed --> Refused : E3-E4: Sistema responde 400 para un uuid que no lo es, 404 para una solicitud de otro solicitante
-  Allowed --> Listed : Sistema responde con la primera página en HAL, las más nuevas primero (A2)
-  Allowed --> Refused : E5: Sistema responde 400 para una consulta que no es válida
-  Listed --> Listed : Solicitante pide la página siguiente con el cursor; Sistema lee a partir de él sin volver a contar
-  Listed --> Refused : E6: Sistema responde 400 para un cursor que no escribió
-  Shown --> [*] : Sistema responde con status, stage, waiting_for, historial, idiomas, ventanas y fallo
+  [*] --> Asked
+  Asked --> Allowed : Solicitante consulta\nuna o lista; Sistema\ncomprueba la\ncredencial y\ntranscriptions:read
+  Asked --> Refused : E1, E2: Sistema\nresponde 401, 403 o\n429
+  Allowed --> Shown : Sistema la encuentra\nentre las que el\nsolicitante puede ver\n(A1: read_all las ve\ntodas)
+  Allowed --> Refused : E3, E4: Sistema\nresponde 400 a un uuid\nque no lo es, 404 a la\nsolicitud de otro\nsolicitante
+  Allowed --> Listed : A2: Sistema responde\nla primera página en\nHAL, de nueva a\nantigua
+  Allowed --> Refused : E5: Sistema responde\n400 a una consulta que\nno es válida
+  Listed --> Listed : Solicitante envía el\ncursor; Sistema lee a\npartir de él sin\nvolver a contar
+  Listed --> Refused : E6: Sistema responde\n400 a un cursor que no\nescribió
+  Shown --> [*] : Sistema responde\nestado, etapa,\nhistorial, idiomas y\nfallo
   Listed --> [*]
   Refused --> [*]
 }

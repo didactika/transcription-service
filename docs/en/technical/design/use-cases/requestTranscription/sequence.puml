@@ -1,60 +1,34 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
 actor "Requester" as R
 participant "AuthGuard" as G
-participant "TranscriptionsController" as C
-participant "RequestsService" as S
-participant "MediaAddress" as M
+participant "Transcriptions\nController" as C
 participant "OptionsCheck" as O
 participant "Speech engine" as E
-participant "RequestLedger" as L
-database "PostgreSQL" as D
 
 R -> G : POST /v1/transcriptions
-alt no valid credential, no scope, or over the limit
+alt E1: no valid credential, E2: no scope,\n E3: over the limit
   G --> R : 401, 403 or 429
 end
 G -> C : identity
+alt E4: not JSON, or too large
+  C --> R : 415 or 413
+end
 C -> C : TranscriptionBodySchema.parse(body)
-alt body off the schema
+alt E5: body off the schema
   C --> R : 400 invalid_request
 end
-alt transcript_mode is not verbatim, or region_max_seconds is given
+alt transcript_mode not verbatim, or region_max_seconds given
   C -> O : verify(options)
-  O -> E : POST /engine/v1/options {languages, transcript_mode, region_max_seconds}
-  alt the model cannot do them
-    E --> O : 422 option_unsupported, allowed
-    O --> R : 422 option_unsupported with allowed
-  else the engine does not answer
-    O -> O : logs it; the engine checks them again when it prepares
+  O -> E : POST /engine/v1/options
+  alt E9: the model cannot do them
+    O --> R : 422 option_unsupported, allowed
+  else A3: the engine does not answer
+    O -> O : log it; the engine checks again when it prepares
   end
 end
-C -> S : submit(requester, body)
-S -> M : check(url)
-alt address not allowed
-  M --> S : failure
-  S --> C : 422 media_host_not_allowed
-else allowed
-  S -> D : begin; request by uuid, then its tombstone
-  alt same uuid, same requester
-    S --> C : 200 the stored request
-  else same uuid, another requester
-    S --> C : 409 request_uuid_taken
-  else uuid of a request past its retention
-    S --> C : 409 request_uuid_expired
-  else new
-    S -> L : open([row])
-    L -> D : insert request QUEUED (skip duplicates),\nTRANSCRIPTION_PLAN by priority; commit
-    alt a call sent at the same time stored it first (P2002)
-      S --> C : 200 the stored request, or 409
-    else stored
-      S --> C : 201 the new request
-    end
-  end
-end
-C -> C : audit request_transcription (only when created)
-C --> R : the request as JSON
+ref over C : Storing the request, in the next diagram
 @enduml

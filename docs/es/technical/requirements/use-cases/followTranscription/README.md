@@ -7,6 +7,7 @@ package: Requests
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: GET /v1/transcriptions, GET /v1/transcriptions/:uuid
 requirement: RF-004
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Requester |
+| Actor | Solicitante |
 | Actores secundarios | Ninguno. |
-| Paquete | Requests |
+| Paquete | Solicitudes |
 | Objetivo | Saber en qué punto está una solicitud y encontrar las propias. |
 | Tipo | Principal, esencial |
 | Nivel | Objetivo de usuario |
 | Disparador | `GET /v1/transcriptions/{uuid}` o `GET /v1/transcriptions` |
 | Requisito | RF-004 |
-| Entidades del dominio | Request |
+| Entidades del dominio | Solicitud |
 
 ## Contexto
 
@@ -40,7 +41,7 @@ Un solicitante que no escucha el bus lee el estado de una solicitud, lo que est�
 
 | Interesado | Interés |
 | --- | --- |
-| Requester | Ver en cada paso qué hace su solicitud, qué espera y por qué terminó, y encontrar sus solicitudes por `reference`. |
+| Solicitante | Ver en cada paso qué hace su solicitud, qué espera y por qué terminó, y encontrar sus solicitudes por `reference`. |
 | Otros solicitantes | Sus solicitudes siguen siendo invisibles: otra solicitud responde `404`, como si no existiera. |
 | Operator, con `transcriptions:read_all` | Leer todas las solicitudes, para ayudar a un solicitante. |
 

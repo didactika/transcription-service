@@ -1,0 +1,40 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "WindowRunner" as WI
+participant "EngineClient" as EC
+participant "RequestLedger" as L
+participant "motor de voz" as E
+participant "loops" as LP
+
+loop cada ventana, en cualquier worker
+  WI -> EC : transcribe(media_id, regions)
+  EC -> L : windowStarted: RUNNING
+  EC -> E : POST /engine/v1/media/{id}/windows
+  E -> LP : find_loops(words)
+  alt sin bucles (A12: búsqueda desactivada)
+    LP --> E : palabras conservadas
+  else A10: bucle hallado
+    E -> E : vuelve a descodificar el fragmento en dos partes
+    opt A11: el bucle se repite
+      E -> LP : without(words, loops)
+      E -> E : el tramo va a review
+    end
+  end
+  alt A5: lleno, A6: ausente, A7: token rechazado
+    WI -> L : windowStopped: PENDING
+  else A8: medio perdido (404 media_not_found)
+    WI -> EC : lo prepara otra vez y transcribe
+  else A9: dirección caducada
+    WI -> L : pide otra dirección; las ventanas esperan
+  else A14: fallo pasajero; E4: sin intentos
+    WI -> L : reintenta, o falla la solicitud
+  else E3: llamada rechazada; E5: espera sobre el límite
+    WI -> L : fail: transcription_failed
+  else palabras
+    WI -> L : windowDone (A13: review [] si falta)
+  end
+end
+@enduml
