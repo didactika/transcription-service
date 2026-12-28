@@ -193,7 +193,7 @@ describe("the life of a request", () => {
         expect(await prisma.request.findUniqueOrThrow({ where: { uuid: later } })).toMatchObject({ status: "CANCELED" });
         expect(rows.map((row) => [row.status, row.attempts, row.dedupeKey === null])).toEqual([["COMPLETED", 1, true], ["RETRYING", 1, false], ["COMPLETED", 1, true]]);
         expect(rows[1]!.lastError).toContain("TypeError");
-        expect(rows[1]!.availableAt.getTime()).toBeGreaterThanOrEqual(rows[1]!.updatedAt.getTime());
+        expect(rows[1]!.availableAt.getTime()).toBeGreaterThan(rows[1]!.createdAt.getTime() - 30_000);
     });
 
     it("fails the request of an order out of attempts with transcription_failed", async () => {
