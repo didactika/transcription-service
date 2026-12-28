@@ -1,32 +1,35 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+left to right direction
+skinparam nodesep 10
+skinparam ranksep 30
 
-node "Container platform (Compose or Kubernetes)" {
-  node "api pod" {
+node "Plataforma de contenedores (Compose o Kubernetes)" {
+  node "pod de api" {
     artifact "main.api" as api
   }
-  node "subscriber pod" {
+  node "pod de subscriber" {
     artifact "main.subscriber" as subscriber
   }
-  node "worker pods" {
+  node "pods de worker" {
     artifact "main.worker" as worker
   }
-  node "publisher pod" {
+  node "pod de publisher" {
     artifact "main.publisher" as publisher
   }
-  node "engine pod (no public port)" {
+  node "pod del motor (sin puerto público)" {
     artifact "speech_engine" as engine
     folder "/models" as models
     folder "/tmp/speech-engine" as cache
   }
-  node "migrate job" {
+  node "job de migración" {
     artifact "prisma migrate deploy" as migrate
   }
 }
 database "PostgreSQL" as db
 queue "RabbitMQ" as bus
-actor "Requester" as requester
+actor "Solicitante" as requester
 
 requester --> api : HTTPS
 api --> db

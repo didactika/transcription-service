@@ -7,6 +7,7 @@ package: Operations
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: main.api, RETENTION_CLEANUP, GET /v1/operations/queue, GET /v1/operations/metrics, GET /v1/operations/engine, GET /health/live, GET /health/ready
 requirement: RF-010, RF-011, RF-013
 includes: 
 extends: 
@@ -121,12 +122,18 @@ None.
 | S9 | A1 | Request failed and `notification_generated` when one of its jobs ends in `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S10 | A1 | A job that keeps asking to be tried again gives up at the attempt ceiling | `tests/integration/worker.spec.ts:94` |
 | S11 | A2 | Only the alert when a job of no request fails | `tests/integration/worker.spec.ts:85` |
-| S12 | A3 | Waits for an operator and alerts when the engine refuses the token; alerts past the grace | `tests/unit/requests.spec.ts:14`, `tests/unit/requests.spec.ts:14` |
+| S12 | A3 | Waits for an operator and alerts when the engine refuses the token; alerts past the grace | `tests/unit/requests.spec.ts:129`, `tests/unit/requests.spec.ts:136` |
 | S13 | E2, health | `429` as the contract lists it; the health checks never limited | `tests/integration/rate-limits.spec.ts:51` |
-| S14 | All | Every route of the service is in the contract, and no other | `tests/contract/openapi.spec.ts:10` |
+| S14 | All | Every route of the service is in the contract, and no other | `tests/contract/openapi.spec.ts:110` |
 
 ## Specification
 
 Behaviour source of truth: [specification.puml](./specification.puml)
 
-![Specification](./specification.svg)
+### What the operator reads
+
+![What the operator reads](./specification-watch.svg)
+
+### What the service does on its own
+
+![What the service does on its own](./specification.svg)

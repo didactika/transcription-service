@@ -1,14 +1,14 @@
 @startuml
 !theme plain
+skinparam linetype polyline
 hide empty members
 hide circle
-skinparam linetype polyline
-skinparam nodesep 60
+skinparam nodesep 25
 skinparam ranksep 70
 top to bottom direction
 
-package "Nivel 1 - Núcleo" <<level1>> {
-  class Request {
+package "Nivel 1 - Núcleo\n " <<level1>> {
+  class "Solicitud" as Request {
     uuid
     reference
     priority
@@ -22,20 +22,20 @@ package "Nivel 1 - Núcleo" <<level1>> {
   }
 }
 
-package "Nivel 2 - Estructurales" <<level2>> {
-  class Medium {
+package "Nivel 2 - Estructural\n " <<level2>> {
+  class "Medio" as Medium {
     url [0..1]
     host
     duration
   }
-  class Window {
+  class "Ventana" as Window {
     index
     start, end
     status
     words
     review
   }
-  class Transcript {
+  class "Transcripción" as Transcript {
     segments
     words
     sha256
@@ -44,53 +44,53 @@ package "Nivel 2 - Estructurales" <<level2>> {
   }
 }
 
-package "Nivel 3 - Detalle" <<level3>> {
-  class Region {
+package "Nivel 3 - Detalle\n " <<level3>> {
+  class "Región" as Region {
     start, end
     language
   }
-  class Segment {
+  class "Segmento" as Segment {
     start, end
     text
     language
   }
-  class "Review stretch" as ReviewStretch {
+  class "Tramo de revisión" as ReviewStretch {
     start, end
     reason
   }
-  class Job {
+  class "Trabajo" as Job {
     type
     status
     attempts
   }
 }
 
-package "Nivel 4 - Apoyo" <<level4>> {
-  class Model {
-    nombre
-    idiomas
+package "Nivel 4 - Apoyo\n " <<level4>> {
+  class "Modelo" as Model {
+    name
+    languages
     identifica idiomas
   }
-  class Credential {
-    identificador
-    permisos
+  class "Credencial" as Credential {
+    id
+    scopes
   }
-  class Message {
-    tipo
+  class "Mensaje" as Message {
+    type
     fired_at
   }
 }
 
-Credential "1" -down- "0..*" Request : posee
-Request "1" -down- "1" Medium : lee
-Request "1" *-down- "0..*" Window : se divide en
-Request "1" *-down- "0..1" Transcript : produce
-Request "1" o-down- "0..*" Job : se trabaja con
-Medium "1" o-down- "0..*" Region : tiene habla en
-Window "1" o-down- "1..*" Region : cubre
-Window "1" *-down- "0..*" ReviewStretch : informa de
-Transcript "1" *-down- "0..*" Segment : está hecha de
-Transcript "1" *-down- "0..*" ReviewStretch : lista para revisar
-Region "0..*" -down- "1" Model : se transcribe con
-Request "1" .down. "0..*" Message : se anuncia con
+Credential -down- "0..*" Request : es dueña de
+Request -down- Medium : lee
+Request *-down- "0..*" Window : se divide en
+Request *-down- "0..1" Transcript : produce
+Request o-down- "0..*" Job : la trabajan
+Medium o-down- "0..*" Region : tiene habla en
+Window o-down- "1..*" Region : cubre
+Window *-down- "0..*" ReviewStretch : declara
+Transcript *-down- "0..*" Segment : se compone de
+Transcript *-down- "0..*" ReviewStretch : lista para revisión
+Region "0..*" -down- Model : la transcribe
+Request .down. "0..*" Message : la anuncia
 @enduml

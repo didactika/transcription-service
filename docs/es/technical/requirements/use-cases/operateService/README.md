@@ -7,6 +7,7 @@ package: Operations
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: main.api, RETENTION_CLEANUP, GET /v1/operations/queue, GET /v1/operations/metrics, GET /v1/operations/engine, GET /health/live, GET /health/ready
 requirement: RF-010, RF-011, RF-013
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Operator |
+| Actor | Operador |
 | Actores secundarios | El orquestador que sondea las rutas de salud; quien escuche `notification_generated`. |
-| Paquete | Operations |
+| Paquete | Operaciones |
 | Objetivo | Vigilar la cola, el motor y la salud, atender las alertas y mantener los datos dentro de su retención. |
 | Tipo | Principal, de apoyo |
 | Nivel | Objetivo de usuario |
 | Disparador | El operador lee una ruta de operaciones; el `worker` se queda sin trabajo (retención cada `RETENTION_INTERVAL_MS`, barrido de medios cada minuto); un trabajo termina en `FAILED`. |
 | Requisito | RF-010, RF-011, RF-013 |
-| Entidades del dominio | Job, Request, Transcript, Message |
+| Entidades del dominio | Trabajo, Solicitud, Transcripción, Mensaje |
 
 ## Contexto
 
@@ -40,7 +41,7 @@ Quien opera el servicio comprueba que está vivo y listo, cuánto trabajo espera
 
 | Interesado | Interés |
 | --- | --- |
-| Operator | Cifras baratas de leer con cualquier volumen; una alerta por problema, no una por trabajo; datos borrados a tiempo sin trabajo manual. |
+| Operador | Cifras baratas de leer con cualquier volumen; una alerta por problema, no una por trabajo; datos borrados a tiempo sin trabajo manual. |
 | Solicitantes | Sus resultados y sus direcciones no se guardan más tiempo del prometido; un `request.uuid` pasado su retención nunca se reutiliza por error. |
 | Orquestador | Respuestas de salud que nunca esperan por el límite de peticiones. |
 
@@ -121,12 +122,18 @@ Ninguno.
 | S9 | A1 | Solicitud fallida y `notification_generated` cuando uno de sus trabajos termina en `FAILED` | `tests/integration/worker.spec.ts:61` |
 | S10 | A1 | Un trabajo que sigue pidiendo que se reintente se rinde en el techo de intentos | `tests/integration/worker.spec.ts:94` |
 | S11 | A2 | Solo la alerta cuando falla un trabajo sin solicitud | `tests/integration/worker.spec.ts:85` |
-| S12 | A3 | Espera a un operador y avisa cuando el motor rechaza el token; avisa pasado el margen | `tests/unit/requests.spec.ts:14`, `tests/unit/requests.spec.ts:14` |
+| S12 | A3 | Espera a un operador y avisa cuando el motor rechaza el token; avisa pasado el margen | `tests/unit/requests.spec.ts:129`, `tests/unit/requests.spec.ts:136` |
 | S13 | E2, salud | `429` tal como lo lista el contrato; las comprobaciones de salud nunca se limitan | `tests/integration/rate-limits.spec.ts:51` |
-| S14 | Todos | Cada ruta del servicio está en el contrato, y ninguna otra | `tests/contract/openapi.spec.ts:10` |
+| S14 | Todos | Cada ruta del servicio está en el contrato, y ninguna otra | `tests/contract/openapi.spec.ts:110` |
 
 ## Especificación
 
 Fuente de verdad del comportamiento: [specification.puml](./specification.puml)
 
-![Especificación](./specification.svg)
+### Lo que consulta el operador
+
+![Lo que consulta el operador](./specification-watch.svg)
+
+### Lo que hace el servicio por su cuenta
+
+![Lo que hace el servicio por su cuenta](./specification.svg)

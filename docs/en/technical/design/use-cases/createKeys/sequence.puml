@@ -1,29 +1,33 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
 actor "Operator" as O
 participant "main.keys" as K
 participant "ServiceKeyStore" as F
 
 alt service key
-  O -> K : --id example-requester --scopes transcriptions:read,transcriptions:write
-  alt id, scopes or date not valid
+  O -> K : --id example-requester --scopes\ntranscriptions:read,transcriptions:write
+  alt E1: id, scopes or date not valid
     K --> O : error on stderr, exit 1
   else valid
     K -> K : random secret, Argon2id hash
-    K --> O : the key to give the client, the entry for AUTH_KEYS_FILE
+    K --> O : the key for the client, the entry\nfor AUTH_KEYS_FILE
     O -> F : adds the entry to AUTH_KEYS_FILE
     F -> F : reloads within AUTH_KEYS_RELOAD_SECONDS
+    opt A2: the operator removes an entry
+      O -> F : removes the entry
+      F -> F : stops accepting the key
+    end
   end
-else event keys
+else A1: event keys
   O -> K : --event-keys --namespace transcription
-  alt namespace missing or not valid
+  alt E2: namespace missing or not valid
     K --> O : error on stderr, exit 1
   else
     K -> K : Ed25519 and X25519 pairs, fingerprints
-    K --> O : signing key, encryption key, entries of the trusted\nand recipient key files of the other services
+    K --> O : signing key, encryption key, entries for the\nkey files of the other services
   end
 end
 @enduml

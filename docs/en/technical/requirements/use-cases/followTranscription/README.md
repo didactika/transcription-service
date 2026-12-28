@@ -7,6 +7,7 @@ package: Requests
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: GET /v1/transcriptions, GET /v1/transcriptions/:uuid
 requirement: RF-004
 includes: 
 extends: 

@@ -56,6 +56,18 @@ The engine, in `engine/speech_engine`, has these parts:
 
 ![Design classes](./class-diagram.svg)
 
+![Design classes: orders](./class-diagram-orders.svg)
+
+![Design classes: operations and contracts](./class-diagram-operations.svg)
+
+![Design classes: transcription](./class-diagram-transcription.svg)
+
+![Design classes: worker](./class-diagram-worker.svg)
+
+![Design classes: events](./class-diagram-events.svg)
+
+![Design classes: speech engine](./class-diagram-engine.svg)
+
 ## Components
 
 ![Components](./components/components.svg)
@@ -69,6 +81,8 @@ The same images run with Docker Compose (`etc/compose/docker-compose.yaml`) and 
 ## Data model
 
 ![Data model](./data-model/data-model.svg)
+
+![Data model: supporting tables](./data-model/data-model-supporting.svg)
 
 | Schema | Table | Keeps | Until |
 | --- | --- | --- | --- |
@@ -87,13 +101,13 @@ Only the table of applied migrations, `_prisma_migrations`, lives in `public`. W
 
 | ID | Use case | Sequence |
 | --- | --- | --- |
-| UC-001 | [Ask for a transcription](./use-cases/requestTranscription/README.md) | [sequence](./use-cases/requestTranscription/sequence.svg) |
-| UC-002 | [Order a transcription on the bus](./use-cases/orderTranscription/README.md) | [sequence](./use-cases/orderTranscription/sequence.svg) |
-| UC-003 | [Transcribe a medium](./use-cases/transcribeMedium/README.md) | [sequence](./use-cases/transcribeMedium/sequence.svg) |
+| UC-001 | [Ask for a transcription](./use-cases/requestTranscription/README.md) | [sequence](./use-cases/requestTranscription/sequence.svg), [storing](./use-cases/requestTranscription/sequence-store.svg) |
+| UC-002 | [Order a transcription on the bus](./use-cases/orderTranscription/README.md) | [sequence](./use-cases/orderTranscription/sequence.svg), [applying](./use-cases/orderTranscription/sequence-apply.svg), [medium](./use-cases/orderTranscription/sequence-media.svg), [events](./use-cases/orderTranscription/sequence-events.svg) |
+| UC-003 | [Transcribe a medium](./use-cases/transcribeMedium/README.md) | [sequence](./use-cases/transcribeMedium/sequence.svg), [windows](./use-cases/transcribeMedium/sequence-windows.svg), [assembly](./use-cases/transcribeMedium/sequence-assembly.svg) |
 | UC-004 | [Follow transcriptions](./use-cases/followTranscription/README.md) | [sequence](./use-cases/followTranscription/sequence.svg) |
 | UC-005 | [Read a result](./use-cases/readResult/README.md) | [sequence](./use-cases/readResult/sequence.svg) |
 | UC-006 | [Cancel a transcription](./use-cases/cancelTranscription/README.md) | [sequence](./use-cases/cancelTranscription/sequence.svg) |
 | UC-007 | [List the languages](./use-cases/listLanguages/README.md) | [sequence](./use-cases/listLanguages/sequence.svg) |
-| UC-008 | [Operate the service](./use-cases/operateService/README.md) | [sequence](./use-cases/operateService/sequence.svg) |
+| UC-008 | [Operate the service](./use-cases/operateService/README.md) | [sequence](./use-cases/operateService/sequence.svg), [background](./use-cases/operateService/sequence-background.svg) |
 | UC-009 | [Create keys](./use-cases/createKeys/README.md) | [sequence](./use-cases/createKeys/sequence.svg) |
 | UC-010 | [Read the contracts](./use-cases/readContracts/README.md) | [sequence](./use-cases/readContracts/sequence.svg) |

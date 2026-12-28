@@ -29,7 +29,13 @@ Análisis: [README](../../../analysis/use-cases/operateService/README.md)
 
 ## Secuencia
 
-![Secuencia](./sequence.svg)
+### Lo que consulta el operador
+
+![Lo que consulta el operador](./sequence.svg)
+
+### Lo que hace el worker por su cuenta
+
+![Lo que hace el worker por su cuenta](./sequence-background.svg)
 
 ## Contratos
 

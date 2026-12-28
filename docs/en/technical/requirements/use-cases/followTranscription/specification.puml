@@ -2,24 +2,27 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "followTranscription" as followTranscription {
-  state " " as Start
-  state " " as Allowed
-  state " " as Shown
-  state " " as Listed
-  state " " as Refused
+  state "Read asked for" as Asked
+  state "Allowed" as Allowed
+  state "Request shown" as Shown
+  state "Page listed" as Listed
+  state "Refused" as Refused
 
-  [*] --> Start
-  Start --> Allowed : Requester reads a request or lists; System checks the credential and transcriptions:read
-  Start --> Refused : E1-E2: System answers 401, 403 or 429
-  Allowed --> Shown : System finds the request among those the requester may see (A1: read_all sees every one)
-  Allowed --> Refused : E3-E4: System answers 400 for a uuid that is not one, 404 for a request of another requester
-  Allowed --> Listed : System answers the first page in HAL, newest first (A2)
-  Allowed --> Refused : E5: System answers 400 for a query that is not valid
-  Listed --> Listed : Requester asks for the next page with the cursor; System reads past it without counting again
-  Listed --> Refused : E6: System answers 400 for a cursor it did not write
-  Shown --> [*] : System answers status, stage, waiting_for, history, languages, windows and failure
+  [*] --> Asked
+  Asked --> Allowed : Requester reads one or\nlists; System checks\nthe credential and\ntranscriptions:read
+  Asked --> Refused : E1, E2: System answers\n401, 403 or 429
+  Allowed --> Shown : System finds the\nrequest among those\nthe requester may see\n(A1: read_all sees\nevery one)
+  Allowed --> Refused : E3, E4: System answers\n400 for a uuid that is\nnot one, 404 for the\nrequest of another\nrequester
+  Allowed --> Listed : A2: System answers the\nfirst page in HAL,\nnewest first
+  Allowed --> Refused : E5: System answers 400\nfor a query that is\nnot valid
+  Listed --> Listed : Requester sends the\ncursor; System reads\npast it without\ncounting again
+  Listed --> Refused : E6: System answers 400\nfor a cursor it did\nnot write
+  Shown --> [*] : System answers status,\nstage, history,\nlanguages and failure
   Listed --> [*]
   Refused --> [*]
 }

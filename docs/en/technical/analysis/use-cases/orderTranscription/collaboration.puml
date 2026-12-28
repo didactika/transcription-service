@@ -1,36 +1,29 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
+hide empty members
 top to bottom direction
 
-class "Ordering service" as user <<actor>>
+class "Ordering service" as orderer <<actor>>
 class "Order consumer" as consumer <<boundary>>
 class "Message guard" as guard <<control>>
-class "Worker" as worker <<boundary>>
-class "Request intake" as intake <<control>>
+class "RequestController" as ctrl <<control>>
 class "Address check" as address <<control>>
-class "Media requests" as media <<control>>
 class "Request ledger" as ledger <<control>>
-class "Event outbox" as outbox <<control>>
-class "Event relay" as relay <<boundary>>
-class "Request" as request <<entity>>
 class "Job" as job <<entity>>
 class "Message" as message <<entity>>
+class "Request" as request <<entity>>
+class "Worker" as worker <<boundary>>
 
-user --> consumer : 1: transcribe_media or provide_media
-consumer --> message : 2: inbox: seen before?
-consumer --> guard : 3: signature, sealed media.url
-consumer --> job : 4: valid order recorded as ORDER_INTAKE
-worker --> intake : 5: a batch of orders
-intake --> intake : 6: kind by kind, in savepoints
-intake --> address : 7: may this address be read?
-intake --> ledger : 8: open, open rejected, or give the medium
-ledger --> request : 9: QUEUED with its plan,\nREJECTED, or PREPARING
-worker --> media : 10: A3: turn of a request without address
-media --> ledger : 11: AWAITING_MEDIA, media_requested
-ledger --> outbox : 12: events of every change
-outbox --> message : 13: saved with the change
-relay --> message : 14: sent to the bus
-relay ..> user : 15: media_requested, language_detected,\ntranscription_*
+orderer -down-> consumer : 1: transcribe_media
+consumer -down-> message : 2: [A1]\nfindInInbox(messageId)
+consumer -down-> guard : 3: [E1] check(order)
+consumer -down-> job : 4: [E2, E3]\nrecordIntake(order)
+worker -down-> ctrl : 5: [E5, E6]\nsubmitOrders(orders)
+ctrl -down-> address : 6: [E4] check(url)
+ctrl -down-> ledger : 7: [A2] open(rows)
+ledger -down-> request : 8: [E10] createQueued()
+legend
+  Not drawn: the medium asked for and the events, in their own views
+end legend
 @enduml

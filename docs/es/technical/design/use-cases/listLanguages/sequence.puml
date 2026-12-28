@@ -1,24 +1,27 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
-actor "Requester" as R
-participant "EngineInfoController" as C
+actor "Solicitante" as R
+participant "EngineInfo\nController" as C
 participant "EngineClient" as EC
 participant "motor de voz" as E
 
 R -> C : GET /v1/languages
-C -> EC : capacity()
-EC -> E : GET /engine/v1/capacity
-alt el motor no responde, o responde con un error
-  E --> EC : sin respuesta o error
-  EC --> C : EngineError
-  C --> R : 503 engine_unavailable
-else
-  E --> EC : modelos con sus idiomas, huecos
-  EC -> EC : ajusta las compuertas a los huecos y las descargas
-  C -> C : un modelo por idioma, ordenados
-  C --> R : 200 items: idioma y modelo
+alt E1: credencial, permiso o límite
+  C --> R : 401, 403 o 429
+else admitida
+  C -> EC : capacity()
+  EC -> E : GET /engine/v1/capacity
+  alt E2: el motor no responde, o responde un error
+    EC --> C : EngineError
+    C --> R : 503 engine_unavailable
+  else
+    E --> EC : modelos con sus idiomas, huecos
+    EC -> EC : ajusta las compuertas a huecos y descargas
+    C -> C : un modelo por idioma, ordenados
+    C --> R : 200 items, cada uno con language y model
+  end
 end
 @enduml

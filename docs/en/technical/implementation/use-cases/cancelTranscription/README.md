@@ -44,3 +44,6 @@ Design: [README](../../../design/use-cases/cancelTranscription/README.md)
 | releases a medium prepared for a request canceled meanwhile, also when none of its languages has a model | S9, step 6 | `tests/integration/request-lifecycle.spec.ts:91` |
 | releases a medium read again for a request canceled meanwhile | S9, step 6 | `tests/integration/request-lifecycle.spec.ts:107` |
 | releases the dedupe key of skipped work, so the same work can be queued again | step 4 | `tests/integration/queue-leases.spec.ts:67` |
+| the guard of the API routes: `401` and `429`, shown with the list | E1 | `tests/integration/rate-limits.spec.ts:51` |
+| No automated test of a `uuid` that is not one | E2 | — |
+| acknowledges and ignores an order that does not follow its schema (shown with `transcribe_media`; every order is handled the same way) | E4 | `tests/integration/orders.spec.ts:166` |

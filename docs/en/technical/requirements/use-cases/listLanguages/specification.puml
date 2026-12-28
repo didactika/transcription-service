@@ -2,25 +2,23 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "listLanguages" as listLanguages {
-  state " " as Start
-  state " " as Allowed
-  state " " as Listed
-  state " " as Refused
+  state "Languages asked for" as Asked
+  state "Allowed" as Allowed
+  state "Languages listed" as Listed
+  state "Refused" as Refused
 
-  [*] --> Start
-  Start --> Allowed : Requester asks which languages are transcribed; System checks credential and scope
-  Start --> Refused : E1: System answers 401, 403 or 429
-  Allowed --> Listed : System reads the capacity of the engine and keeps one model per language
-  Allowed --> Refused : E2: System answers 503 engine_unavailable when the engine does not answer
-  Listed --> [*] : System answers the languages in alphabetical order, each with its model
+  [*] --> Asked
+  Asked --> Allowed : Requester asks for the\nlanguages; System\nchecks credential and\nscope
+  Asked --> Refused : E1: System answers\n401, 403 or 429
+  Allowed --> Listed : System reads the\nengine capacity and\nkeeps one model per\nlanguage
+  Allowed --> Refused : E2: System answers 503\nengine_unavailable\nwhen the engine does\nnot answer
+  Listed --> [*] : System answers them in\norder, each with its\nmodel
   Refused --> [*]
-
-  note on link
-    Requester: GET /v1/languages
-    System: GET /engine/v1/capacity
-  end note
 }
-
+note "Requester: GET /v1/languages\nSystem: GET /engine/v1/capacity" as N
 @enduml

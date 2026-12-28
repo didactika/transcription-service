@@ -8,7 +8,7 @@ This page holds the results of the comparison between speech models: 39 combinat
 
 The conditions are those of the [Overview of the study](page:studies/overview). In short: a workstation with an Intel Core i9-14900KF processor and no graphics card; each model alone in a container of 20 cores and 8 GB; one transcription on 8 threads; each model told the true language of the recording.
 
-![Word error rate, speed and peak memory of each speech model in its best measured setting](asset:study-speech-models-en.svg)
+<img src="asset:study-speech-models-en.svg" alt="Word error rate, speed and peak memory of each speech model in its best measured setting" width="1082" height="424" />
 
 *Each model in its best measured setting, on five minutes of read speech in each of five languages. The first row is the default of the service; the last, the setup in use before the study.*
 

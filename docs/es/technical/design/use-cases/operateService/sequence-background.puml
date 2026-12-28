@@ -1,0 +1,30 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "ServiceWorker" as W
+participant "RetentionRunner" as RR
+participant "MediaRequests" as MR
+participant "EngineAlerts" as AL
+database "PostgreSQL" as D
+
+W -> W : ocioso
+opt cada RETENTION_INTERVAL_MS
+  W -> D : encola RETENTION_CLEANUP por cada objetivo
+  W -> RR : run(target)
+  RR -> D : borra lo que superó su retención, por lotes;\nuna solicitud borrada deja una marca
+end
+opt cada minuto
+  W -> MR : sweep()
+  MR -> D : vuelve a enviar media_requested, o falla con\nmedia_unreachable; encola los planes que faltan
+end
+alt A1: un trabajo de una solicitud acaba en FAILED
+  W -> D : solicitud fallida con su código;\nnotification_generated (una transacción)
+else A2: un trabajo sin solicitud acaba en FAILED
+  W -> AL : solo la alerta
+end
+opt A3: el motor rechaza el token o no está
+  AL -> D : notification_generated\n(engine_unauthorized | engine_unavailable)
+end
+@enduml

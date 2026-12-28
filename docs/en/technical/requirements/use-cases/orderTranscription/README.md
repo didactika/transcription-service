@@ -2,11 +2,12 @@
 id: UC-002
 name: orderTranscription
 title: Order a transcription on the bus
-actor: Ordering service
+actor: OrderingService
 package: Messaging
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: "{namespace}.transcribe_media, {namespace}.provide_media, ORDER_INTAKE, main.subscriber, main.publisher"
 requirement: RF-006, RF-007, RF-014
 includes: transcribeMedium
 extends: 
@@ -98,7 +99,7 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 | E5 | 5 | Applying a kind of order fails. | Undoes only its own writes and applies its orders one by one; the one that fails is tried again later on its own job, counting the attempt, while the others are applied. | Step 5 |
 | E6 | E5 | An order runs out of `WORKER_MAX_ATTEMPTS`. | Fails its request with `retries_exhausted` (or, for a request never created, publishes `transcription_failed` alone) and raises `notification_generated` (`transcription_job_failed`). | End |
 | E7 | A5 | The `MEDIA_REQUEST_ATTEMPTS` questions ran out. | Rejects the request with `media_unreachable` and publishes `transcription_failed`. | End |
-| E8 | 6 | The model of the engine does not write the `transcript_mode` of the order. | The request is created; the engine refuses it before reading the medium with `option_unsupported` and `transcription_failed` is published without `allowed` ([Transcribe a medium](../transcribeMedium/README.md), E7). Without `transcript_mode` the order behaves as before. | End |
+| E10 | 6 | The model of the engine does not write the `transcript_mode` of the order. | The request is created; the engine refuses it before reading the medium with `option_unsupported` and `transcription_failed` is published without `allowed` ([Transcribe a medium](../transcribeMedium/README.md), E7). Without `transcript_mode` the order behaves as before. | End |
 | E8 | A4 | The address given may not be read. | Rejects the request waiting for it with `media_host_not_allowed` and publishes `transcription_failed`. | End |
 | E9 | 7 | The transcription is rejected or fails. | Publishes `transcription_failed` with `reason_code` and `side` (see UC-003). | End |
 
@@ -157,4 +158,10 @@ Another service works on the message bus, not over HTTP. It sends the order `tra
 
 Behaviour source of truth: [specification.puml](./specification.puml)
 
-![Specification](./specification.svg)
+### The order
+
+![The order](./specification.svg)
+
+### The medium and the outcome
+
+![The medium and the outcome](./specification-media.svg)

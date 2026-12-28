@@ -1,24 +1,27 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
 actor "Requester" as R
-participant "EngineInfoController" as C
+participant "EngineInfo\nController" as C
 participant "EngineClient" as EC
 participant "speech engine" as E
 
 R -> C : GET /v1/languages
-C -> EC : capacity()
-EC -> E : GET /engine/v1/capacity
-alt engine does not answer, or answers an error
-  E --> EC : no answer or error
-  EC --> C : EngineError
-  C --> R : 503 engine_unavailable
-else
-  E --> EC : models with their languages, slots
-  EC -> EC : resize the gates to the slots and downloads
-  C -> C : one model per language, sorted
-  C --> R : 200 items: language and model
+alt E1: credential, scope or limit
+  C --> R : 401, 403 or 429
+else accepted
+  C -> EC : capacity()
+  EC -> E : GET /engine/v1/capacity
+  alt E2: engine does not answer, or answers an error
+    EC --> C : EngineError
+    C --> R : 503 engine_unavailable
+  else
+    E --> EC : models with their languages, slots
+    EC -> EC : resize the gates to the slots and downloads
+    C -> C : one model per language, sorted
+    C --> R : 200 items: language, model
+  end
 end
 @enduml

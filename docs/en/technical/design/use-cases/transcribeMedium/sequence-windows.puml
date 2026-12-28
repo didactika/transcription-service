@@ -1,0 +1,40 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "WindowRunner" as WI
+participant "EngineClient" as EC
+participant "RequestLedger" as L
+participant "speech engine" as E
+participant "loops" as LP
+
+loop every window, on any worker
+  WI -> EC : transcribe(media_id, regions)
+  EC -> L : windowStarted: RUNNING
+  EC -> E : POST /engine/v1/media/{id}/windows
+  E -> LP : find_loops(words)
+  alt no loop (A12: the search is off)
+    LP --> E : words kept
+  else A10: loop found
+    E -> E : decode the piece again in two parts
+    opt A11: the loop comes back
+      E -> LP : without(words, loops)
+      E -> E : stretch to review
+    end
+  end
+  alt A5: full, A6: away, A7: token refused
+    WI -> L : windowStopped: PENDING
+  else A8: medium lost (404 media_not_found)
+    WI -> EC : prepare again, then transcribe
+  else A9: address expired
+    WI -> L : ask for a new address; windows wait
+  else A14: passing failure; E4: out of attempts
+    WI -> L : retry, or fail the request
+  else E3: call refused; E5: waited past the ceiling
+    WI -> L : fail: transcription_failed
+  else words
+    WI -> L : windowDone (A13: review [] when absent)
+  end
+end
+@enduml

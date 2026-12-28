@@ -1,0 +1,20 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "ServiceWorker" as W
+participant "AssemblyRunner" as AS
+participant "RequestLedger" as L
+participant "EngineClient" as EC
+database "PostgreSQL" as D
+
+W -> AS : TRANSCRIPTION_ASSEMBLY
+AS -> AS : segments that never mix languages, review\nin time order, fingerprint, parts
+alt E6: the result cannot be cut into events
+  AS -> L : fail: FAILED event_too_large
+else
+  AS -> D : COMPLETED, transcript, windows deleted,\nMEDIA_RELEASE, transcription_completed
+end
+W -> EC : release(media_id)
+@enduml

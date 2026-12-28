@@ -1,0 +1,26 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+
+class "Worker" as worker <<boundary>>
+class "Window runner" as window <<control>>
+class "Speech engine" as engine <<boundary>>
+class "Engine outcomes" as outcomes <<control>>
+class "Loop finder" as loops <<control>>
+class "Request ledger" as ledger <<control>>
+class "ReviewStretch" as review <<entity>>
+
+worker -down-> window : 8: run(window)
+window -down-> engine : 9: [A8] transcribe(regions)
+engine -down-> loops : 10: [A10, A12] find_loops(words)
+loops -down-> engine : 11: split_point(words)
+loops -down-> review : 12: [A11] addStretch(repetition)
+window -down-> outcomes : 13: [A5, A6, A7] judge(error)
+window -down-> ledger : 14: [A9, A13] windowDone(words)
+outcomes -down-> ledger : 15: [A14, E4, E5] fail(request)
+legend
+  Not drawn: the plan and the assembly, in their own views
+end legend
+@enduml

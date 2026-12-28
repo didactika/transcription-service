@@ -1,29 +1,33 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
-actor "Operator" as O
+actor "Operador" as O
 participant "main.keys" as K
 participant "ServiceKeyStore" as F
 
 alt clave de servicio
-  O -> K : --id example-requester --scopes transcriptions:read,transcriptions:write
-  alt identificador, permisos o fecha no válidos
-    K --> O : error en stderr, salida 1
+  O -> K : --id example-requester --scopes\ntranscriptions:read,transcriptions:write
+  alt E1: id, permisos o fecha no válidos
+    K --> O : error por stderr, salida 1
   else válidos
     K -> K : secreto aleatorio, hash Argon2id
-    K --> O : la clave para dar al cliente, la entrada para AUTH_KEYS_FILE
+    K --> O : la clave para el cliente, la entrada\npara AUTH_KEYS_FILE
     O -> F : añade la entrada a AUTH_KEYS_FILE
-    F -> F : la recarga en AUTH_KEYS_RELOAD_SECONDS
+    F -> F : recarga antes de AUTH_KEYS_RELOAD_SECONDS
+    opt A2: el operador quita una entrada
+      O -> F : quita la entrada
+      F -> F : deja de aceptar la clave
+    end
   end
-else claves de eventos
+else A1: claves de eventos
   O -> K : --event-keys --namespace transcription
-  alt espacio de nombres ausente o no válido
-    K --> O : error en stderr, salida 1
+  alt E2: falta el espacio de nombres o no vale
+    K --> O : error por stderr, salida 1
   else
     K -> K : pares Ed25519 y X25519, huellas
-    K --> O : clave de firma, clave de cifrado, entradas de los ficheros\nde claves de confianza y de destinatarios de los demás servicios
+    K --> O : clave de firma, clave de cifrado, entradas para\nlos ficheros de claves de los otros servicios
   end
 end
 @enduml

@@ -19,10 +19,10 @@ Requisitos: [README](../../../requirements/use-cases/listLanguages/README.md)
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Requester | actor | Pide los idiomas. |
-| Languages API | boundary | Comprueba la credencial y el permiso; responde con la lista. |
-| Engine client | control | Llama al motor e indica cuándo no responde. |
-| Speech engine | boundary | Conoce sus modelos y los idiomas que cada uno transcribe aquí. |
+| Solicitante | actor | Pide los idiomas. |
+| API de idiomas | boundary | Comprueba la credencial y el permiso; responde con la lista. |
+| ModelController | control | Llama al motor e indica cuándo no responde. |
+| Motor de voz | boundary | Conoce sus modelos y los idiomas que cada uno transcribe aquí. |
 | Model | entity | Un modelo del catálogo y sus idiomas. |
 
 ## Colaboración

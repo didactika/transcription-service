@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+skinparam nodesep 25
+
+class "API de operaciones" as opsApi <<boundary>>
+class "JobController" as jc <<control>>
+class "Job" as job <<entity>>
+class "Worker" as worker <<boundary>>
+class "Ejecutor de retención" as retention <<control>>
+class "Peticiones de medios" as media <<control>>
+class "Request" as request <<entity>>
+class "Registro de solicitudes" as ledger <<control>>
+class "CredentialController" as cc <<control>>
+class "Credential" as key <<entity>>
+class "MessageKeys" as mkeys <<control>>
+class "CreateKeysCommand" as keys <<boundary>>
+class "Bandeja de salida de eventos" as outbox <<control>>
+
+opsApi -down-> jc
+jc -down-> job
+worker -down-> retention
+worker -down-> media
+retention -down-> request
+retention -down-> job
+media -down-> ledger
+cc -down-> key
+cc -down-> mkeys
+keys -down-> cc
+ledger -down-> outbox
+
+legend
+  No dibujado: las solicitudes, las órdenes y la transcripción
+end legend
+@enduml

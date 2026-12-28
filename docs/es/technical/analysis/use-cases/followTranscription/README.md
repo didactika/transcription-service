@@ -19,10 +19,10 @@ Requisitos: [README](../../../requirements/use-cases/followTranscription/README.
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Requester | actor | Lee una solicitud o una página de ellas. |
-| Transcriptions API | boundary | Comprueba la credencial, el permiso y la consulta; lee una solicitud o una página. |
-| Request reader | control | Aplica la visibilidad, los filtros y la paginación por número o por cursor. |
-| Request views | control | Convierte una solicitud guardada en lo que muestra la API. |
+| Solicitante | actor | Lee una solicitud o una página de ellas. |
+| API de transcripciones | boundary | Comprueba la credencial, el permiso y la consulta; lee una solicitud o una página. |
+| RequestController | control | Aplica la visibilidad, los filtros y la paginación por número o por cursor. |
+| Vistas de la solicitud | control | Convierte una solicitud guardada en lo que muestra la API. |
 | Request | entity | La solicitud guardada. |
 
 ## Colaboración
@@ -34,8 +34,8 @@ Requisitos: [README](../../../requirements/use-cases/followTranscription/README.
 | Camino de la especificación | Mensajes |
 | --- | --- |
 | Flujo principal | 1 a 4 |
-| A1: `transcriptions:read_all` | 3 sin el filtro del propietario |
-| E1-E3, E5-E6: credencial, permiso, consulta, cursor | 1 o 2 rechazados con `400`, `401`, `403`, `429` |
+| A1: `transcriptions:read_all`; A2: sin page ni cursor | 3 sin filtrar por dueño; 2 da la primera página |
+| E1, E2, E3, E5, E6: credencial, límite, uuid, consulta, cursor | 1 o 2 rechazados con `400`, `401`, `403`, `429` |
 | E4: solicitud de otro solicitante | 3 no encuentra nada; `404` |
 
 ## Notas

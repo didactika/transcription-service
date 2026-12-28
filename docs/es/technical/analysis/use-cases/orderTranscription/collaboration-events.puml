@@ -1,0 +1,20 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+
+class "Servicio que ordena" as orderer <<actor>>
+class "Registro de solicitudes" as ledger <<control>>
+class "Bandeja de salida de eventos" as outbox <<control>>
+class "Emisor de eventos" as relay <<boundary>>
+class "Message" as message <<entity>>
+
+ledger -down-> outbox : 16: [E9, A11] record(events)
+outbox -down-> message : 17: [A9, A10] save()
+relay -down-> message : 18: [A12] claimPending()
+relay .up.> orderer : 19: media_requested,\nlanguage_detected,\ntranscription_*
+legend
+  No dibujado: la recepción de las órdenes y el medio pedido
+end legend
+@enduml

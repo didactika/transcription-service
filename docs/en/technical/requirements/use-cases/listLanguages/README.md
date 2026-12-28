@@ -7,6 +7,7 @@ package: Catalogue
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: GET /v1/languages
 requirement: RF-009
 includes: 
 extends: 

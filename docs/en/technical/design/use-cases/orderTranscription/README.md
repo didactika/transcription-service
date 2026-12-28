@@ -34,7 +34,21 @@ Analysis: [README](../../../analysis/use-cases/orderTranscription/README.md)
 
 ## Sequence
 
-![Sequence](./sequence.svg)
+### Recording an order
+
+![Recording an order](./sequence.svg)
+
+### Applying a batch
+
+![Applying a batch](./sequence-apply.svg)
+
+### The medium asked for
+
+![The medium asked for](./sequence-media.svg)
+
+### The events
+
+![The events](./sequence-events.svg)
 
 ## Contracts
 

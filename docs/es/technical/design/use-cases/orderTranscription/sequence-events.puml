@@ -1,0 +1,24 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "RequestLedger" as L
+participant "EventPublisher\nService" as P
+database "PostgreSQL" as D
+queue "RabbitMQ" as B
+actor "Servicio que ordena" as O
+
+L -> D : cada cambio guarda su\nevento en la bandeja\n(A11: transcription_canceled)
+P -> D : toma filas de la bandeja de salida
+P -> B : eventos por routing key,\nfirmados si se configura
+alt A12: ninguna cola enlazada a la routing key
+  P -> D : se da por publicado
+end
+B -> O : language_detected,\ntranscription_started
+alt E9: rechazada o fallida
+  B -> O : transcription_failed (reason_code, side)
+else completada (A9: partes; A10: review)
+  B -> O : transcription_completed
+end
+@enduml

@@ -1,44 +1,36 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
-actor "Operator" as O
-participant "OperationsController" as C
+actor "Operador" as O
+participant "Operations\nController" as C
 participant "OperationsService" as S
-participant "EngineInfoController" as EI
-participant "ServiceWorker" as W
-participant "RetentionRunner" as RR
-participant "MediaRequests" as MR
+participant "EngineInfo\nController" as EI
 participant "motor de voz" as E
 database "PostgreSQL" as D
 
 O -> C : GET /health/ready
 C -> S : databaseReady()
-C --> O : 200 o 503
+C --> O : 200, o 503 (E1: la base de datos no responde)
 O -> C : GET /v1/operations/queue, /metrics
-C -> S : queue(), metrics() o prometheus()
-S -> D : trabajos por tipo y estado (reutilizados durante cinco segundos),\nllamadas y mensajes de la última hora
-C --> O : JSON o texto de Prometheus
+alt E2: credencial, operations:read o límite
+  C --> O : 401, 403 o 429
+else
+  C -> S : queue(), metrics() | prometheus()
+  S -> D : trabajos por tipo y estado (cinco segundos en caché),\nllamadas y mensajes de la última hora
+  C --> O : JSON o texto de Prometheus
+end
 O -> EI : GET /v1/operations/engine
-alt motor ausente
+alt E3: motor ausente
   EI --> O : 503 engine_unavailable
 else
-  EI --> O : capacidad y reparto
+  EI --> O : capacidad y reparto del trabajo
 end
-O -> E : GET /metrics (token del motor)
-E --> O : contadores, bucles encontrados, recuperados y cortados
-W -> W : sin trabajo
-opt cada RETENTION_INTERVAL_MS
-  W -> D : encola RETENTION_CLEANUP para cada destino
-  W -> RR : run(target)
-  RR -> D : borra lo pasado de retención, por lotes;\nuna solicitud borrada deja una lápida
-end
-opt cada minuto
-  W -> MR : sweep()
-  MR -> D : media_requested de nuevo, o fail media_unreachable;\nencola los planes que faltan
-end
-alt un trabajo termina en FAILED
-  W -> D : trabajo FAILED; solicitud fallida con su código;\nnotification_generated (una transacción)
+O -> E : GET /metrics
+alt E4: sin token del motor
+  E --> O : 401
+else
+  E --> O : contadores; A4: crecen los bucles cortados,\nlos tramos están en la review de los resultados
 end
 @enduml

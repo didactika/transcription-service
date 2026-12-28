@@ -1,0 +1,44 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide circle
+top to bottom direction
+
+package "transcription" {
+  entity request_tombstone {
+    * uuid : uuid
+    --
+    owner : varchar(255)
+    status : RequestStatus
+    finished_at : timestamptz
+    created_at : timestamptz
+  }
+}
+package "operations" {
+  entity process_queue {
+    * id : int
+    --
+    type : ProcessType
+    status : ProcessStatus
+    details : jsonb
+    priority : int
+    attempts : int
+    dedupe_key : varchar(255)
+    available_at : timestamptz
+    locked_by : varchar(100)
+    locked_at : timestamptz
+    last_error : text
+  }
+  entity engine_call
+  entity audit_log
+}
+package "resilientmq" {
+  entity inbox_events
+  entity outbox_events
+  entity metric_events
+}
+
+legend
+  No dibujado: request, media_window, transcript
+end legend
+@enduml

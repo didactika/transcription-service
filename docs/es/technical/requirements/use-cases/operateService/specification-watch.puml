@@ -1,0 +1,22 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
+
+state "operateService" as operateService {
+  state "Operador consultando" as Watching
+  state "Estado leído" as Watched
+  state "Rechazada" as Refused
+
+  [*] --> Watching
+  Watching --> Watched : Operador lee la salud,\nla cola, las métricas,\nla capacidad del motor\ny sus contadores
+  Watching --> Refused : E1, E2, E3, E4:\nSistema responde 503,\n401, 403 o 429; el\nmotor 401
+  Watched --> Watched : A4: Operador ve bucles\ncortados y comprueba\nla revisión de los\nresultados
+  Watched --> [*]
+  Refused --> [*]
+}
+
+@enduml

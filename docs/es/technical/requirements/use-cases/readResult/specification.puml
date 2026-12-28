@@ -2,24 +2,26 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "readResult" as readResult {
-  state " " as Start
-  state " " as Allowed
-  state " " as Ready
-  state " " as Given
-  state " " as Refused
+  state "Resultado pedido" as Asked
+  state "Autorizada" as Allowed
+  state "Resultado encontrado" as Ready
+  state "Resultado escrito" as Given
+  state "Rechazada" as Refused
 
-  [*] --> Start
-  Start --> Allowed : Solicitante pide el resultado con format y words; Sistema comprueba la credencial, el permiso y la consulta
-  Start --> Refused : E1-E2: Sistema responde 401, 403, 429 o 400
-  Allowed --> Ready : Sistema encuentra una solicitud completada que el solicitante puede ver (A5: read_all) y su transcripción
-  Allowed --> Refused : E3: Sistema responde 404 para una solicitud de otro solicitante
-  Allowed --> Refused : E4: Sistema responde 409 result_not_ready mientras la solicitud no está completada
-  Allowed --> Refused : E5: Sistema responde 410 result_expired pasada la retención del resultado
-  Ready --> Given : Sistema escribe JSON con los segmentos, review (A3) y las palabras si se piden (A4)
-  Ready --> Given : A1-A2: Sistema escribe WebVTT con marcas de idioma, SubRip o texto
-  Given --> [*] : Solicitante recibe 200 con el tipo de contenido del formato
+  [*] --> Asked
+  Asked --> Allowed : Solicitante pide con\nformat y words;\nSistema comprueba\ncredencial, permiso y\nconsulta
+  Asked --> Refused : E1, E2: Sistema\nresponde 401, 403, 429\no 400
+  Allowed --> Ready : Sistema encuentra una\nsolicitud completada\nque puede ver (A5:\nread_all) y su\ntranscripción
+  Allowed --> Refused : E3: Sistema responde\n404 a la solicitud de\notro; E4: 409\nresult_not_ready\nmientras no está\ncompletada
+  Allowed --> Refused : E5: Sistema responde\n410 result_expired\npasada la retención\ndel resultado
+  Ready --> Given : Sistema escribe JSON\ncon segmentos,\nrevisión (A3) y\npalabras si se piden\n(A4)
+  Ready --> Given : A1, A2: Sistema\nescribe WebVTT con\ntramos de idioma,\nSubRip o texto
+  Given --> [*] : Solicitante recibe 200\ncon el tipo de\ncontenido del formato
   Refused --> [*]
 }
 

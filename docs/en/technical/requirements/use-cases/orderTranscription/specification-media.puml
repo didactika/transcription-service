@@ -1,0 +1,33 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
+
+state "orderTranscription" as orderTranscription {
+  state "Request stored" as Stored
+  state "Waiting for the medium" as Awaiting
+  state "Being transcribed" as Working
+  state "Rejected" as Rejected
+  state "Failed" as Failed
+  state "Outcome told" as Told
+
+  [*] --> Stored
+  Stored --> Working : System lets the\nrequest in with its\naddress
+  Stored --> Awaiting : A3: System publishes\nmedia_requested when\nits turn comes without\naddress
+  Awaiting --> Awaiting : A5: System asks again\nafter\nMEDIA_REQUEST_TIMEOUT_MS
+  Awaiting --> Awaiting : A7: System ignores a\nprovide_media for a\nrequest that does not\nwait
+  Awaiting --> Working : A4: Ordering service\npublishes\nprovide_media (A6: the\nnewest by fired_at\ncounts)
+  Awaiting --> Rejected : E7, E8: System rejects\nit when the questions\nrun out or the address\nmay not be read
+  Working --> Awaiting : A8: System asks for a\nnew address when the\none given stopped\nopening
+  Working --> Told : System publishes\nlanguage_detected,\ntranscription_started\nand\ntranscription_completed\n(A9: in parts; A10:\nwith review)
+  Working --> Failed : E9: System rejects or\nfails the\ntranscription
+  Working --> Told : A11: System publishes\ntranscription_canceled
+  Rejected --> Told : System publishes\ntranscription_failed
+  Failed --> Told : System publishes\ntranscription_failed
+  Told --> [*] : A12: an event nobody\nlistens to counts as\npublished
+}
+
+@enduml

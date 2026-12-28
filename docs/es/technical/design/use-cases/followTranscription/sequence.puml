@@ -1,37 +1,43 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+skinparam maxMessageSize 90
 autonumber
-
-actor "Requester" as R
-participant "TranscriptionsController" as C
+actor "Solicitante" as R
+participant "Transcriptions\nController" as C
 participant "RequestsService" as S
 participant "RequestViews" as V
-participant "HalPages" as H
 database "PostgreSQL" as D
 
 R -> C : GET /v1/transcriptions/{uuid}
-C -> S : get(requester, uuid)
-S -> D : solicitud por uuid
-alt no encontrada o de otro solicitante (sin read_all)
-  S --> C : 404 not_found
-else visible
-  S -> V : transcription(request)
-  C --> R : 200 status, stage, waiting_for,\nhistorial, idiomas, ventanas, fallo
+alt E1: rechazada, E2: sobre el límite
+  C --> R : 401, 403 o 429
+else E3: no es un uuid
+  C --> R : 400
+else admitida
+  C -> S : get(requester, uuid)
+  S -> D : solicitud por uuid\n(A1: read_all ve todas)
+  alt E4: no existe o es de otro solicitante
+    C --> R : 404 not_found
+  else visible
+    S -> V : transcription(request)
+    C --> R : 200 status, stage, waiting_for,\nhistory, languages, windows, failure
+  end
 end
-R -> C : GET /v1/transcriptions?status=&reference=&page= o &cursor=
+R -> C : GET /v1/transcriptions?status=&reference=
 C -> C : TranscriptionListQuerySchema.parse(query)
-alt consulta no válida
+alt E5: consulta no válida
   C --> R : 400 invalid_request
+else válida
+  C -> S : list(requester, query)
+  alt E6: cursor no escrito por el servicio
+    S --> C : 400 invalid_request
+  else A2: sin page ni cursor, o por página
+    S -> D : cuenta, y una página de nueva a antigua
+  else por cursor
+    S -> D : una página a partir de la posición del cursor;\nel total viaja en el cursor
+  end
+  C -> C : HalPages.page(slice, url)
+  C --> R : 200 HAL: data, pagination, _links
 end
-C -> S : list(requester, query)
-alt page y cursor a la vez, o un cursor que no escribió el servicio
-  S --> C : 400 invalid_request
-else por página
-  S -> D : recuento, y una página de las más nuevas primero por desplazamiento
-else por cursor
-  S -> D : una página a partir de la posición del cursor;\nel total viaja en el cursor
-end
-C -> H : page(slice, url)
-C --> R : 200 HAL: data, pagination, _links
 @enduml

@@ -7,6 +7,7 @@ package: Catalogue
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: GET /v1/openapi.json, GET /v1/openapi.yaml, GET /v1/asyncapi.json, GET /v1/asyncapi.yaml
 requirement: RF-015
 includes: 
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Requester |
+| Actor | Solicitante |
 | Actores secundarios | Ninguno. |
-| Paquete | Catalogue |
+| Paquete | Catálogo |
 | Objetivo | Cargar los documentos OpenAPI y AsyncAPI que ejecuta el despliegue. |
 | Tipo | Principal, de apoyo |
 | Nivel | Objetivo de usuario |
 | Disparador | `GET /v1/openapi.json`, `/v1/openapi.yaml`, `/v1/asyncapi.json` o `/v1/asyncapi.yaml` |
 | Requisito | RF-015 |
-| Entidades del dominio | Message |
+| Entidades del dominio | Mensaje |
 
 ## Contexto
 
@@ -40,8 +41,8 @@ Un cliente, una pasarela o un portal de documentación carga los contratos desde
 
 | Interesado | Interés |
 | --- | --- |
-| Requester | Los contratos de la versión con la que habla, en JSON o YAML, con la dirección del despliegue. |
-| Operator | Solo ven los contratos quienes pueden leer del servicio. |
+| Solicitante | Los contratos de la versión con la que habla, en JSON o YAML, con la dirección del despliegue. |
+| Operador | Solo ven los contratos quienes pueden leer del servicio. |
 
 ## Precondiciones
 

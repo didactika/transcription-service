@@ -1,0 +1,27 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+
+class "Worker" as worker <<boundary>>
+class "Ejecutor de retención" as retention <<control>>
+class "Peticiones de medios" as media <<control>>
+class "Registro de solicitudes" as ledger <<control>>
+class "Bandeja de salida de eventos" as outbox <<control>>
+class "Job" as job <<entity>>
+class "Request" as request <<entity>>
+class "Message" as message <<entity>>
+
+worker -down-> retention : 5: run(target)
+retention -down-> request : 6: deleteExpired()
+retention -down-> job : 7: deleteFinished()
+worker -down-> media : 8: sweep()
+media -down-> ledger : 9: askAgainForMedium(request)
+worker -down-> ledger : 10: [A1] fail(request, code)
+ledger -down-> outbox : 11: [A2, A3] record(notification)
+outbox -down-> message : 12: save()
+legend
+  No dibujado: las consultas del operador, en su propia vista
+end legend
+@enduml

@@ -7,6 +7,7 @@ package: Catalogue
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: GET /v1/openapi.json, GET /v1/openapi.yaml, GET /v1/asyncapi.json, GET /v1/asyncapi.yaml
 requirement: RF-015
 includes: 
 extends: 

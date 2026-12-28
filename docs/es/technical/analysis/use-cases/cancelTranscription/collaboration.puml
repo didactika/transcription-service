@@ -1,29 +1,29 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
+hide empty members
 top to bottom direction
 
-class "Requester" as user <<actor>>
-class "Ordering service" as orderer <<actor>>
-class "Transcriptions API" as api <<boundary>>
-class "Order consumer" as consumer <<boundary>>
-class "Request intake" as intake <<control>>
-class "Request ledger" as ledger <<control>>
+class "Solicitante" as user <<actor>>
+class "Servicio que ordena" as orderer <<actor>>
+class "API de transcripciones" as api <<boundary>>
+class "Consumidor de órdenes" as consumer <<boundary>>
+class "RequestController" as ctrl <<control>>
+class "Registro de solicitudes" as ledger <<control>>
 class "Request" as request <<entity>>
-class "Window" as window <<entity>>
+class "Window" as win <<entity>>
 class "Job" as job <<entity>>
 class "Message" as message <<entity>>
 
-user --> api : 1: DELETE
-orderer --> consumer : 1b: cancel_transcription
-api --> intake : 2: cancel(requester, uuid)
-consumer --> intake : 2b: anotada; el worker aplica primero\nlas cancelaciones de un lote
-intake --> request : 3: ¿es de quien llama?
-intake --> ledger : 4: cancel(uuids)
-ledger --> request : 4a: CANCELED con historial,\nsolo mientras está en curso
-ledger --> request : 4b: A3: creada canceled_before_arrival
-ledger --> window : 5: olvidadas
-ledger --> job : 6: trabajos en cola omitidos, llamadas cerradas,\nliberación del audio en cola
-ledger --> message : 7: transcription_canceled
+user -down-> api : 1: DELETE
+orderer -down-> consumer : 1b: cancel_transcription
+api -down-> ctrl : 2: cancel(requester, uuid)
+consumer -down-> ctrl : 2b: [A1]\ncancelOrders(uuids)
+ctrl -down-> request : 3: [E3]\nfindOwned(uuid)
+ctrl -down-> ledger : 4: cancel(uuids)
+ledger -down-> request : 4a: [A2, A5]\ncancelWhileWorkedOn()
+ledger -down-> request : 4b: [A3]\ncreateCanceled()
+ledger -down-> win : 5: deleteWindows()
+ledger -down-> job : 6: skipQueuedJobs()
+ledger -down-> message : 7: saveCanceledEvent()
 @enduml

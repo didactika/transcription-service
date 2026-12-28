@@ -1,0 +1,28 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
+
+state "transcribeMedium" as transcribeMedium {
+  state "Ventanas en cola" as Windows
+  state "Ventana en el motor" as Running
+  state "Bucle detectado" as Looping
+  state "Ventana guardada" as Decoded
+  state "Esperando el medio" as Awaiting
+
+  [*] --> Windows
+  Windows --> Running : Sistema transcribe las\nregiones, cada una con\nel modelo de su idioma
+  Running --> Windows : A5, A6, A7, A14:\nSistema espera o\nreintenta; A8: vuelve\na leer un medio\nperdido
+  Running --> Awaiting : A9: Sistema pide otra\ndirección; las\nventanas esperan
+  Running --> Looping : A10: Sistema halla un\nbucle y vuelve a\ndescodificar el\nfragmento en dos\npartes
+  Looping --> Decoded : El bucle no se repite
+  Looping --> Decoded : A11: Sistema omite el\nbucle que se repite y\nlo declara en review
+  Running --> Decoded : Sistema no halla\nbucles (A12: búsqueda\ndesactivada) y guarda\npalabras y review\n(A13: review vacía)
+  Awaiting --> Windows : Servicio que ordena da\nla dirección nueva
+  Decoded --> [*]
+}
+
+@enduml

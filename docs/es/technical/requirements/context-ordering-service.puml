@@ -1,0 +1,16 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+title Contexto - Servicio que ordena
+
+state "REQUEST_ORDERED" as REQUEST_ORDERED
+state "REQUEST_CANCELED" as REQUEST_CANCELED
+
+[*] -down-> REQUEST_ORDERED : orderTranscription
+REQUEST_ORDERED --> REQUEST_ORDERED : orderTranscription
+REQUEST_ORDERED -down-> REQUEST_CANCELED : cancelTranscription
+REQUEST_ORDERED -down-> [*]
+REQUEST_CANCELED -down-> [*]
+@enduml

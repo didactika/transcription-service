@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "Transcriptions\nController" as C
+participant "RequestsService" as S
+participant "MediaAddress" as M
+participant "RequestLedger" as L
+database "PostgreSQL" as D
+actor "Solicitante" as R
+
+C -> S : submit(requester, body)
+S -> M : check(url)
+alt E6: dirección no admitida
+  S --> C : 422 media_host_not_allowed
+else admitida
+  S -> D : solicitud por uuid, después su marca de borrado
+  alt A1: mismo uuid, mismo solicitante
+    S --> C : 200 la solicitud guardada
+  else E7: mismo uuid, otro solicitante
+    S --> C : 409 request_uuid_taken
+  else E8: uuid de una solicitud ya borrada
+    S --> C : 409 request_uuid_expired
+  else nueva
+    S -> L : open([row])
+    L -> D : inserta la solicitud QUEUED y\nTRANSCRIPTION_PLAN
+    alt A2: una llamada simultánea la guardó antes
+      S --> C : 200 la solicitud guardada, o 409
+    else guardada
+      S --> C : 201 la solicitud nueva
+      C -> C : audit request_transcription
+    end
+  end
+end
+C --> R : la solicitud en JSON
+@enduml

@@ -2,26 +2,24 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "readContracts" as readContracts {
-  state " " as Start
-  state " " as Allowed
-  state " " as Given
-  state " " as Refused
+  state "Contract asked for" as Asked
+  state "Allowed" as Allowed
+  state "Document given" as Given
+  state "Refused" as Refused
 
-  [*] --> Start
-  Start --> Allowed : Requester asks for a contract; System checks credential and transcriptions:read
-  Start --> Refused : E1: System answers 401, 403 or 429
-  Allowed --> Given : System reads the OpenAPI document and names this deployment as its server
-  Allowed --> Given : A1-A2: System reads the document asked for, in JSON or YAML
-  Allowed --> Refused : E2: System answers 404 when the deployment does not carry it
-  Given --> [*] : System answers 200 with the document
+  [*] --> Asked
+  Asked --> Allowed : Requester asks for a\ncontract; System\nchecks credential and\ntranscriptions:read
+  Asked --> Refused : E1: System answers\n401, 403 or 429
+  Allowed --> Given : System reads the\nOpenAPI document and\nnames this deployment\nas its server
+  Allowed --> Given : A1, A2: System reads\nthe document asked\nfor, in JSON or YAML
+  Allowed --> Refused : E2: System answers 404\nwhen the deployment\ndoes not carry it
+  Given --> [*] : System answers 200\nwith the document
   Refused --> [*]
-
-  note on link
-    Requester: GET /v1/openapi.* or /v1/asyncapi.*
-    System: the documents of CONTRACTS_DIR
-  end note
 }
-
+note "Requester: GET /v1/openapi.* | /v1/asyncapi.*\nSystem: the documents of CONTRACTS_DIR" as N
 @enduml

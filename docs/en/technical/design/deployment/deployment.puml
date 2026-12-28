@@ -1,6 +1,9 @@
 @startuml
 !theme plain
 skinparam linetype polyline
+left to right direction
+skinparam nodesep 10
+skinparam ranksep 30
 
 node "Container platform (Compose or Kubernetes)" {
   node "api pod" {

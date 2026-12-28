@@ -21,7 +21,7 @@ Requirements: [README](../../../requirements/use-cases/followTranscription/READM
 | --- | --- | --- |
 | Requester | actor | Reads one request or a page of them. |
 | Transcriptions API | boundary | Checks the credential, the scope and the query; reads one request or a page. |
-| Request reader | control | Applies visibility, filters and pagination by number or by cursor. |
+| RequestController | control | Applies visibility, filters and pagination by number or by cursor. |
 | Request views | control | Turns a stored request into what the API shows. |
 | Request | entity | The stored request. |
 
@@ -34,8 +34,8 @@ Requirements: [README](../../../requirements/use-cases/followTranscription/READM
 | Path of the specification | Messages |
 | --- | --- |
 | Main flow | 1 to 4 |
-| A1: `transcriptions:read_all` | 3 without the filter of the owner |
-| E1-E3, E5-E6: credential, scope, query, cursor | 1 or 2 refused with `400`, `401`, `403`, `429` |
+| A1: `transcriptions:read_all`; A2: no page and no cursor | 3 without the filter of the owner; 2 gives the first page |
+| E1, E2, E3, E5, E6: credential, rate, uuid, query, cursor | 1 or 2 refused with `400`, `401`, `403`, `429` |
 | E4: request of another requester | 3 finds nothing; `404` |
 
 ## Notes

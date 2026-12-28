@@ -1,0 +1,20 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+
+class "Ordering service" as orderer <<actor>>
+class "Request ledger" as ledger <<control>>
+class "Event outbox" as outbox <<control>>
+class "Event relay" as relay <<boundary>>
+class "Message" as message <<entity>>
+
+ledger -down-> outbox : 16: [E9, A11] record(events)
+outbox -down-> message : 17: [A9, A10] save()
+relay -down-> message : 18: [A12] claimPending()
+relay .up.> orderer : 19: media_requested,\nlanguage_detected,\ntranscription_*
+legend
+  Not drawn: the intake of the orders and the medium asked for
+end legend
+@enduml

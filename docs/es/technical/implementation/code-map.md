@@ -9,13 +9,13 @@ sourceOfTruth: code
 
 | Elemento del modelo | Tipo | Ubicación en el código | Verificado |
 | --- | --- | --- | --- |
-| Request | tabla | `src/database/prisma/schemas/transcription.prisma` (`request`) | sí |
-| Window | tabla | `src/database/prisma/schemas/transcription.prisma` (`media_window`, con `review`) | sí |
-| Transcript | tabla | `src/database/prisma/schemas/transcription.prisma` (`transcript`, con `review`) | sí |
-| Review stretch | tipo | `src/types/transcription/transcription.types.d.ts` (`ReviewRange`, `ReviewReason`) | sí |
+| Solicitud | tabla | `src/database/prisma/schemas/transcription.prisma` (`request`) | sí |
+| Ventana | tabla | `src/database/prisma/schemas/transcription.prisma` (`media_window`, con `review`) | sí |
+| Transcripción | tabla | `src/database/prisma/schemas/transcription.prisma` (`transcript`, con `review`) | sí |
+| Tramo de revisión | tipo | `src/types/transcription/transcription.types.d.ts` (`ReviewRange`, `ReviewReason`) | sí |
 | Lápida de una solicitud | tabla | `src/database/prisma/schemas/transcription.prisma` (`request_tombstone`) | sí |
-| Job | tabla | `src/database/prisma/schemas/operations.prisma` (`process_queue`) | sí |
-| Message | tablas | `src/database/prisma/schemas/resilientmq.prisma` | sí |
+| Trabajo | tabla | `src/database/prisma/schemas/operations.prisma` (`process_queue`) | sí |
+| Mensaje | tablas | `src/database/prisma/schemas/resilientmq.prisma` | sí |
 | Cambios de estado de la solicitud | clase | `src/modules/requests/request-ledger.ts:56` | sí |
 | Lados de un fallo | clase | `src/modules/requests/failure-sides.ts:35`, tipos en `src/types/requests/failure.types.d.ts` | sí |
 | Paso, espera y motivos del historial | tipos | `src/types/requests/request-progress.types.d.ts` | sí |

@@ -2,11 +2,12 @@
 id: UC-002
 name: orderTranscription
 title: Pedir una transcripción por el bus
-actor: Ordering service
+actor: OrderingService
 package: Messaging
 status: draft
 origin: code
 sourceOfTruth: code
+entryPoints: "{namespace}.transcribe_media, {namespace}.provide_media, ORDER_INTAKE, main.subscriber, main.publisher"
 requirement: RF-006, RF-007, RF-014
 includes: transcribeMedium
 extends: 
@@ -22,15 +23,15 @@ extends:
 
 | Campo | Valor |
 | --- | --- |
-| Actor | Ordering service |
+| Actor | Servicio que ordena |
 | Actores secundarios | Operator, que recibe `notification_generated` cuando una orden no se puede aplicar. |
-| Paquete | Messaging |
+| Paquete | Mensajería |
 | Objetivo | Pedir una transcripción con un mensaje, dar la dirección del medio cuando se pide y recibir lo que ocurre como eventos. |
 | Tipo | Principal, esencial |
 | Nivel | Objetivo de usuario |
 | Disparador | La orden `<EVENT_NAMESPACE>.transcribe_media` en `EVENT_EXCHANGE`, leída de `ORDER_QUEUE` |
 | Requisito | RF-006, RF-007, RF-014 |
-| Entidades del dominio | Request, Medium, Message, Transcript, Review stretch, Job |
+| Entidades del dominio | Solicitud, Medio, Mensaje, Transcripción, Tramo de revisión, Trabajo |
 
 ## Contexto
 
@@ -40,8 +41,8 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 
 | Interesado | Interés |
 | --- | --- |
-| Ordering service | Cada orden que envía se aplica una vez, y cada resultado, bueno o malo, le llega como evento; solo se le pide la dirección de un medio cuando se va a leer. |
-| Operator | Una orden que no se puede leer se registra y nunca entra en bucle; una que no se puede aplicar lanza una alerta; un bus caído no pierde nada. |
+| Servicio que ordena | Cada orden que envía se aplica una vez, y cada resultado, bueno o malo, le llega como evento; solo se le pide la dirección de un medio cuando se va a leer. |
+| Operador | Una orden que no se puede leer se registra y nunca entra en bucle; una que no se puede aplicar lanza una alerta; un bus caído no pierde nada. |
 | Otros servicios del bus | Los eventos nombran la solicitud solo por `uuid` y `reference`, y van firmados cuando hay una clave de firma. |
 
 ## Precondiciones
@@ -98,7 +99,7 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 | E5 | 5 | Falla la aplicación de un tipo de orden. | Deshace solo sus propias escrituras y aplica sus órdenes una a una; la que falla se vuelve a intentar más tarde en su propio trabajo, contando el intento, mientras las demás se aplican. | Paso 5 |
 | E6 | E5 | Una orden agota `WORKER_MAX_ATTEMPTS`. | Hace fallar su solicitud con `retries_exhausted` (o, para una solicitud que nunca se creó, publica solo `transcription_failed`) y lanza `notification_generated` (`transcription_job_failed`). | Fin |
 | E7 | A5 | Se agotaron las `MEDIA_REQUEST_ATTEMPTS` peticiones. | Rechaza la solicitud con `media_unreachable` y publica `transcription_failed`. | Fin |
-| E8 | 6 | El modelo del motor no escribe el `transcript_mode` de la orden. | La solicitud se crea; el motor la rechaza antes de leer el medio con `option_unsupported` y se publica `transcription_failed` sin `allowed` ([Transcribir un medio](../transcribeMedium/README.md), E7). Sin `transcript_mode`, la orden se comporta como antes. | Fin |
+| E10 | 6 | El modelo del motor no escribe el `transcript_mode` de la orden. | La solicitud se crea; el motor la rechaza antes de leer el medio con `option_unsupported` y se publica `transcription_failed` sin `allowed` ([Transcribir un medio](../transcribeMedium/README.md), E7). Sin `transcript_mode`, la orden se comporta como antes. | Fin |
 | E8 | A4 | La dirección dada no se puede leer. | Rechaza la solicitud que la esperaba con `media_host_not_allowed` y publica `transcription_failed`. | Fin |
 | E9 | 7 | La transcripción se rechaza o falla. | Publica `transcription_failed` con `reason_code` y `side` (ver UC-003). | Fin |
 
@@ -157,4 +158,10 @@ Otro servicio trabaja con el bus de mensajes, no por HTTP. Envía la orden `tran
 
 Fuente de verdad del comportamiento: [specification.puml](./specification.puml)
 
-![Especificación](./specification.svg)
+### La orden
+
+![La orden](./specification.svg)
+
+### El medio y el resultado
+
+![El medio y el resultado](./specification-media.svg)

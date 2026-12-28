@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+skinparam nodesep 25
+
+class OperationsController {
+  queue()
+  metrics()
+  live()
+  ready()
+}
+class OperationsService {
+  queue()
+  metrics()
+  prometheus()
+  databaseReady()
+}
+class ContractsController {
+  openapiJson()
+  openapiYaml()
+  asyncapiJson()
+  asyncapiYaml()
+}
+class ContractDocuments {
+  document()
+  yaml()
+}
+
+OperationsController -down-> OperationsService
+ContractsController -down-> ContractDocuments
+
+legend
+  Not drawn: the engine routes, in the requests view
+end legend
+@enduml

@@ -19,9 +19,9 @@ Requisitos: [README](../../../requirements/use-cases/readContracts/README.md)
 
 | Clase | Estereotipo | Responsabilidad |
 | --- | --- | --- |
-| Requester | actor | Pide un contrato. |
-| Contracts API | boundary | Comprueba la credencial y el permiso; responde con el documento en JSON o YAML. |
-| Contract documents | control | Lee los documentos de `CONTRACTS_DIR` y nombra el despliegue como servidor del documento OpenAPI. |
+| Solicitante | actor | Pide un contrato. |
+| API de contratos | boundary | Comprueba la credencial y el permiso; responde con el documento en JSON o YAML. |
+| ReadContractsController | control | Lee los documentos de `CONTRACTS_DIR` y nombra el despliegue como servidor del documento OpenAPI. |
 | Message | entity | Las órdenes y los eventos que describe el documento AsyncAPI. |
 
 ## Colaboración
@@ -32,8 +32,9 @@ Requisitos: [README](../../../requirements/use-cases/readContracts/README.md)
 
 | Camino de la especificación | Mensajes |
 | --- | --- |
-| Flujo principal, A1, A2 | 1, 2, 3 |
-| E1 | 1 rechazado |
+| Flujo principal | 1, 2, 3 |
+| A1, A2 | 3 |
+| E1 | 2 rechaza |
 | E2 | 3 no encuentra el fichero; `404` |
 
 ## Notas

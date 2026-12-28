@@ -1,0 +1,28 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
+
+state "transcribeMedium" as transcribeMedium {
+  state "Windows queued" as Windows
+  state "Window at the engine" as Running
+  state "Loop found" as Looping
+  state "Window stored" as Decoded
+  state "Waiting for the medium" as Awaiting
+
+  [*] --> Windows
+  Windows --> Running : System transcribes the\nregions, each with the\nmodel of its language
+  Running --> Windows : A5, A6, A7, A14:\nSystem waits or\nretries; A8: reads a\nlost medium again
+  Running --> Awaiting : A9: System asks for a\nnew address; the\nwindows wait
+  Running --> Looping : A10: System finds a\nloop and decodes the\npiece again in two\nparts
+  Looping --> Decoded : The loop does not come\nback
+  Looping --> Decoded : A11: System leaves out\nthe loop that came\nback and reports it in\nreview
+  Running --> Decoded : System finds no loop\n(A12: search off) and\nstores words and\nreview (A13: empty\nreview)
+  Awaiting --> Windows : Ordering service gives\nthe new address
+  Decoded --> [*]
+}
+
+@enduml

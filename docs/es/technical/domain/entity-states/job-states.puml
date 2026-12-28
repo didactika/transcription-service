@@ -2,32 +2,33 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
 
-[*] --> PENDING : en cola con una prioridad\n(UC-001, UC-002, UC-003, UC-008)
-PENDING --> PROCESSING : un worker lo toma y mantiene una concesión
-RETRYING --> PROCESSING : disponible de nuevo
-PROCESSING --> COMPLETED : hecho
-PROCESSING --> RETRYING : reintento más tarde, se gasta un intento\n(también una ejecución que supera su tiempo máximo)
-PROCESSING --> PENDING : espera (notYet): el motor está lleno, ausente o rechaza\nel token, se está pidiendo el medio; no se gasta ningún intento
-PROCESSING --> PENDING : la concesión caducó; se gasta un intento
-PROCESSING --> PENDING : el worker se detiene y lo libera
-PROCESSING --> FAILED : se agotan los intentos, una espera que supera su techo,\no ningún ejecutor para su tipo (UC-008)
-PROCESSING --> SKIPPED : su solicitud terminó o ya no existe,\no su ventana ya no existe
-PENDING --> SKIPPED : su solicitud terminó (UC-003, UC-006)
-RETRYING --> SKIPPED : su solicitud terminó (UC-003, UC-006)
-COMPLETED --> [*]
-FAILED --> [*]
-SKIPPED --> [*]
+state "PENDING" as Pending
+state "PROCESSING" as Processing
+state "RETRYING" as Retrying
+state "COMPLETED" as Completed
+state "FAILED" as Failed
+state "SKIPPED" as Skipped
 
-note right of SKIPPED
-  details.skippedReason:
-  request_canceled, request_failed,
-  request_ended, window_gone
-end note
+[*] -down-> Pending : encolado con prioridad
+Pending -down-> Processing : un worker lo toma
+Retrying -down-> Processing : disponible de nuevo
+Processing -down-> Completed : hecho
+Processing -up-> Retrying : reintentar después,\ngasta un intento
+Processing -up-> Pending : espera (notYet), bloqueo caducado\no el worker se detiene
+Processing -down-> Failed : se agotan intentos o esperas,\no no hay ejecutor de su tipo
+Processing -down-> Skipped : su solicitud o ventana\nya no existe o terminó
+Pending -down-> Skipped : su solicitud terminó
+Retrying -down-> Skipped
+Completed -down-> [*]
+Failed -down-> [*]
+Skipped -down-> [*]
 
-note bottom of FAILED
-  CANCELED y MISSING_INFORMATION existen en
-  ProcessStatus, pero ningún ejecutor del
-  servicio termina un trabajo en ellos.
-end note
+legend
+  SKIPPED, details.skippedReason: request_canceled,
+  request_failed, request_ended, window_gone
+  CANCELED y MISSING_INFORMATION existen en ProcessStatus,
+  pero ningún ejecutor del servicio acaba un trabajo en ellos.
+end legend
 @enduml

@@ -1,32 +1,20 @@
 @startuml
 !theme plain
-hide empty members
 skinparam linetype polyline
+hide empty members
 top to bottom direction
 
 class "Operator" as user <<actor>>
 class "Operations API" as api <<boundary>>
-class "Speech engine" as engine <<boundary>>
-class "Operations reader" as ops <<control>>
-class "Worker" as worker <<control>>
-class "Retention runner" as retention <<control>>
-class "Media requests" as media <<control>>
-class "Request ledger" as ledger <<control>>
-class "Event outbox" as outbox <<control>>
+class "Engine metrics API" as metrics <<boundary>>
+class "JobController" as ctrl <<control>>
 class "Job" as job <<entity>>
-class "Request" as request <<entity>>
-class "Message" as message <<entity>>
 
-user --> api : 1: health, queue, metrics, engine
-api --> ops : 2: counts and durations
-ops --> job : 3: jobs by type and status
-user --> engine : 4: /metrics: loops found,\nrecovered and cut
-worker --> retention : 5: RETENTION_CLEANUP per target
-retention --> request : 6: deletes past retention,\nleaves a tombstone
-retention --> job : 7: deletes finished jobs
-worker --> media : 8: sweep every minute
-media --> ledger : 9: ask again, or fail
-worker --> ledger : 10: A1: fail the request of a FAILED job
-ledger --> outbox : 11: notification_generated
-outbox --> message : 12: saved
+user -down-> api : 1: health, queue, metrics, engine
+api -down-> ctrl : 2: [E1, E3] countAndMeasure()
+ctrl -down-> job : 3: countByTypeAndStatus()
+user -down-> metrics : 4: [A4, E4] /metrics: loops
+legend
+  Not drawn: retention, the media sweep and the alerts, in their own view
+end legend
 @enduml

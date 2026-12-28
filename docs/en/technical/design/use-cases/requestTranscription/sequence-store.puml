@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+skinparam maxMessageSize 90
+autonumber
+participant "Transcriptions\nController" as C
+participant "RequestsService" as S
+participant "MediaAddress" as M
+participant "RequestLedger" as L
+database "PostgreSQL" as D
+actor "Requester" as R
+
+C -> S : submit(requester, body)
+S -> M : check(url)
+alt E6: address not allowed
+  S --> C : 422 media_host_not_allowed
+else allowed
+  S -> D : request by uuid, then its tombstone
+  alt A1: same uuid, same requester
+    S --> C : 200 the stored request
+  else E7: same uuid, another requester
+    S --> C : 409 request_uuid_taken
+  else E8: uuid of a request past its retention
+    S --> C : 409 request_uuid_expired
+  else new
+    S -> L : open([row])
+    L -> D : insert request QUEUED,\nTRANSCRIPTION_PLAN
+    alt A2: a call sent at the same time stored it first
+      S --> C : 200 the stored request, or 409
+    else stored
+      S --> C : 201 the new request
+      C -> C : audit request_transcription
+    end
+  end
+end
+C --> R : the request as JSON
+@enduml

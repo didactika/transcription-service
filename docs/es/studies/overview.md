@@ -112,7 +112,7 @@ Las grabaciones reales no tienen transcripción humana, así que sobre ellas no 
 
 ## Resumen de los resultados
 
-![Tasa de error de palabras, velocidad y memoria máxima de cada modelo de voz en su mejor ajuste medido](asset:study-speech-models-es.svg)
+<img src="asset:study-speech-models-es.svg" alt="Tasa de error de palabras, velocidad y memoria máxima de cada modelo de voz en su mejor ajuste medido" width="1082" height="424" />
 
 *Cada modelo en su mejor ajuste medido, sobre cinco minutos de habla leída en cada uno de cinco idiomas. La primera fila es el modelo por defecto del servicio; la última, la configuración en uso antes del estudio.*
 

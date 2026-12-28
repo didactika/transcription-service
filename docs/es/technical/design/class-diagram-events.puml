@@ -1,0 +1,60 @@
+@startuml
+!theme plain
+skinparam linetype polyline
+hide empty members
+top to bottom direction
+skinparam nodesep 25
+
+class RequestLedger {
+  open()
+  openFailed()
+  cancel()
+  move()
+  note()
+  askForMedium()
+  askAgainForMedium()
+  renewMedium()
+  giveMedia()
+  startPreparing()
+  readingStarted()
+  prepared()
+  windowStarted()
+  windowStopped()
+  windowDone()
+  replaceMedium()
+  fail()
+  closeWork()
+}
+class EventOutbox {
+  record()
+}
+class EventPublisherService {
+  start()
+}
+class MessageGuard {
+  middleware()
+  check()
+}
+class MessageSigner
+class MessageKeys
+class EventCrypto
+class ProcessQueueService
+class FailureSides {
+  isCode()
+  of()
+  statusOf()
+}
+
+RequestLedger -down-> EventOutbox
+RequestLedger -down-> ProcessQueueService
+RequestLedger -down-> FailureSides
+EventOutbox -down-> MessageSigner
+EventPublisherService ..> EventOutbox : envía lo que guarda
+MessageGuard -down-> MessageKeys
+MessageGuard -down-> EventCrypto : verifica, abre
+MessageSigner -down-> EventCrypto : firma
+
+legend
+  No dibujado: los servicios que llaman al registro
+end legend
+@enduml

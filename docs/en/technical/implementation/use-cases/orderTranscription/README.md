@@ -75,6 +75,9 @@ Design: [README](../../../design/use-cases/orderTranscription/README.md)
 | counts a fact nobody listens to as published, instead of sending it again for ever | S16, A12 | `tests/integration/publisher.spec.ts:72` |
 | describes every event the service publishes, as it publishes it | S17 | `tests/contract/asyncapi.spec.ts:73` |
 | takes every order example as the subscriber reads it | step 3 | `tests/contract/asyncapi.spec.ts:67` |
-| needs request.uuid and the envelope in an order | E2 | `tests/unit/requests.spec.ts:14` |
+| needs request.uuid and the envelope in an order | E2 | `tests/unit/requests.spec.ts:58` |
 | stops the consumer before it writes the orders in hand, then the metrics, once however often it is stopped | step 4 | `tests/unit/order-subscriber.spec.ts:9` |
 | records a copy without NUL or halves of surrogate pairs, and leaves a clean message as it came | E2 | `tests/unit/storable-inbox.spec.ts:22` |
+| cancels a request whichever order arrives first | A11 | `tests/integration/orders.spec.ts:124` |
+| cuts the regions of an order at the length it asks for, and fails one the model cannot take with `option_unsupported` | E9, E10 | `tests/integration/transcript-options.spec.ts:142` |
+| No automated test of a `provide_media` for a request that does not wait, nor of the retry queue | A7, E3 | — |

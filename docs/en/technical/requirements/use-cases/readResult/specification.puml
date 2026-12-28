@@ -2,24 +2,26 @@
 !theme plain
 skinparam linetype polyline
 hide empty description
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 40
 
 state "readResult" as readResult {
-  state " " as Start
-  state " " as Allowed
-  state " " as Ready
-  state " " as Given
-  state " " as Refused
+  state "Result asked for" as Asked
+  state "Allowed" as Allowed
+  state "Result found" as Ready
+  state "Result written" as Given
+  state "Refused" as Refused
 
-  [*] --> Start
-  Start --> Allowed : Requester asks for the result with format and words; System checks credential, scope and query
-  Start --> Refused : E1-E2: System answers 401, 403, 429 or 400
-  Allowed --> Ready : System finds a completed request the requester may see (A5: read_all) and its transcript
-  Allowed --> Refused : E3: System answers 404 for a request of another requester
-  Allowed --> Refused : E4: System answers 409 result_not_ready while the request is not completed
-  Allowed --> Refused : E5: System answers 410 result_expired past the retention of the result
-  Ready --> Given : System writes JSON with segments, review (A3) and words when asked (A4)
-  Ready --> Given : A1-A2: System writes WebVTT with language spans, SubRip or text
-  Given --> [*] : Requester receives 200 with the content type of the format
+  [*] --> Asked
+  Asked --> Allowed : Requester asks with\nformat and words;\nSystem checks\ncredential, scope and\nquery
+  Asked --> Refused : E1, E2: System answers\n401, 403, 429 or 400
+  Allowed --> Ready : System finds a\ncompleted request that\nthey may see (A5:\nread_all) and its\ntranscript
+  Allowed --> Refused : E3: System answers 404\nfor the request of\nanother; E4: 409\nresult_not_ready while\nit is not completed
+  Allowed --> Refused : E5: System answers 410\nresult_expired past\nthe retention of the\nresult
+  Ready --> Given : System writes JSON\nwith segments, review\n(A3) and words when\nasked (A4)
+  Ready --> Given : A1, A2: System writes\nWebVTT with language\nspans, SubRip or text
+  Given --> [*] : Requester receives 200\nwith the content type\nof the format
   Refused --> [*]
 }
 
